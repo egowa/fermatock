@@ -95,6 +95,14 @@ export global Str {
     out property <string> s-autostart: t("Windows에 로그인하면 자동 실행 (트레이로)", "Start when I sign in to Windows (in the tray)");
     out property <string> s-discord: t("Discord에 타이머 상태 보이기", "Show timer status on Discord");
     out property <string> s-discord-note: t("내 Discord 활동을 볼 수 있는 사람에게 집중·휴식 상태, 완료 횟수, 남은 시간이 보입니다. 할 일 이름과 기록은 보내지 않습니다.", "People who can see your Discord activity will see your focus or break status, finished sessions and time left. Task names and history are never sent.");
+    // 새 버전 알림
+    out property <string> sec-update: t("새 버전", "Updates");
+    out property <string> s-update: t("하루에 한 번 새 버전 확인", "Check for a new version once a day");
+    out property <string> s-update-note: t("GitHub에 최신 버전 번호만 묻습니다. 할 일과 기록은 보내지 않지만, 다른 웹사이트처럼 GitHub에 IP 주소가 보입니다. 내려받기와 설치는 직접 합니다. 끄면 인터넷에 전혀 연결하지 않습니다.", "This asks GitHub only for the latest version number. Your tasks and history are never sent, but GitHub can see your IP address, as any website can. You download and install updates yourself. When this is off, the app never goes online.");
+    out property <string> update-now: t("지금 확인", "Check now");
+    out property <string> update-open: t("릴리스 페이지 열기", "Open release page");
+    out property <string> update-skip: t("이 버전 건너뛰기", "Skip this version");
+    out property <string> settings-news: t("설정 화면, 새 버전 있음", "Settings, new version available");
     out property <string> palette: t("명령어", "Commands");
     out property <string> palette-placeholder: t("명령어 (예: :timer 5)", "Command (e.g. :timer 5)");
     out property <string> palette-note: t("↑↓ 고르기 · Tab 채우기 · Enter 실행 · Esc 닫기", "↑↓ select · Tab fill in · Enter run · Esc close");
@@ -113,7 +121,7 @@ export global Str {
     out property <string> color-adjusted: t("글자가 잘 읽히도록 고른 색보다 조금 어둡게 그립니다.", "Shown a little darker than your color so the text stays readable.");
     // 7단계: Takt 정보
     out property <string> about-line: t("할 일을 시작하기 쉽게 돕는 집중 타이머", "A focus timer that makes it easy to start");
-    out property <string> about-local: t("할 일과 기록은 이 PC에만 저장합니다. 인터넷에 연결하지 않습니다.", "Tasks and history are stored only on this PC. The app never connects to the internet.");
+    out property <string> about-local: t("할 일과 기록은 이 PC에만 저장합니다. 인터넷에는 새 버전을 확인할 때만 연결하고, 설정에서 끌 수 있습니다.", "Tasks and history are stored only on this PC. The app goes online only to check for new versions, and you can turn that off in Settings.");
     out property <string> about-data: t("저장 폴더", "Data folder");
     out property <string> about-open-data: t("저장 폴더 열기", "Open data folder");
     out property <string> about-guide: t("사용 설명", "User guide");

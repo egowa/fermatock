@@ -16,6 +16,10 @@ path = "src/lib.rs"
 name = "takt"
 path = "src/main.rs"
 
+[features]
+# 시험용: 새 버전 확인을 환경 변수로 정한 로컬 서버에 묻는다(tools/updatetest.py). 배포판에는 켜지 않는다.
+update-test = ["takt-platform/plain-http"]
+
 [dependencies]
 takt-core.workspace = true
 takt-store.workspace = true

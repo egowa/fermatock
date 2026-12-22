@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use takt_app::command::{self, COMMANDS};
 use takt_app::text::{self, Notice};
+use takt_app::update::Manual;
 use takt_app::{colors, keymap, Cmd, Controller, Page};
 use takt_core::{lang, Lang, Mode, Now, Status};
 use takt_platform::sound::Voice;
@@ -141,6 +142,10 @@ fn tables_and_notices_are_in_english() {
     for s in [text::restore_failed("x"), text::float_failed("x"), text::open_failed("x"), text::watcher_failed("x"), text::autostart_failed("x")] {
         english("오류", &s);
     }
+    for m in [Manual::Checking, Manual::UpToDate, Manual::Failed] {
+        english("지금 확인", text::update_answer(m));
+    }
+    english("새 버전", &text::update_found("0.2.0"));
     english("저장 파일", &text::data_file_failed(std::path::Path::new("C:/x"), &takt_store::StoreError::TooNew { found: 9, supported: 1 }.to_string()));
     for m in Mode::ALL {
         for s in [Status::Ready, Status::Running, Status::Paused] {

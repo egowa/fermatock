@@ -11,6 +11,7 @@
 //! - 알림음(5단계, [`sound`]): 직접 합성 + `PlaySoundW`. 시스템 테마(라이트·다크) 읽기([`system_prefers_dark`]).
 //!
 //! - 플로팅 타이머 창 처리(6단계, [`floating`]), 로그인 때 자동 실행(6단계, [`autostart`]). Discord 활동 상태([`discord`]).
+//! - 새 버전 확인에 쓰는 HTTPS 요청 하나([`https`]).
 //!
 //! 상태는 갖지 않는다.
 //! Win32 함수는 필요한 몇 개만 직접 선언한다(외부 크레이트 없음).
@@ -22,6 +23,7 @@ use takt_core::{Action, Clock, Now};
 pub mod autostart;
 pub mod discord;
 pub mod floating;
+pub mod https;
 pub mod instance;
 pub mod sound;
 pub use instance::{acquire_single_instance, instance_name, quit_and_wait, send_to_first, serve_commands, InstanceGuard};
@@ -30,6 +32,14 @@ pub use instance::{acquire_single_instance, instance_name, quit_and_wait, send_t
 pub fn open_path(p: &std::path::Path) -> std::io::Result<()> {
     let explorer = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| r"C:\Windows".into()).join("explorer.exe");
     std::process::Command::new(explorer).arg(p).spawn().map(|_| ())
+}
+
+/// 웹 페이지를 기본 브라우저로 연다. `https://` 주소만 받는다.
+pub fn open_url(url: &str) -> std::io::Result<()> {
+    if !url.starts_with("https://") {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    win::shell_open(url)
 }
 
 /// Windows가 보내는 통지(앱이 알아야 하는 것만).
@@ -436,6 +446,19 @@ mod win {
         }
     }
 
+    pub fn shell_open(what: &str) -> std::io::Result<()> {
+        #[link(name = "shell32")]
+        extern "system" {
+            fn ShellExecuteW(hwnd: isize, verb: *const u16, file: *const u16, args: *const u16, dir: *const u16, show: i32) -> isize;
+        }
+        let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        // 32보다 크면 성공이고, 그 이하는 오류 번호다.
+        match unsafe { ShellExecuteW(0, w("open").as_ptr(), w(what).as_ptr(), std::ptr::null(), std::ptr::null(), 1) } {
+            33.. => Ok(()),
+            e => Err(std::io::Error::from_raw_os_error(e as i32)),
+        }
+    }
+
     pub fn animations_enabled() -> bool {
         #[link(name = "user32")]
         extern "system" {
@@ -703,6 +726,9 @@ mod win {
     pub fn finish_drawing(_: isize) {}
 
     pub fn hurry(_: bool) {}
+    pub fn shell_open(_: &str) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
 
     pub fn animations_enabled() -> bool {
         true

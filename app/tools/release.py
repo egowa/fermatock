@@ -34,6 +34,8 @@ def main():
     if found:
         print("\n".join(found[:20]))
         sys.exit(f"실행 파일에 이 PC의 경로가 {len(found)}개 남아 있다: {exe}")
+    if b"TAKT_UPDATE_" in exe.read_bytes():
+        sys.exit("새 버전 확인을 다른 서버로 돌리는 시험용 기능(update-test)이 들어 있다")
     print(f"확인: 이 PC의 경로 없음, {exe} ({exe.stat().st_size:,} 바이트)")
 
 

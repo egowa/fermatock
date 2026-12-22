@@ -1,6 +1,7 @@
 //! 값이 들어가는 화면 문구(한국어·영어). 고정 문구는 `ui/strings.slint`.
 //! 두 언어를 한 자리에 나란히 적는다([`takt_core::lang`]). 앱 이름은 [`APP_NAME`]만 쓴다.
 
+use crate::update::Manual;
 use takt_core::lang::pick;
 use takt_core::{tr, Lang, Mode, Status, APP_NAME};
 
@@ -105,6 +106,21 @@ pub fn bad_color() -> &'static str {
 
 pub fn autostart_failed(msg: &str) -> String {
     tr!("자동 실행 설정을 바꾸지 못했습니다. ({})", "Couldn't change the startup setting. ({})", msg)
+}
+
+/// 설정 맨 위의 새 버전 알림.
+pub fn update_found(number: &str) -> String {
+    tr!("새 버전이 나왔습니다: {}", "Version {} is available", number)
+}
+
+/// "지금 확인"의 답. 아직 누르지 않았으면 빈 글자.
+pub fn update_answer(m: Manual) -> &'static str {
+    match m {
+        Manual::None => "",
+        Manual::Checking => pick("확인하는 중", "Checking"),
+        Manual::UpToDate => pick("최신 버전입니다", "You're up to date"),
+        Manual::Failed => pick("확인하지 못했습니다. 나중에 다시 해 보세요.", "Couldn't check. Try again later."),
+    }
 }
 
 pub fn cycle(count: u32, interval: u32) -> String {

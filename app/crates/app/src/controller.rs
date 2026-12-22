@@ -14,6 +14,7 @@ use crate::keymap::{self, KeyAction, KeyInput, Keymap, Press};
 use crate::prefs::{CloseAction, Prefs, ThemePref, VOLUME_STEP};
 use crate::presence;
 use crate::text::{self, Notice};
+use crate::update::{Next, Release, UpdateView, Updates};
 use std::path::{Path, PathBuf};
 use takt_core::{Action, Lang, Mode, Settings, SoundCue, Status};
 use takt_platform::autostart::Autostart;
@@ -124,6 +125,12 @@ pub enum Cmd {
     SetAutostart(bool),
     /// Discord에 타이머 상태 보이기.
     SetDiscord(bool),
+    // 새 버전 알림
+    SetUpdateCheck(bool),
+    /// 지금 확인. 확인을 꺼 두었으면 아무 일도 하지 않는다.
+    CheckUpdate,
+    /// 알리고 있는 버전 건너뛰기.
+    SkipUpdate,
 }
 
 /// 키 하나를 처리한 뒤 화면이 할 일.
@@ -300,6 +307,8 @@ pub struct View {
     pub float_visible: bool,
     /// 자동 실행이 켜져 있는지. 설정 화면이 아니거나 이 실행에서 다룰 수 없으면 `None`.
     pub autostart: Option<bool>,
+    /// 새 버전 알림. 이 실행에서 다룰 수 없으면 `None`.
+    pub update: Option<UpdateView>,
 }
 
 /// 초마다 바뀌는 부분만(창이 보일 때 1초마다 그린다. 저장 파일을 읽지 않는다).
@@ -352,11 +361,13 @@ pub struct Controller<C: Clock + Clone> {
     /// 팔레트에서 `:quit`을 실행했다(화면이 꺼내 가서 끝낸다).
     quit_requested: bool,
     autostart: Option<Autostart>,
+    updates: Updates,
 }
 
 impl<C: Clock + Clone> Controller<C> {
     pub fn open(path: &Path, clock: C, opts: takt_service::Options, to_local: ToLocal) -> Result<Controller<C>, StoreError> {
         let svc = Service::open(path, clock.clone(), opts.clone())?;
+        let updates = Updates::load(svc.store(), clock.now());
         let mut c = Controller {
             svc,
             db_path: path.to_path_buf(),
@@ -385,6 +396,7 @@ impl<C: Clock + Clone> Controller<C> {
             palette: None,
             quit_requested: false,
             autostart: None,
+            updates,
         };
         c.prefs = Prefs::load(c.svc.store());
         c.apply_lang();
@@ -471,6 +483,7 @@ impl<C: Clock + Clone> Controller<C> {
             self.edit = None;
             self.notices.retain(|n| !matches!(n, Notice::Quarantined(_)));
             self.prefs = Prefs::load(self.svc.store());
+            self.updates.reload(self.svc.store(), self.clock.now());
             self.apply_lang();
             self.cursor = None;
             let date = backup_date(&backup).unwrap_or_default();
@@ -489,6 +502,21 @@ impl<C: Clock + Clone> Controller<C> {
     /// 자동 실행 항목을 정한다(실행 파일이 시작할 때 한 번). 정하지 않으면 설정이 보이지 않는다.
     pub fn set_autostart_entry(&mut self, entry: Option<Autostart>) {
         self.autostart = entry;
+    }
+
+    /// 새 버전을 물을 수 있게 한다(실행 파일이 시작할 때 한 번). 부르지 않으면 설정이 보이지 않고 묻지도 않는다.
+    pub fn enable_updates(&mut self, first_delay_ms: i64) {
+        self.updates.enable(first_delay_ms);
+    }
+
+    /// 새 버전을 물을 때인지([`Updates::next`]).
+    pub fn next_update(&mut self) -> Next {
+        self.updates.next(self.prefs.update_on, self.svc.store(), self.clock.now())
+    }
+
+    /// 물은 결과. 실패면 `None`.
+    pub fn update_finished(&mut self, got: Option<Release>) {
+        self.updates.finish(self.prefs.update_on, self.svc.store(), got);
     }
 
     /// 메인 창이 최소화·닫힘으로 자리를 비웠는지, 돌아왔는지.
@@ -780,6 +808,7 @@ impl<C: Clock + Clone> Controller<C> {
             Cmd::Page(p) => {
                 self.page = p;
                 self.edit = None;
+                self.updates.forget_answer();
                 Ok(())
             }
             Cmd::RecordFilter { unassigned_only } => {
@@ -965,6 +994,21 @@ impl<C: Clock + Clone> Controller<C> {
             }
             Cmd::ResetColors => self.set_prefs(|p| p.colors = Default::default()),
             Cmd::SetDiscord(on) => self.set_prefs(|p| p.discord_on = on),
+            Cmd::SetUpdateCheck(on) => {
+                self.set_prefs(|p| p.update_on = on)?;
+                if !on {
+                    self.updates.turned_off();
+                }
+                Ok(())
+            }
+            Cmd::CheckUpdate => {
+                self.updates.check_now(self.prefs.update_on);
+                Ok(())
+            }
+            Cmd::SkipUpdate => {
+                self.updates.skip(self.svc.store());
+                Ok(())
+            }
             Cmd::SetAutostart(on) => match &self.autostart {
                 Some(a) => a.set(on).map_err(|e| text::autostart_failed(&e)),
                 None => Ok(()),
@@ -1436,6 +1480,8 @@ impl<C: Clock + Clone> Controller<C> {
             }),
             float_visible: self.float_visible(),
             autostart: self.autostart.as_ref().filter(|_| self.page == Page::Settings).map(|a| a.is_enabled()),
+            // 일시정지한 집중도 끝난 것이 아니다.
+            update: self.updates.view(self.prefs.update_on, snap.mode == Mode::Focus && snap.status != Status::Ready),
         }
     }
 }

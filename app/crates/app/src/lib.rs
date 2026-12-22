@@ -6,6 +6,7 @@
 //! - [`float`]: 플로팅 타이머 창의 자리 계산(6-1). [`command`]: 명령어 팔레트 해석(6-2). [`colors`]: 모드 색·사용자 정의 색(6-3).
 //! - [`fade`]: 모드를 바꿀 때 섞이는 색.
 //! - [`presence`]: Discord 활동 상태로 보낼 내용.
+//! - [`update`]: 새 버전 알림.
 //! - [`text`]: 값이 들어가는 화면 문구(D-07). 고정 문구는 `ui/strings.slint`.
 
 pub mod colors;
@@ -17,5 +18,6 @@ pub mod keymap;
 pub mod prefs;
 pub mod presence;
 pub mod text;
+pub mod update;
 
 pub use controller::{ClickRequest, CloseOutcome, Cmd, Controller, KeyOutcome, Page, SoundRequest, View};

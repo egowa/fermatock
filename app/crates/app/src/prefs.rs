@@ -23,6 +23,8 @@ pub const K_FLOAT: &str = "float.on";
 pub const K_FLOAT_AUTO: &str = "float.auto";
 /// Discord에 타이머 상태 보이기. 1/0, 기본 0(다른 사람에게 보이는 것이라 직접 켤 때만).
 pub const K_DISCORD: &str = "discord.on";
+/// 하루에 한 번 새 버전 확인. 1/0, 기본 1. 0이면 네트워크에 전혀 접속하지 않는다.
+pub const K_UPDATE: &str = "update.on";
 /// 사용자 정의 색(6-3): `#rrggbb`, 기본색이면 빈 글자. 순서는 [`Target::ALL`].
 pub const K_COLORS: [&str; 4] = ["color.focus", "color.short_break", "color.long_break", "color.accent"];
 
@@ -91,6 +93,7 @@ pub struct Prefs {
     pub float_on: bool,
     pub float_auto: bool,
     pub discord_on: bool,
+    pub update_on: bool,
     pub colors: CustomColors,
 }
 
@@ -109,6 +112,7 @@ impl Default for Prefs {
             float_on: false,
             float_auto: false,
             discord_on: false,
+            update_on: true,
             colors: CustomColors::default(),
         }
     }
@@ -145,6 +149,7 @@ impl Prefs {
             float_on: flag(K_FLOAT, d.float_on),
             float_auto: flag(K_FLOAT_AUTO, d.float_auto),
             discord_on: flag(K_DISCORD, d.discord_on),
+            update_on: flag(K_UPDATE, d.update_on),
             colors,
         }
     }
@@ -172,6 +177,7 @@ impl Prefs {
             (K_FLOAT, b(self.float_on).to_string()),
             (K_FLOAT_AUTO, b(self.float_auto).to_string()),
             (K_DISCORD, b(self.discord_on).to_string()),
+            (K_UPDATE, b(self.update_on).to_string()),
         ];
         let colors = Target::ALL.into_iter().zip(K_COLORS).map(|(t, k)| (k, self.colors.get(t).map(Rgb::hex).unwrap_or_default()));
         for (k, v) in pairs.into_iter().chain(colors) {

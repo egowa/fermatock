@@ -669,6 +669,25 @@ fn check_estimate(e: Option<u32>) -> Result<()> {
     }
 }
 
+/// GitHub 릴리스 답(JSON)에서 태그, 미리보기판인지, 초안인지. 하나라도 없거나 종류가 다르거나 JSON이 깨졌으면 `None`.
+/// JSON 라이브러리를 더하지 않고 이미 들어 있는 SQLite의 해석기를 쓴다.
+pub fn read_release(json: &str) -> Option<(String, bool, bool)> {
+    const T: [&str; 3] = ["$.tag_name", "$.prerelease", "$.draft"];
+    let c = Connection::open_in_memory().ok()?;
+    let sql = "SELECT json_type(?1, ?2), json_extract(?1, ?2), json_type(?1, ?3), json_type(?1, ?4)";
+    let (kind, tag, pre, draft): (String, String, String, String) =
+        c.query_row(sql, [json, T[0], T[1], T[2]], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).ok()?;
+    let flag = |s: String| match s.as_str() {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
+    };
+    if kind != "text" {
+        return None;
+    }
+    Some((tag, flag(pre)?, flag(draft)?))
+}
+
 fn has_sqlite_header(path: &Path) -> Result<bool> {
     use std::io::Read;
     let mut buf = [0u8; 16];

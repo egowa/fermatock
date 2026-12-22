@@ -7,3 +7,5 @@ rustflags = ["-C", "target-feature=+crt-static"]
 APP_NAME = "Takt"
 # 데이터 폴더(%APPDATA% 아래)와 자동 실행 등록 이름. 바꾸면 전에 저장한 기록을 새 폴더로 옮겨야 한다.
 APP_ID = "Takt"
+# GitHub 저장소. 새 버전 확인과 릴리스 페이지 주소가 이 값을 쓴다(docs/13).
+APP_REPO = "egowa/takt"

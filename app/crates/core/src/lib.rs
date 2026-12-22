@@ -13,6 +13,8 @@ pub mod timer;
 pub const APP_NAME: &str = env!("APP_NAME");
 /// 데이터 폴더(`%APPDATA%` 아래)와 자동 실행 등록에 쓰는 이름. 바꾸면 전에 저장한 기록을 새 폴더로 옮겨야 한다.
 pub const APP_ID: &str = env!("APP_ID");
+/// GitHub 저장소(`주인/이름`).
+pub const APP_REPO: &str = env!("APP_REPO");
 
 pub use lang::Lang;
 pub use settings::{Settings, SettingsError};

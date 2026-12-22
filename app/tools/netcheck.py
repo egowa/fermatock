@@ -1,13 +1,14 @@
-"""오프라인 확인(AC-19, 7-2). 네트워크 어댑터나 방화벽을 건드리지 않고, takt.exe가 네트워크를 쓰는지 두 가지로 본다.
+"""네트워크 확인(AC-19, 7-2). 새 버전 확인을 끄면 접속이 0이고, 켜면 정한 주소 하나뿐인지 본다. 네트워크 어댑터나 방화벽은 건드리지 않는다.
 
-1. 실행 파일이 가져오는 DLL(PE import·delay import)에 네트워크 DLL이 있는지, 실행 중 올라온 DLL에 있는지.
+1. 실행 파일이 가져오는 DLL(PE import·delay import)에 네트워크 DLL이 있는지(늘 0), 실행 중 올라온 DLL에 있는지(확인을 끄면 0).
 2. 정한 시간 동안 이 PC의 TCP·UDP 표를 0.05초마다 보며 이름이 takt.exe인 모든 프로세스(시험용 포함)의 소켓을 찾는다.
    이 시간 동안 다른 시험(keytest, floattest, systest 등)을 함께 돌려 모든 기능을 쓰게 한다.
    (표에 오르기 전에 끝나는 아주 짧은 연결은 놓칠 수 있다. 그래서 1번과 함께 본다.)
 
-    py -3 tools/netcheck.py <takt.exe> <결과.json> <초>
+    py -3 tools/netcheck.py <takt.exe> <결과.json> <초>                  # 0이어야 한다. --data로 돌리는 시험은 새 버전을 묻지 않는다
+    py -3 tools/netcheck.py <takt.exe> <결과.json> <초> api.github.com   # 이 주소의 443번에만 접속해야 한다
 """
-import ctypes, json, struct, sys, time
+import ctypes, json, socket, struct, sys, time
 from ctypes import wintypes as wt
 from pathlib import Path
 
@@ -53,6 +54,18 @@ def sockets():
                 yield kind, struct.unpack_from("<I", raw, 4 + row * i + at)[0], raw[4 + row * i:4 + row * (i + 1)].hex()
 
 
+def remote(kind, raw):
+    """TCP 줄의 상대 주소 "주소:포트". 아직 상대가 없으면 빈 글자(UDP는 상대를 알 수 없다)."""
+    b = bytes.fromhex(raw)
+    if kind == "tcp4":
+        host, port = socket.inet_ntop(socket.AF_INET, b[12:16]), struct.unpack_from(">H", b, 16)[0]
+    elif kind == "tcp6":
+        host, port = f"[{socket.inet_ntop(socket.AF_INET6, b[24:40])}]", struct.unpack_from(">H", b, 44)[0]
+    else:
+        return ""
+    return f"{host}:{port}" if port else ""
+
+
 def takt_pids():
     arr = (wt.DWORD * 8192)()
     need = wt.DWORD()
@@ -75,15 +88,16 @@ def takt_pids():
     return out
 
 
-def main():
-    exe, dest, secs = sys.argv[1], sys.argv[2], float(sys.argv[3])
-    imp = imports(exe)
+def watch(secs, only=None, allowed=None):
+    """`secs`초 동안 이름이 takt.exe인 프로세스(only를 주면 그 pid만)의 소켓과 네트워크 DLL을 본다.
+    allowed(주소)는 그때그때의 허용 주소 모음에 있는지."""
     seen, mods, hits, polls, total = set(), {}, [], 0, 0
+    remotes, strangers = set(), set()
     pids, scan = {}, 0
     end = time.time() + secs
     while time.time() < end:
         if time.time() - scan > 0.5:
-            pids, scan = takt_pids(), time.time()
+            pids, scan = {p: m for p, m in takt_pids().items() if only is None or p in only}, time.time()
             seen |= set(pids)
             for m in pids.values():
                 for x in m & NET:
@@ -92,12 +106,39 @@ def main():
             total += 1
             if pid in seen:
                 hits.append([kind, pid, raw])
+                r = remote(kind, raw)
+                if r:
+                    remotes.add(r)
+                if (r or kind.startswith("udp")) and not (allowed and allowed(r)):
+                    strangers.add(r or kind)
         polls += 1
         time.sleep(0.05)
-    r = {"exe": exe, "seconds": secs, "imports": imp, "network_imports": sorted(set(imp) & NET), "loaded_network_dlls": mods,
-         "processes_watched": len(seen), "polls": polls, "sockets_seen_on_pc": total, "takt_sockets": hits[:20], "ok": not hits and bool(seen)}
+    return {"seen": seen, "loaded": mods, "sockets": hits, "polls": polls, "total": total, "remotes": sorted(remotes), "strangers": sorted(strangers)}
+
+
+def main():
+    exe, dest, secs = sys.argv[1], sys.argv[2], float(sys.argv[3])
+    host = sys.argv[4] if len(sys.argv) > 4 else None
+    known = set()
+
+    def allowed(addr):
+        # 이름 하나에 주소가 여럿이고 물을 때마다 바뀔 수 있어, 모르는 주소가 보일 때마다 다시 찾는다
+        for _ in range(5):
+            if addr in known:
+                return True
+            for fam, *_, sa in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM):
+                known.add(f"[{sa[0]}]:443" if fam == socket.AF_INET6 else f"{sa[0]}:443")
+        return addr in known
+
+    imp = imports(exe)
+    w = watch(secs, allowed=allowed if host else None)
+    static = sorted(set(imp) & NET)
+    ok = bool(w["seen"]) and not static and (bool(w["remotes"]) and not w["strangers"] if host else not w["sockets"] and not w["loaded"])
+    r = {"exe": exe, "seconds": secs, "imports": imp, "network_imports": static, "loaded_network_dlls": w["loaded"], "processes_watched": len(w["seen"]),
+         "polls": w["polls"], "sockets_seen_on_pc": w["total"], "takt_sockets": w["sockets"][:20], "allowed": host, "remotes": w["remotes"], "strangers": w["strangers"], "ok": ok}
     Path(dest).write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
     print({k: v for k, v in r.items() if k != "imports"})
+    sys.exit(not ok)
 
 
 if __name__ == "__main__":

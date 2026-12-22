@@ -4,6 +4,7 @@
 
 - 결정: D-25, P-81~P-85([decisions.md](decisions.md)). 새 크레이트 없음.
 - 코드: 보내는 내용 `crates/app/src/presence.rs`, 파이프 연결 `crates/platform/src/discord.rs`. 앱 ID는 `presence.rs`의 `DISCORD_APP_ID` 한 곳.
+- 이 기능은 네트워크를 쓰지 않는다. 앱이 네트워크에 접속하는 것은 새 버전 확인뿐이다([13](13-update-notice.md)).
 
 ## 1. 보내는 것
 

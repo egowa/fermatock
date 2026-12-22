@@ -22,6 +22,7 @@
 //! 시험용: 환경 변수 `TAKT_PROBE=<파일>`이면 화면을 그릴 때마다 상태를 JSON으로 쓴다(`TAKT_PROBE_POLL=1`이면 0.1초마다도).
 //! `TAKT_AUTOSTART_KEY=<HKCU 아래 키>`이면 자동 실행을 진짜 Run 키 대신 그 키에 쓴다(`--data`를 준 실행은 이것이 없으면
 //! 자동 실행 설정을 보이지 않는다: 시험이 사용자의 자동 실행을 건드리지 않게).
+//! 새 버전 확인은 `--data`를 준 실행에서는 하지 않는다. 가짜 서버로 하는 시험은 `update-test`를 켜고 빌드한 실행 파일로만 한다(docs/13).
 //! `TAKT_LANG=<ko|en>`은 `--lang`과 같다(시험 도구가 화면 글자를 한국어로 견주므로 시험할 때 켠다).
 //! `TAKT_SILENT=1`이면 알림음을 세기만 하고 울리지 않는다.
 
@@ -33,6 +34,8 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, Vec
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 use takt_app::colors::{self, Rgb, Target};
 use takt_app::controller::{RecordView, TaskRow, TimerView, View};
@@ -41,12 +44,14 @@ use takt_app::keymap::KeyInput;
 use takt_app::presence;
 use takt_app::prefs::{CloseAction, ThemePref};
 use takt_app::text;
+use takt_app::update::{self, Manual, Next};
 use takt_app::{CloseOutcome, Cmd, Controller, KeyOutcome, Page};
 use takt_core::lang::{self, pick, Lang};
 use takt_core::{Mode, SoundCue, Status, APP_NAME};
 use takt_platform::autostart::Autostart;
 use takt_platform::discord::Presence;
 use takt_platform::floating;
+use takt_platform::https::Site;
 use takt_platform::sound::{ClickKey, Voice};
 use takt_platform::SystemClock;
 use takt_service::{Event, Options};
@@ -90,6 +95,11 @@ struct App {
     closed_to_tray: bool,
     /// Discord 활동 상태. 이 실행에서 다룰 수 없으면 `None`(설정도 보이지 않는다).
     discord: Option<Presence>,
+    /// 새 버전을 물을 서버. 이 실행이 묻지 않으면 `None`(설정도 보이지 않는다).
+    update_site: Option<Site>,
+    update_timer: Timer,
+    /// 묻고 있는 스레드에게 그만두라고 알린다.
+    update_stop: Arc<AtomicBool>,
 }
 
 thread_local! {
@@ -481,6 +491,7 @@ impl App {
         let palette_before = self.ctl.palette_open();
         let page_before = self.ctl.page();
         let is_begin_edit = if let Cmd::BeginEdit(id) = cmd { Some(id) } else { None };
+        let is_update = matches!(cmd, Cmd::SetUpdateCheck(_) | Cmd::CheckUpdate | Cmd::RestoreBackup);
         let is_toggle = cmd == Cmd::Toggle || cmd == Cmd::Press(ClickKey::Start);
         let events = self.ctl.handle(cmd);
         // 마우스로 누른 단추는 Slint가 이미 눌린 모양을 보였다.
@@ -493,6 +504,9 @@ impl App {
         }
         if self.ctl.prefs().lang != prefs_before.lang {
             self.apply_lang();
+        }
+        if is_update {
+            self.drive_update();
         }
         self.after(events, true);
         if let (Some(_), true) = (is_begin_edit, self.ctl.last_ok) {
@@ -516,6 +530,40 @@ impl App {
                 with_app(|a| a.main.invoke_focus_normal());
             });
         }
+    }
+
+    /// 새 버전을 물을 때면 묻고, 아니면 그때 다시 본다. 묻는 일은 다른 스레드가 하므로 화면은 기다리지 않는다.
+    fn drive_update(&mut self) {
+        self.update_timer.stop();
+        if !self.ctl.prefs().update_on {
+            self.update_stop.store(true, Ordering::Relaxed);
+        }
+        let Some(site) = &self.update_site else { return };
+        match self.ctl.next_update() {
+            Next::Idle => {}
+            Next::Wait(ms) => {
+                // PC 시각이 바뀌거나 오래 잠들어도 맞도록 적어도 한 시간에 한 번은 다시 센다.
+                let ms = ms.clamp(1, 3_600_000) as u64;
+                self.update_timer.start(TimerMode::SingleShot, Duration::from_millis(ms), || later(|a| a.drive_update()));
+            }
+            Next::Start => {
+                self.update_stop = Arc::default();
+                let (site, stop) = (site.clone(), self.update_stop.clone());
+                let ask = move || {
+                    let got = update::fetch(&site, &|| !stop.load(Ordering::Relaxed));
+                    let _ = slint::invoke_from_event_loop(move || later(move |a| a.update_finished(got)));
+                };
+                if std::thread::Builder::new().name("takt-update".into()).stack_size(512 * 1024).spawn(ask).is_err() {
+                    later(|a| a.update_finished(None));
+                }
+            }
+        }
+    }
+
+    fn update_finished(&mut self, got: Option<update::Release>) {
+        self.ctl.update_finished(got);
+        self.drive_update();
+        self.refresh(true);
     }
 
     /// 수정 칸에 제목을 넣고 포커스를 준다.
@@ -757,6 +805,11 @@ impl App {
         ui.set_float_auto(p.float_auto);
         self.tray.set_floating(v.float_visible);
         ui.set_discord_on(p.discord_on);
+        ui.set_update_on(p.update_on);
+        let u = v.update.unwrap_or_default();
+        ui.set_update_found(u.found.map(|r| text::update_found(&r.number())).unwrap_or_default().into());
+        ui.set_update_answer(s(text::update_answer(u.manual)));
+        ui.set_update_checking(u.manual == Manual::Checking);
         ui.set_autostart_known(v.autostart.is_some() || (v.page != Page::Settings && ui.get_autostart_known()));
         ui.set_autostart_on(v.autostart.unwrap_or(false));
         if v.page == Page::Settings {
@@ -874,7 +927,7 @@ impl App {
         };
         let t = self.last_timer.as_ref();
         let json = format!(
-            "{{\"pid\":{},\"startup_ms\":{:.1},\"mode\":\"{}\",\"status\":\"{}\",\"remaining_ms\":{},\"time\":{},\"page\":{},\"visible\":{},\"tasks\":{},\"done_tasks\":{},\"show_done\":{},\"records\":{},\"unassigned\":{},\"confirm\":{},\"undo\":{},\"notice\":{},\"title\":{},\"tray_tip\":{},\"tray_done\":{},\"editing\":{},\"session_target\":{},\"cycle\":{},\"quitting\":{},\"cursor\":{},\"help\":{},\"dark\":{},\"theme\":\"{}\",\"vim\":{},\"close\":\"{}\",\"sound_on\":{},\"volume\":{},\"focus_voice\":\"{}\",\"break_voice\":\"{}\",\"sounds_played\":{},\"last_sound\":{},\"clicks_played\":{},\"last_click\":{},\"click_on\":{},\"focus\":{},\"typing\":{},\"float\":{},\"palette\":{},\"colors\":{},\"autostart\":{},\"note\":{},\"discord\":{}}}",
+            "{{\"pid\":{},\"startup_ms\":{:.1},\"mode\":\"{}\",\"status\":\"{}\",\"remaining_ms\":{},\"time\":{},\"page\":{},\"visible\":{},\"tasks\":{},\"done_tasks\":{},\"show_done\":{},\"records\":{},\"unassigned\":{},\"confirm\":{},\"undo\":{},\"notice\":{},\"title\":{},\"tray_tip\":{},\"tray_done\":{},\"editing\":{},\"session_target\":{},\"cycle\":{},\"quitting\":{},\"cursor\":{},\"help\":{},\"dark\":{},\"theme\":\"{}\",\"vim\":{},\"close\":\"{}\",\"sound_on\":{},\"volume\":{},\"focus_voice\":\"{}\",\"break_voice\":\"{}\",\"sounds_played\":{},\"last_sound\":{},\"clicks_played\":{},\"last_click\":{},\"click_on\":{},\"focus\":{},\"typing\":{},\"float\":{},\"palette\":{},\"colors\":{},\"autostart\":{},\"note\":{},\"discord\":{},\"update\":{}}}",
             std::process::id(),
             self.startup_ms,
             v.mode.as_str(),
@@ -942,6 +995,15 @@ impl App {
             json_str(&v.length_note),
             match &self.discord {
                 Some(d) => format!("{{\"on\":{},\"link\":\"{}\"}}", v.prefs.discord_on, d.link().as_str()),
+                None => "null".into(),
+            },
+            match &v.update {
+                Some(u) => format!(
+                    "{{\"on\":{},\"found\":{},\"answer\":\"{:?}\"}}",
+                    v.prefs.update_on,
+                    json_str(&u.found.map(|r| r.number()).unwrap_or_default()),
+                    u.manual
+                ),
                 None => "null".into(),
             },
         );
@@ -1272,6 +1334,24 @@ fn main() -> Result<(), slint::PlatformError> {
     let discord = presence::config(arg(&args, "--data").is_some(), |k| std::env::var(k).ok()).map(Presence::new);
     ui.set_discord_known(discord.is_some());
     ui.on_set_discord(|on| do_cmd(Cmd::SetDiscord(on)));
+    let update_site = update::site(arg(&args, "--data").is_some());
+    ui.set_update_known(update_site.is_some());
+    if update_site.is_some() {
+        ctl.enable_updates(update::first_delay_ms());
+    }
+    ui.on_set_update_check(|on| do_cmd(Cmd::SetUpdateCheck(on)));
+    ui.on_check_update(|| do_cmd(Cmd::CheckUpdate));
+    ui.on_skip_update(|| do_cmd(Cmd::SkipUpdate));
+    ui.on_open_release(|| {
+        // 브라우저를 부르는 동안에는 앱 상태를 빌리지 않는다(위 `open`과 같다).
+        let Some(Some(r)) = with_app(|a| a.last.as_ref()?.update?.found) else { return };
+        if let Err(e) = update::open_page(&r) {
+            with_app(|a| {
+                a.ctl.push_notice(text::open_failed(&e.to_string()));
+                a.refresh(true);
+            });
+        }
+    });
     ui.on_set_palette(|on| do_cmd(Cmd::Palette(on)));
     ui.on_palette_edit(|t| do_cmd(Cmd::PaletteEdit(t.to_string())));
     ui.on_palette_move(|d| do_cmd(Cmd::PaletteMove(d as i64)));
@@ -1434,6 +1514,9 @@ fn main() -> Result<(), slint::PlatformError> {
             minimized: false,
             closed_to_tray: false,
             discord,
+            update_site,
+            update_timer: Timer::default(),
+            update_stop: Arc::default(),
         });
     });
 
@@ -1501,6 +1584,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 a.apply_theme();
             }
             a.write_probe();
+            a.drive_update();
         });
         // 처음 그린 뒤부터 줄이 나타나고 빠지는 움직임을 쓴다.
         Timer::single_shot(Duration::from_millis(300), || {

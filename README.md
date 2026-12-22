@@ -18,6 +18,7 @@ The tasks in these pictures are made up.
 - **Works from the keyboard,** with standard keys and Vim-style keys.
 - **Light and dark themes,** and your own color for each mode.
 - **Discord status, if you want it.** Turn it on in Settings to show people on Discord that you're focusing or on a break, and the time left. It's off by default.
+- **Tells you about new versions.** A small dot appears next to Settings, but never in the middle of a focus session. You can turn the check off.
 - **English and Korean.** It follows your Windows preferred languages, and you can choose one in Settings.
 
 ## Supported systems
@@ -45,7 +46,9 @@ You can turn off the Vim keys in Settings. The standard keys always work.
 
 ## Your data
 
-Tasks, history and settings are stored only on your PC, in `%APPDATA%\Takt`. The app has no account, no analytics and no update check, and it never connects to the internet.
+Tasks, history and settings are stored only on your PC, in `%APPDATA%\Takt`. The app has no account and no analytics, and every feature works without the internet.
+
+The app goes online only to check for a new version. About once a day it asks GitHub for the latest release number. The request carries the app's name and nothing about you, your PC or your tasks, but GitHub can see your IP address, as any website can. If there is a new version, a small dot appears next to Settings. You download and install it yourself. Turn the check off in Settings and the app never goes online.
 
 If you turn on Discord status, the app passes your focus or break status, finished session count and end time to the Discord app on your PC, and Discord shows them to people who can see your activity. Task names and history are never sent.
 

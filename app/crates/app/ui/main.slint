@@ -131,6 +131,11 @@ export global Ui {
     in property <bool> autostart-on;
     in property <bool> discord-known;      // Discord 상태 표시를 다룰 수 있음(앱 ID가 있음)
     in property <bool> discord-on;
+    in property <bool> update-known;       // 새 버전을 물을 수 있음(시험·시연 실행이 아님)
+    in property <bool> update-on;
+    in property <string> update-found;     // 새 버전 알림. 비어 있으면 없음
+    in property <string> update-answer;    // "지금 확인"의 답
+    in property <bool> update-checking;
     in property <bool> palette-open;
     in property <[PaletteItem]> palette-rows;
     in property <string> palette-error;
@@ -185,6 +190,10 @@ export global Ui {
     callback set-float-auto(bool);
     callback set-autostart(bool);
     callback set-discord(bool);
+    callback set-update-check(bool);
+    callback check-update();
+    callback open-release();
+    callback skip-update();
     callback set-palette(bool);
     callback palette-edit(string);
     callback palette-move(int);
@@ -780,7 +789,14 @@ component TaskPanel inherits Rectangle {
                 }
             }
             PageButton { text: "?"; width: 32px; tip: Str.help-tip; active: false; clicked => { Ui.set-help(true); } }
-            PageButton { text: Str.settings; tip: Str.page-settings; active: Ui.page == 2; clicked => { Ui.set-page(2); } }
+            PageButton {
+                text: Str.settings;
+                tip: Ui.update-found != "" ? Str.settings-news : Str.page-settings;
+                active: Ui.page == 2;
+                clicked => { Ui.set-page(2); }
+                // 새 버전이 있다는 작은 점(글자는 설정 맨 위에)
+                if Ui.update-found != "": Rectangle { x: parent.width - 9px; y: 4px; width: 6px; height: 6px; border-radius: 3px; background: Theme.on-page; }
+            }
         }
         PageDivider { }
 
@@ -1109,6 +1125,22 @@ component SettingsPage inherits Rectangle {
                 padding-right: 4px;
                 padding-bottom: 8px;
 
+                if Ui.update-found != "": Rectangle {
+                    background: Theme.sunken;
+                    border-radius: Theme.radius;
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 8px;
+                        Text { text: Ui.update-found; font-size: Theme.fs; font-weight: 700; color: Theme.text; wrap: word-wrap; accessible-role: text; }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 6px;
+                            Btn { text: Str.update-open; clicked => { Ui.open-release(); } }
+                            Btn { kind: 2; text: Str.update-skip; transient: true; clicked => { Ui.skip-update(); } }
+                        }
+                    }
+                }
+                if Ui.update-found != "": Rectangle { height: 2px; }
                 SectionTitle { text: Str.sec-timer; }
                 SettingRow { label: Str.s-focus; Stepper { label: Str.s-focus; value: Ui.s-focus + Str.minutes; can-dec: Ui.s-focus > 1; can-inc: Ui.s-focus < 180; dec => { Ui.setting-length(0, -1); } inc => { Ui.setting-length(0, 1); } } }
                 SettingRow { label: Str.s-short; Stepper { label: Str.s-short; value: Ui.s-short + Str.minutes; can-dec: Ui.s-short > 1; can-inc: Ui.s-short < 180; dec => { Ui.setting-length(1, -1); } inc => { Ui.setting-length(1, 1); } } }
@@ -1163,6 +1195,21 @@ component SettingsPage inherits Rectangle {
                 Rectangle { height: 6px; }
                 SectionTitle { text: Str.sec-color; }
                 colors := ColorSection { }
+
+                if Ui.update-known: VerticalLayout {
+                    spacing: 2px;
+                    Rectangle { height: 6px; }
+                    SectionTitle { text: Str.sec-update; }
+                    SettingRow { label: Str.s-update; VerticalLayout { alignment: center; Check { tip: Str.s-update; checked: Ui.update-on; toggled => { Ui.set-update-check(!Ui.update-on); } } } }
+                    Text { text: Str.s-update-note; wrap: word-wrap; font-size: Theme.fs-small; color: Theme.faint; }
+                    HorizontalLayout {
+                        padding-top: 4px;
+                        padding-left: 4px; // 포커스 테두리가 잘리지 않게
+                        spacing: 8px;
+                        Btn { text: Str.update-now; enabled: Ui.update-on && !Ui.update-checking; clicked => { Ui.check-update(); } }
+                        Text { text: Ui.update-answer; font-size: Theme.fs-small; color: Theme.muted; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; accessible-role: text; }
+                    }
+                }
 
                 Rectangle { height: 8px; }
                 Divider { }
