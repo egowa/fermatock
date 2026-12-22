@@ -10,7 +10,7 @@
 //! - 단일 실행(4단계, [`instance`]). 트레이는 Slint의 `SystemTrayIcon`이 맡는다(앱 크레이트).
 //! - 알림음(5단계, [`sound`]): 직접 합성 + `PlaySoundW`. 시스템 테마(라이트·다크) 읽기([`system_prefers_dark`]).
 //!
-//! - 플로팅 타이머 창 처리(6단계, [`floating`]), 로그인 때 자동 실행(6단계, [`autostart`]).
+//! - 플로팅 타이머 창 처리(6단계, [`floating`]), 로그인 때 자동 실행(6단계, [`autostart`]). Discord 활동 상태([`discord`]).
 //!
 //! 상태는 갖지 않는다.
 //! Win32 함수는 필요한 몇 개만 직접 선언한다(외부 크레이트 없음).
@@ -20,6 +20,7 @@ use takt_core::lang::Lang;
 use takt_core::{Action, Clock, Now};
 
 pub mod autostart;
+pub mod discord;
 pub mod floating;
 pub mod instance;
 pub mod sound;

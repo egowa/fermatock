@@ -54,3 +54,4 @@ s = lic.read_bytes().decode("utf-8")
 head, rest = s[:400], s[400:]
 lic.write_bytes((re.sub(rf"\b{old}(?=[ 에])", new, head) + rest).encode("utf-8"))
 print(f"{old} → {new} (실행 파일 {new_exe}.exe, 데이터 폴더 이름 {new_id}). 이어서 cargo test와 배포용 빌드로 확인하세요.")
+print("Discord에 보이는 이름은 앱이 보내지 않습니다. Discord 개발자 페이지에 등록한 앱 이름을 직접 바꾸세요(앱 ID는 그대로).")

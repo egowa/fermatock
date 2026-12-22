@@ -1,21 +1,21 @@
 # Takt 앱 (Rust 작업공간)
 
-Windows용 집중 타이머의 코드다. 설계와 검증 기록: [코어](../docs/05-stage3-core.md) · [화면](../docs/06-stage4-ui.md) · [키보드·소리·테마](../docs/07-stage5-keyboard-sound-theme.md) · [디자인](../docs/08-visual-design.md) · [플로팅·명령어·색·자동 실행](../docs/09-stage6-float-palette-color-autostart.md) · [설치·최종 검증](../docs/10-stage7-install-verify.md) · [언어와 이름](../docs/11-languages.md). 결정 번호(D-xx, P-xx)는 [결정 목록](../docs/decisions.md)에 있다.
+Windows용 집중 타이머의 코드다. 설계와 검증 기록: [코어](../docs/05-stage3-core.md) · [화면](../docs/06-stage4-ui.md) · [키보드·소리·테마](../docs/07-stage5-keyboard-sound-theme.md) · [디자인](../docs/08-visual-design.md) · [플로팅·명령어·색·자동 실행](../docs/09-stage6-float-palette-color-autostart.md) · [설치·최종 검증](../docs/10-stage7-install-verify.md) · [언어와 이름](../docs/11-languages.md) · [Discord 상태 표시](../docs/12-discord-presence.md). 결정 번호(D-xx, P-xx)는 [결정 목록](../docs/decisions.md)에 있다.
 
 | 크레이트 | 내용 |
 |---|---|
 | `crates/core` | 순수 규칙(상태 기계, 순환 카운터, 완료 판정)과 화면 언어(`lang.rs`), 앱 이름. 의존성 없음 |
 | `crates/store` | SQLite 저장(스키마 v1, 마이그레이션, 완료 트랜잭션, 백업, 손상 격리) |
-| `crates/platform` | Windows: 시스템 언어, 시계, 절전·종료 통지 → Action, 날짜·현지 시각, 데이터 폴더, 단일 실행, 알림음·단추 클릭음 합성·재생, 시스템 테마·다크 제목 표시줄·제목 표시줄 모드 색, 플로팅 창 성질·자리(`floating.rs`), 자동 실행(`autostart.rs`) |
+| `crates/platform` | Windows: 시스템 언어, 시계, 절전·종료 통지 → Action, 날짜·현지 시각, 데이터 폴더, 단일 실행, 알림음·단추 클릭음 합성·재생, 시스템 테마·다크 제목 표시줄·제목 표시줄 모드 색, 플로팅 창 성질·자리(`floating.rs`), 자동 실행(`autostart.rs`), Discord 활동 상태(`discord.rs`) |
 | `crates/service` | 타이머 서비스(core + store). 화면이 쓰는 유일한 입구 |
-| `crates/app` | 실행 파일 `takt.exe`: Slint 화면(`ui/`, 색·움직임 길이는 `ui/theme.slint`)과 트레이. 화면과 무관한 동작 로직은 `src/controller.rs`, 키맵 표 `src/keymap.rs`, 화면 설정 `src/prefs.rs`, 플로팅 자리 `src/float.rs`, 명령어 `src/command.rs`, 색 `src/colors.rs` |
+| `crates/app` | 실행 파일 `takt.exe`: Slint 화면(`ui/`, 색·움직임 길이는 `ui/theme.slint`)과 트레이. 화면과 무관한 동작 로직은 `src/controller.rs`, 키맵 표 `src/keymap.rs`, 화면 설정 `src/prefs.rs`, 플로팅 자리 `src/float.rs`, 명령어 `src/command.rs`, 색 `src/colors.rs`, Discord에 보일 내용과 앱 ID `src/presence.rs` |
 | `installer/` | 설치 프로그램 스크립트 `takt.iss`(Inno Setup 6), 함께 설치되는 사용 설명 `guide.ko.html`·`guide.en.html`, 외부 라이브러리 라이선스 `licenses.txt`(만든 것: `tools/licenses.py`) |
 | `crates/cli` | 개발용 명령줄 실행기 `takt-cli`(알림음 후보·단추 클릭음 WAV: `takt-cli sounds --out <폴더>`) |
 
 ## 자주 쓰는 명령 (PowerShell, `app` 폴더에서)
 
 ```
-cargo test                                   # 전체 테스트 204개
+cargo test                                   # 전체 테스트 229개
 cargo build --release                        # target\release\takt.exe (약 14 MiB, 처음 빌드 5분 안팎)
 py -3 tools\release.py                       # 배포용: 같은 빌드에 PC 경로를 지우고 남은 것이 없는지 검사
 .\target\release\takt.exe                    # 실제 앱(데이터 %APPDATA%\Takt)
@@ -40,6 +40,7 @@ py -3 tools\stage7test.py <takt.exe> <결과.json>                 # 7단계: �
 py -3 tools\uimsg.py <takt.exe> <결과.json> <그림 폴더>           # 마우스만으로 한 바퀴(Takt 창에 마우스 메시지만, 실제 마우스 안 씀)
 py -3 tools\netcheck.py <takt.exe> <결과.json> <초>              # 네트워크를 쓰는지 관찰(다른 시험과 함께 돌린다)
 py -3 tools\perf7.py <takt.exe> <결과.json>                      # 캐시를 비운 첫 실행, 트레이에서 깨어나는 횟수
+py -3 tools\discordtest.py <takt.exe> <결과.json> 60              # Discord 상태 표시(가짜 Discord에만 보냄, 60은 성능을 잴 초)
 py -3 tools\soak.py start <takt.exe> <폴더> 8                    # 8시간 연속 실행(report·stop으로 보고 끝내기). 밤에는 tools\soak-night.cmd
 py -3 tools\licenses.py installer\licenses.txt                   # 크레이트를 바꾸면 라이선스 목록을 다시 만든다
 py -3 tools\set_name.py <새 이름>                                # 앱 이름을 한 번에 바꾼다

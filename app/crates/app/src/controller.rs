@@ -12,10 +12,12 @@ use crate::command::{self, Command};
 use crate::float::FloatPlace;
 use crate::keymap::{self, KeyAction, KeyInput, Keymap, Press};
 use crate::prefs::{CloseAction, Prefs, ThemePref, VOLUME_STEP};
+use crate::presence;
 use crate::text::{self, Notice};
 use std::path::{Path, PathBuf};
 use takt_core::{Action, Lang, Mode, Settings, SoundCue, Status};
 use takt_platform::autostart::Autostart;
+use takt_platform::discord::Activity;
 use takt_platform::sound::{ClickKey, Voice};
 use takt_service::{Clock, Event, OpenInfo, Service, ServiceError};
 use takt_store::{RecordRow, StoreError, Task};
@@ -120,6 +122,8 @@ pub enum Cmd {
     ResetColors,
     /// 로그인할 때 자동 실행(레지스트리, 6-4).
     SetAutostart(bool),
+    /// Discord에 타이머 상태 보이기.
+    SetDiscord(bool),
 }
 
 /// 키 하나를 처리한 뒤 화면이 할 일.
@@ -960,6 +964,7 @@ impl<C: Clock + Clone> Controller<C> {
                 self.set_prefs(|p| p.colors.set(target, Some(c)))
             }
             Cmd::ResetColors => self.set_prefs(|p| p.colors = Default::default()),
+            Cmd::SetDiscord(on) => self.set_prefs(|p| p.discord_on = on),
             Cmd::SetAutostart(on) => match &self.autostart {
                 Some(a) => a.set(on).map_err(|e| text::autostart_failed(&e)),
                 None => Ok(()),
@@ -1299,6 +1304,16 @@ impl<C: Clock + Clone> Controller<C> {
         if !self.notices.contains(&n) {
             self.notices.push(n);
         }
+    }
+
+    /// Discord에 보일 것. 설정이 꺼져 있거나 준비 상태면 없음. 저장 파일을 읽지 않는다.
+    pub fn activity(&mut self) -> Option<Activity> {
+        if !self.prefs.discord_on {
+            return None;
+        }
+        let snap = self.svc.snapshot();
+        let wall = self.svc.now().wall_ms;
+        presence::activity(&snap, wall)
     }
 
     pub fn timer_view(&mut self) -> TimerView {

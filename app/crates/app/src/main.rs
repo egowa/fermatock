@@ -36,12 +36,14 @@ use takt_app::colors::{self, Rgb, Target};
 use takt_app::controller::{RecordView, TaskRow, TimerView, View};
 use takt_app::float::{self, FloatPlace};
 use takt_app::keymap::KeyInput;
+use takt_app::presence;
 use takt_app::prefs::{CloseAction, ThemePref};
 use takt_app::text;
 use takt_app::{CloseOutcome, Cmd, Controller, KeyOutcome, Page};
 use takt_core::lang::{self, pick, Lang};
 use takt_core::{Mode, SoundCue, Status, APP_NAME};
 use takt_platform::autostart::Autostart;
+use takt_platform::discord::Presence;
 use takt_platform::floating;
 use takt_platform::sound::{ClickKey, Voice};
 use takt_platform::SystemClock;
@@ -88,6 +90,8 @@ struct App {
     /// 메인 창이 최소화돼 있는지, 닫혀 트레이에 있는지(`--tray`로 시작한 것은 아니다).
     minimized: bool,
     closed_to_tray: bool,
+    /// Discord 활동 상태. 이 실행에서 다룰 수 없으면 `None`(설정도 보이지 않는다).
+    discord: Option<Presence>,
 }
 
 thread_local! {
@@ -693,6 +697,10 @@ impl App {
         if float_visible != self.float_shown || (self.float_shown && self.float_border != Some(self.float_border_color())) {
             Timer::single_shot(Duration::ZERO, sync_float);
         }
+        if let Some(d) = &mut self.discord {
+            // 바뀐 것이 없으면 아무 일도 하지 않는다. 보내는 것은 다른 스레드가 한다.
+            d.set(self.ctl.prefs().discord_on, self.ctl.activity());
+        }
         self.write_probe();
     }
 
@@ -771,6 +779,7 @@ impl App {
         ui.set_float_on(v.float_visible);
         ui.set_float_auto(p.float_auto);
         self.tray.set_floating(v.float_visible);
+        ui.set_discord_on(p.discord_on);
         ui.set_autostart_known(v.autostart.is_some() || (v.page != Page::Settings && ui.get_autostart_known()));
         ui.set_autostart_on(v.autostart.unwrap_or(false));
         if v.page == Page::Settings {
@@ -895,8 +904,16 @@ impl App {
         self.quitting = true;
         self.tick.stop();
         self.ctl.shutdown(); // AC-10: 일시정지로 저장
+        self.close_discord();
         self.write_probe();
         let _ = slint::quit_event_loop();
+    }
+
+    /// 끝날 때 Discord의 표시를 지운다. Discord가 답하지 않아도 0.3초까지만 기다린다.
+    fn close_discord(&mut self) {
+        if let Some(d) = &mut self.discord {
+            d.close(Duration::from_millis(300));
+        }
     }
 
     fn write_probe(&self) {
@@ -907,7 +924,7 @@ impl App {
         };
         let t = self.last_timer.as_ref();
         let json = format!(
-            "{{\"pid\":{},\"startup_ms\":{:.1},\"mode\":\"{}\",\"status\":\"{}\",\"remaining_ms\":{},\"time\":{},\"page\":{},\"visible\":{},\"tasks\":{},\"done_tasks\":{},\"show_done\":{},\"records\":{},\"unassigned\":{},\"confirm\":{},\"undo\":{},\"notice\":{},\"title\":{},\"tray_tip\":{},\"tray_done\":{},\"editing\":{},\"session_target\":{},\"cycle\":{},\"quitting\":{},\"cursor\":{},\"help\":{},\"dark\":{},\"theme\":\"{}\",\"vim\":{},\"close\":\"{}\",\"sound_on\":{},\"volume\":{},\"focus_voice\":\"{}\",\"break_voice\":\"{}\",\"sounds_played\":{},\"last_sound\":{},\"clicks_played\":{},\"last_click\":{},\"click_on\":{},\"focus\":{},\"typing\":{},\"float\":{},\"palette\":{},\"colors\":{},\"autostart\":{},\"note\":{}}}",
+            "{{\"pid\":{},\"startup_ms\":{:.1},\"mode\":\"{}\",\"status\":\"{}\",\"remaining_ms\":{},\"time\":{},\"page\":{},\"visible\":{},\"tasks\":{},\"done_tasks\":{},\"show_done\":{},\"records\":{},\"unassigned\":{},\"confirm\":{},\"undo\":{},\"notice\":{},\"title\":{},\"tray_tip\":{},\"tray_done\":{},\"editing\":{},\"session_target\":{},\"cycle\":{},\"quitting\":{},\"cursor\":{},\"help\":{},\"dark\":{},\"theme\":\"{}\",\"vim\":{},\"close\":\"{}\",\"sound_on\":{},\"volume\":{},\"focus_voice\":\"{}\",\"break_voice\":\"{}\",\"sounds_played\":{},\"last_sound\":{},\"clicks_played\":{},\"last_click\":{},\"click_on\":{},\"focus\":{},\"typing\":{},\"float\":{},\"palette\":{},\"colors\":{},\"autostart\":{},\"note\":{},\"discord\":{}}}",
             std::process::id(),
             self.startup_ms,
             v.mode.as_str(),
@@ -974,6 +991,10 @@ impl App {
                 None => "null".into(),
             },
             json_str(&v.length_note),
+            match &self.discord {
+                Some(d) => format!("{{\"on\":{},\"link\":\"{}\"}}", v.prefs.discord_on, d.link().as_str()),
+                None => "null".into(),
+            },
         );
         let tmp = path.with_extension("tmp");
         if std::fs::write(&tmp, json).is_ok() {
@@ -1299,6 +1320,9 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.on_toggle_float(|| do_cmd(Cmd::ToggleFloat));
     ui.on_set_float_auto(|on| do_cmd(Cmd::SetFloatAuto(on)));
     ui.on_set_autostart(|on| do_cmd(Cmd::SetAutostart(on)));
+    let discord = presence::config(arg(&args, "--data").is_some(), |k| std::env::var(k).ok()).map(Presence::new);
+    ui.set_discord_known(discord.is_some());
+    ui.on_set_discord(|on| do_cmd(Cmd::SetDiscord(on)));
     ui.on_set_palette(|on| do_cmd(Cmd::Palette(on)));
     ui.on_palette_edit(|t| do_cmd(Cmd::PaletteEdit(t.to_string())));
     ui.on_palette_move(|d| do_cmd(Cmd::PaletteMove(d as i64)));
@@ -1460,6 +1484,7 @@ fn main() -> Result<(), slint::PlatformError> {
             float_border: None,
             minimized: false,
             closed_to_tray: false,
+            discord,
         });
     });
 
@@ -1481,13 +1506,21 @@ fn main() -> Result<(), slint::PlatformError> {
         let Some(action) = takt_platform::to_action(ev) else { return };
         let (tx, rx) = std::sync::mpsc::channel();
         let _ = slint::invoke_from_event_loop(move || {
-            with_app(|a| {
+            let shutdown = action == takt_core::Action::Shutdown;
+            let flush = with_app(|a| {
                 let events = a.ctl.system(action);
                 a.after(events, true);
+                if shutdown {
+                    a.close_discord();
+                }
+                a.discord.as_ref().and_then(|d| d.flush())
             });
-            let _ = tx.send(());
+            let _ = tx.send(flush.flatten());
         });
-        let _ = rx.recv_timeout(Duration::from_millis(1500));
+        // 절전에 들기 전에 "일시정지"가 Discord에 닿게 한다(줄어드는 시간이 남지 않게). 화면 스레드는 기다리지 않는다.
+        if let Ok(Some(flush)) = rx.recv_timeout(Duration::from_millis(1500)) {
+            flush.wait(Duration::from_millis(300));
+        }
     }));
     if let Err(e) = watcher {
         // 통지를 못 받아도 남은 시간은 절전을 빼고 계산되고 안전망이 일시정지한다(05 문서 2.2절). 알리기만 한다.

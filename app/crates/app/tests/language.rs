@@ -1,9 +1,13 @@
-//! 언어 설정: 저장, 다시 열기, 보이던 안내까지 바로 바뀌는지. 언어가 프로세스에 하나라 시험 하나로 둔다.
+//! 언어 설정: 저장, 다시 열기, 보이던 안내까지 바로 바뀌는지. Discord에 보내는 글자도 같은지.
+//! 언어가 프로세스에 하나라 시험을 한 번에 하나씩 돌린다(`ONE`).
 
+use std::sync::Mutex;
 use takt_app::{Cmd, Controller};
-use takt_core::{lang, Lang, Now};
+use takt_core::{lang, Lang, Mode, Now};
 use takt_platform::LocalTime;
 use takt_service::{ManualClock, Options};
+
+static ONE: Mutex<()> = Mutex::new(());
 
 fn utc(_: i64) -> LocalTime {
     LocalTime::default()
@@ -11,6 +15,8 @@ fn utc(_: i64) -> LocalTime {
 
 #[test]
 fn language_setting_is_saved_and_applies_at_once() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    lang::set(Lang::Ko);
     let dir = std::env::temp_dir().join(format!("takt-lang-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -52,5 +58,39 @@ fn language_setting_is_saved_and_applies_at_once() {
     c.handle(Cmd::LangBy(1));
     drop(c);
     assert_eq!(open().prefs().lang, None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn discord_text_follows_the_language_and_fits() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = std::env::temp_dir().join(format!("takt-lang-discord-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let clock = ManualClock::new(Now { mono_ms: 1_000_000, boot_ms: 1_000_000, wall_ms: 1_797_908_400_000 });
+    let mut c = Controller::open(&dir.join("takt.db"), clock, Options::default(), utc).unwrap();
+    c.handle(Cmd::SetDiscord(true));
+    let mut seen = Vec::new();
+    for m in Mode::ALL {
+        c.handle(Cmd::SwitchMode(m));
+        for _ in 0..2 {
+            c.handle(Cmd::Toggle); // 시작, 그다음 일시정지
+            for l in Lang::ALL {
+                c.handle(Cmd::SetLang(Some(*l)));
+                let a = c.activity().unwrap();
+                for s in [&a.details, &a.state] {
+                    assert!((2..=128).contains(&s.chars().count()), "Discord가 받는 길이가 아님: {}", s);
+                }
+                if *l == Lang::En {
+                    seen.push(format!("{} / {}", a.details, a.state));
+                }
+            }
+        }
+        c.handle(Cmd::Reset);
+        c.handle(Cmd::ConfirmYes);
+    }
+    let en = ["Focusing", "Focus paused", "On a break", "Break paused", "On a long break", "Long break paused"];
+    assert_eq!(seen, en.map(|d| format!("{} / 0 of 4 sessions done", d)));
+    drop(c);
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -17,6 +17,7 @@ The tasks in these pictures are made up.
 - **Stays out of the way.** The timer keeps running in the tray after you close the window. A small floating timer can stay on top of other windows.
 - **Works from the keyboard,** with standard keys and Vim-style keys.
 - **Light and dark themes,** and your own color for each mode.
+- **Discord status, if you want it.** Turn it on in Settings to show people on Discord that you're focusing or on a break, and the time left. It's off by default.
 - **English and Korean.** It follows your Windows preferred languages, and you can choose one in Settings.
 
 ## Supported systems
@@ -45,6 +46,8 @@ You can turn off the Vim keys in Settings. The standard keys always work.
 ## Your data
 
 Tasks, history and settings are stored only on your PC, in `%APPDATA%\Takt`. The app has no account, no analytics and no update check, and it never connects to the internet.
+
+If you turn on Discord status, the app passes your focus or break status, finished session count and end time to the Discord app on your PC, and Discord shows them to people who can see your activity. Task names and history are never sent.
 
 - `takt.db` is an SQLite file with everything in it. `backups` keeps copies from the last three days.
 - To move to another PC, quit the app and copy the folder.

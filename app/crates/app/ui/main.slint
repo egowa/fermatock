@@ -129,6 +129,8 @@ export global Ui {
     in property <bool> float-auto;
     in property <bool> autostart-known;    // 자동 실행 설정을 다룰 수 있음
     in property <bool> autostart-on;
+    in property <bool> discord-known;      // Discord 상태 표시를 다룰 수 있음(앱 ID가 있음)
+    in property <bool> discord-on;
     in property <bool> palette-open;
     in property <[PaletteItem]> palette-rows;
     in property <string> palette-error;
@@ -182,6 +184,7 @@ export global Ui {
     callback toggle-float();
     callback set-float-auto(bool);
     callback set-autostart(bool);
+    callback set-discord(bool);
     callback set-palette(bool);
     callback palette-edit(string);
     callback palette-move(int);
@@ -1146,6 +1149,8 @@ component SettingsPage inherits Rectangle {
                 SettingRow { label: Str.s-float; VerticalLayout { alignment: center; Check { tip: Str.s-float; checked: Ui.float-on; toggled => { Ui.toggle-float(); } } } }
                 SettingRow { label: Str.s-float-auto; VerticalLayout { alignment: center; Check { tip: Str.s-float-auto; checked: Ui.float-auto; toggled => { Ui.set-float-auto(!Ui.float-auto); } } } }
                 if Ui.autostart-known: SettingRow { label: Str.s-autostart; VerticalLayout { alignment: center; Check { tip: Str.s-autostart; checked: Ui.autostart-on; toggled => { Ui.set-autostart(!Ui.autostart-on); } } } }
+                if Ui.discord-known: SettingRow { label: Str.s-discord; VerticalLayout { alignment: center; Check { tip: Str.s-discord; checked: Ui.discord-on; toggled => { Ui.set-discord(!Ui.discord-on); } } } }
+                if Ui.discord-known: Text { text: Str.s-discord-note; wrap: word-wrap; font-size: Theme.fs-small; color: Theme.faint; }
 
                 Rectangle { height: 6px; }
                 SectionTitle { text: Str.sec-sound; }
