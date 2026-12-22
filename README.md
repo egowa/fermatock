@@ -1,6 +1,6 @@
 # Fermatock
 
-[한국어](README.ko.md)
+English · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
 *Fermatock* is written the same way in every language. Korean speakers read it 페르마톡, and Japanese speakers フェルマトック.
 

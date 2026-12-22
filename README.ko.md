@@ -1,6 +1,6 @@
 # Fermatock
 
-[English](README.md)
+[English](README.md) · 한국어 · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
 이름은 어느 언어에서나 Fermatock으로 쓰고, 한국어로는 페르마톡, 일본어로는 フェルマトック이라고 읽습니다.
 
