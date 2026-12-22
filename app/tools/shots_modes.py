@@ -1,0 +1,45 @@
+"""화면 그림: 모드 색 창을 라이트·다크 × 세 모드, 기록·설정·키 도움말, 키보드 커서, 진행 중.
+자기 창만 찍는다(PrintWindow, motion.py의 grab). 임시 데이터 폴더, 띄운 Takt만 끝낸다.
+
+    py -3 tools/shots_modes.py <takt.exe> <출력 폴더>
+"""
+import sys, time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import keytest as kt  # noqa: E402
+from motion import grab  # noqa: E402
+
+
+def shot(exe, out, name, args, keys=(), wait=1.0):
+    r = kt.Run(exe, args)
+    try:
+        time.sleep(0.8)
+        for k in keys:
+            kt.post_key(r.hwnd, k)
+            time.sleep(0.5)
+        time.sleep(wait)
+        grab(r.hwnd).save(Path(out) / f"{name}.png")
+        print(name)
+    finally:
+        r.close()
+
+
+def main():
+    exe, out = sys.argv[1], sys.argv[2]
+    Path(out).mkdir(parents=True, exist_ok=True)
+    for th in ("light", "dark"):
+        shot(exe, out, f"{th}-focus", ["--demo", "--theme", th])
+        shot(exe, out, f"{th}-short", ["--demo", "--theme", th], keys=("l",))
+        shot(exe, out, f"{th}-long", ["--demo", "--theme", th], keys=("l", "l"))
+        shot(exe, out, f"{th}-records", ["--demo", "--theme", th, "--page", "1"])
+        shot(exe, out, f"{th}-settings", ["--demo", "--theme", th, "--page", "2"])
+        shot(exe, out, f"{th}-help", ["--demo", "--theme", th, "--help-screen"])
+    shot(exe, out, "light-running", ["--demo", "--theme", "light"], keys=("Space",), wait=1.5)
+    shot(exe, out, "light-cursor", ["--demo", "--theme", "light"], keys=("j", "j"))
+    shot(exe, out, "light-confirm", ["--demo", "--theme", "light"], keys=("Space", "r"))
+
+
+if __name__ == "__main__":
+    main()

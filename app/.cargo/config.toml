@@ -1,0 +1,3 @@
+# VC++ 런타임(vcruntime140.dll)을 실행 파일 안에 넣어, 실행할 PC에 재배포 패키지가 없어도 되게 한다.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -1,0 +1,66 @@
+"""실행 파일에 들어가는 외부 라이브러리의 라이선스 목록을 만든다(7단계, installer/licenses.txt).
+
+네트워크를 쓰지 않는다. `cargo tree`로 takt.exe에 링크되는 크레이트(빌드 때만 쓰는 것 제외)를 뽑고, 받아 둔 소스
+(~/.cargo/registry/src)에서 라이선스 본문을 읽어 같은 글끼리 묶는다. 라이선스 파일이 없는 크레이트는 이름을 화면에 알린다.
+
+    py -3 tools/licenses.py installer/licenses.txt
+"""
+import collections, json, re, subprocess, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parents[1]
+TARGET = "x86_64-pc-windows-msvc"
+
+
+def cargo(*a):
+    return subprocess.run(["cargo", *a, "--offline"], cwd=HERE, capture_output=True, check=True).stdout.decode("utf-8")
+
+
+def main():
+    out = Path(sys.argv[1])
+    meta = json.loads(cargo("metadata", "--format-version", "1", "--filter-platform", TARGET))
+    pk = {(p["name"], p["version"]): p for p in meta["packages"]}
+    names = set()
+    for line in cargo("tree", "-p", "takt-app", "-e", "normal,no-proc-macro", "--target", TARGET, "--prefix", "none", "--format", "{p}").splitlines():
+        m = re.match(r"(\S+) v(\S+)", line)
+        if m and pk[(m[1], m[2])]["source"]:  # source 없음 = Takt 자신의 크레이트
+            names.add((m[1], m[2]))
+    texts, missing = collections.OrderedDict(), []
+    for key in sorted(names):
+        p = pk[key]
+        d = Path(p["manifest_path"]).parent
+        files = sorted(f for f in d.rglob("*") if f.is_file() and len(f.relative_to(d).parts) <= 2
+                       and re.match(r"(licen[sc]e|copying|notice|unlicense|copyright)", f.name, re.I) and f.suffix.lower() not in (".rs", ".toml", ".html"))
+        if d.joinpath("LICENSES").is_dir():
+            files = sorted(set(files) | {f for f in d.joinpath("LICENSES").iterdir() if f.is_file()})
+        if key[0].startswith(("slint", "i-slint")):  # 고른 조건(무료 사용 2.0)만 싣는다
+            files = [f for f in files if "Royalty-free" in f.name]
+        if not files:
+            missing.append(key)
+        for f in files:
+            t = f.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n").strip()
+            texts.setdefault(re.sub(r"\s+", " ", t), [t, []])[1].append(f"{key[0]} {key[1]}")
+    L = ["Takt에 들어 있는 외부 라이브러리와 라이선스", "=" * 60, "",
+         "Takt의 화면은 Slint(https://slint.dev/)로 만들었고, Slint Royalty-free Desktop, Mobile, and Web Applications",
+         "License 2.0 조건으로 씁니다. 저장에는 SQLite(퍼블릭 도메인)를 씁니다. 알림음과 아이콘은 Takt가 직접 만든 것입니다.",
+         "여러 라이선스 중 고를 수 있는 라이브러리(\"OR\")는 그중 MIT·Apache-2.0·Zlib처럼 너그러운 쪽을 따릅니다.", "",
+         f"1. 라이브러리 목록 ({len(names)}개, crates.io)", "-" * 60]
+    for n, v in sorted(names):
+        p = pk[(n, v)]
+        L.append(f"{n} {v}  |  {p['license'] or '라이선스 파일 참고'}  |  {p['repository'] or 'https://crates.io/crates/' + n}")
+    L += ["", "이 밖에 Rust 표준 라이브러리(MIT OR Apache-2.0, https://www.rust-lang.org/)와",
+          "Microsoft Visual C++ 런타임(Visual Studio 재배포 조건)이 실행 파일 안에 들어 있습니다.", ""]
+    if missing:
+        L += ["받은 소스에 라이선스 본문이 따로 없는 라이브러리(위 목록의 라이선스 이름과 저장소를 따름):"]
+        L += ["  " + ", ".join(f"{n} {v}" for n, v in missing), ""]
+    L += ["2. 라이선스 본문", "-" * 60]
+    for t, who in texts.values():
+        L += ["", "#" * 60, "적용: " + ", ".join(sorted(set(who))), "#" * 60, "", t]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(L) + "\n", encoding="utf-8-sig", newline="\r\n")
+    odd = sorted({pk[k]["license"] for k in names if not re.search(r"MIT|Apache-2.0|Zlib|BSD|BSL|Unicode-3.0|Slint", pk[k]["license"] or "")}, key=str)
+    print(f"{len(names)}개, 본문 {len(texts)}종, 본문 없음 {len(missing)}: {[m[0] for m in missing]}\n살펴볼 라이선스: {odd}\n{out} {out.stat().st_size // 1024} KB")
+
+
+if __name__ == "__main__":
+    main()

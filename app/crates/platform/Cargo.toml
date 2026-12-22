@@ -1,0 +1,10 @@
+[package]
+name = "takt-platform"
+description = "Takt Windows 연결: 깨어 있는 시간 시계, 절전·종료 통지를 Action으로, 날짜, 데이터 위치."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+takt-core.workspace = true

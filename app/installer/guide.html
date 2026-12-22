@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Takt 사용 설명</title>
+<style>
+  :root { --bg:#f5f4f0; --card:#fff; --ink:#1d2227; --muted:#4b545e; --line:#dddbd4; --accent:#2f6b5b; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16191c; --card:#1f2327; --ink:#e6e8ea; --muted:#a7b0b9; --line:#2f343a; --accent:#7fc3a9; } }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.65 "Malgun Gothic", system-ui, sans-serif; word-break:keep-all; }
+  main { max-width:660px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:1.5rem; margin:0 0 4px; } h2 { font-size:1.1rem; margin:32px 0 8px; color:var(--accent); }
+  table { width:100%; border-collapse:collapse; background:var(--card); border-radius:8px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align:top; } th { color:var(--muted); font-weight:400; }
+  code, kbd { font:.9em Consolas, monospace; background:var(--card); border:1px solid var(--line); border-radius:4px; padding:1px 5px; overflow-wrap:anywhere; }
+  li { margin:.35em 0; } .muted { color:var(--muted); }
+</style>
+<main>
+<h1>Takt 사용 설명</h1>
+<p class="muted">할 일을 고르지 않아도 됩니다. 열고 <kbd>Space</kbd>를 누르면 25분 집중이 시작됩니다.</p>
+
+<h2>기본 쓰기</h2>
+<ul>
+  <li><b>시작·일시정지·재개</b>는 큰 단추나 <kbd>Space</kbd>, <b>초기화</b>는 <kbd>Ctrl+R</kbd>입니다. 끝까지 마친 집중만 기록되고, 도중에 초기화하면 기록되지 않습니다.</li>
+  <li>시간 양옆의 −/+로 <b>이번 세션만</b> 길이를 바꿉니다. 기본 길이는 설정에서 바꿉니다.</li>
+  <li>할 일을 누르면 이번 집중이 그 할 일에 기록됩니다. 고르지 않고 마친 집중은 <b>기록</b> 화면에서 나중에 붙일 수 있습니다.</li>
+  <li>집중을 네 번 마치면 긴 휴식 차례입니다. 다음 세션은 직접 시작해야 합니다(설정에서 자동 시작으로 바꿀 수 있음).</li>
+  <li>창을 닫아도(X) Takt는 화면 오른쪽 아래 트레이에서 계속 돕니다. <b>완전히 끝내기</b>는 트레이 아이콘을 오른쪽 클릭하고 "종료"입니다.</li>
+</ul>
+
+<h2>자주 쓰는 키</h2>
+<table>
+  <tr><th>하는 일</th><th>표준 키</th><th>Vim 키</th></tr>
+  <tr><td>시작 · 일시정지</td><td><kbd>Space</kbd></td><td><kbd>Space</kbd></td></tr>
+  <tr><td>초기화</td><td><kbd>Ctrl+R</kbd></td><td><kbd>r</kbd></td></tr>
+  <tr><td>할 일 추가</td><td><kbd>Ctrl+N</kbd></td><td><kbd>o</kbd></td></tr>
+  <tr><td>플로팅 타이머</td><td><kbd>Ctrl+Shift+F</kbd></td><td><kbd>f</kbd></td></tr>
+  <tr><td>명령어</td><td><kbd>Ctrl+Shift+P</kbd></td><td><kbd>:</kbd></td></tr>
+  <tr><td>모든 키 보기</td><td><kbd>F1</kbd></td><td><kbd>?</kbd></td></tr>
+</table>
+<p class="muted">Vim 키는 설정에서 끌 수 있습니다. 오늘 집중하기 힘들면 명령어에 <code>timer 5</code>를 쳐서 5분만 해 보세요.</p>
+
+<h2>절전·재시작하면</h2>
+<ul>
+  <li>PC가 절전하거나 꺼지면 진행 중이던 세션은 <b>일시정지</b>로 남습니다. 꺼져 있던 시간은 집중 시간에 들어가지 않습니다.</li>
+  <li>Takt가 갑자기 꺼져도 최대 30초만큼의 진행만 되돌아갑니다. 마친 기록은 사라지지 않습니다.</li>
+</ul>
+
+<h2>할 일과 기록이 저장되는 곳</h2>
+<p><code>%APPDATA%\Takt</code> <span class="muted">(탐색기 주소 칸에 붙여 넣으면 열립니다. 설정 맨 아래 "Takt 정보"에서도 열 수 있습니다.)</span></p>
+<ul>
+  <li><code>takt.db</code>에 할 일·기록·설정이 모두 있고, <code>backups</code>에 최근 사흘치 사본이 있습니다.</li>
+  <li>이 PC에만 저장하며 Takt는 인터넷에 연결하지 않습니다.</li>
+  <li>다른 PC로 옮기려면 Takt를 끝낸 뒤 이 폴더를 통째로 복사하세요.</li>
+</ul>
+
+<h2>설치·새 버전·제거</h2>
+<ul>
+  <li>관리자 권한 없이 내 계정에만 설치됩니다(<code>%LOCALAPPDATA%\Programs\Takt</code>).</li>
+  <li>서명하지 않은 프로그램이라 설치 파일을 처음 실행할 때 <b>"Windows의 PC 보호"</b> 창이 뜰 수 있습니다. 직접 받은 파일이 맞으면 "추가 정보" → "실행"을 누르세요.</li>
+  <li>새 버전은 그 위에 그대로 설치하면 됩니다. Takt가 켜져 있으면 진행 중인 세션을 저장하고 끝낸 뒤 바꿉니다.</li>
+  <li>제거는 Windows 설정 → 앱 → 설치된 앱 → Takt. 로그인할 때 자동 실행도 함께 정리됩니다. <b>할 일과 기록은 남겨 둡니다.</b> 모두 지우려면 제거한 뒤 <code>%APPDATA%\Takt</code> 폴더를 직접 지우세요.</li>
+</ul>
+</main>
+</html>

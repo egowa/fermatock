@@ -1,0 +1,28 @@
+[package]
+name = "takt-app"
+description = "Takt 화면(Slint 1.19, 소프트웨어 렌더러): 메인 창, 트레이, 할 일, 기록. 실행 파일 takt.exe."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[lib]
+# 화면과 무관한 동작 로직(controller). Slint 없이 시험한다.
+name = "takt_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "takt"
+path = "src/main.rs"
+
+[dependencies]
+takt-core.workspace = true
+takt-store.workspace = true
+takt-platform.workspace = true
+takt-service.workspace = true
+slint.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+winresource.workspace = true

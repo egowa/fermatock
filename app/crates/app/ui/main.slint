@@ -1,0 +1,1639 @@
+// Takt 메인 창과 트레이(4단계, 5단계). 상태는 모두 전역 Ui에 들어 있고, 화면은 그리기만 한다.
+// 동작은 Ui의 콜백 → Rust controller(Cmd) 하나로 간다. 남은 시간 계산은 화면에 없다.
+//
+// 5단계(키보드): 입력 칸 밖의 키는 모두 Ui.key로 Rust에 간다(keymap 표 하나가 키 처리와 키 도움말을 함께 만든다).
+// 단추·체크·탭은 Tab으로 포커스를 받고 Space/Enter로 눌린다. 할 일 목록은 Tab 자리가 하나(커서 줄)이고
+// 그 안은 ↑↓/j k로 움직인다. 화면(할 일·기록·설정·도움말)은 만들어 둔 채 보이기만 바꾼다: 포커스가 사라진
+// 요소에 남아 키가 먹통이 되는 일을 막고, 줄 요소를 다시 만들지 않아 커서 줄의 포커스가 유지된다.
+
+import { Theme } from "theme.slint";
+import { Str } from "strings.slint";
+import { AboutSlint, Palette } from "std-widgets.slint";
+import { Btn, KeyCap, Check, Stepper, Tab, Banner, FocusTrack } from "widgets.slint";
+
+export { Theme, Str, FocusTrack }
+
+// 명령어 팔레트 목록 한 줄(6-2)
+export struct PaletteItem {
+    usage: string,
+    help: string,
+    picked: bool,
+}
+
+// 색 설정(6-3): 고를 수 있는 색 하나(집중·짧은 휴식·긴 휴식·강조색)의 지금 상태
+export struct ColorItem {
+    shown: color,      // 지금 테마에서 실제로 보이는 색
+    value: string,     // 적힌 색 값
+    custom: bool,
+    adjusted: bool,
+}
+
+export struct PresetItem {
+    name: string,
+    color: color,
+}
+
+export struct TaskItem {
+    id: int,
+    title: string,
+    done: bool,
+    selected: bool,
+    progress: string,
+    time: string,
+    can-up: bool,
+    can-down: bool,
+    cursor: bool,
+    // 완료·삭제되어 빠지는 중: 0.3초 동안 접히며 사라진 뒤 Rust가 줄을 뺀다.
+    leaving: bool,
+}
+
+export struct RecordItem {
+    id: int,
+    when: string,
+    length: string,
+    task-title: string,
+    assigned: bool,
+}
+
+export struct ChoiceItem {
+    id: int,
+    title: string,
+}
+
+export struct HelpItem {
+    group: string,
+    label: string,
+    standard: string,
+    vim: string,
+}
+
+export global Ui {
+    // 타이머(4-2)
+    in property <int> mode;              // 0 집중, 1 짧은 휴식, 2 긴 휴식
+    in property <bool> running;
+    in property <string> time: "25:00";
+    in property <string> status-line: "집중 · 준비";
+    in property <string> primary: "시작";
+    in property <bool> can-adjust: true;
+    in property <string> length-note;
+    in property <int> cycle-count;
+    in property <int> cycle-interval: 4;
+    in property <string> next-break;
+    in property <string> session-target;
+    // 할 일(4-3)
+    in property <[TaskItem]> tasks;
+    in property <[TaskItem]> done-tasks;
+    in property <bool> show-done;
+    in property <bool> editing;
+    in property <string> edit-estimate: "없음";
+    // 키보드 커서(5-1). Rust가 tick을 올리면 커서 줄이 포커스를 가져간다.
+    in property <bool> has-cursor;
+    in-out property <int> focus-cursor-tick;
+    // 기록(4-4)
+    in property <int> page;              // 0 할 일, 1 기록, 2 설정, 3 Takt 정보
+    in property <[RecordItem]> records;
+    in property <bool> unassigned-only: true;
+    in property <int> unassigned-count;
+    in property <[ChoiceItem]> choices;
+    // 설정
+    in property <int> s-focus: 25;
+    in property <int> s-short: 5;
+    in property <int> s-long: 15;
+    in property <int> s-interval: 4;
+    in property <bool> s-auto-breaks;
+    in property <bool> s-auto-focus;
+    // 화면 설정·알림음(5단계)
+    in property <int> theme-pref;        // 0 시스템, 1 라이트, 2 다크
+    in property <bool> vim: true;
+    in property <bool> close-quits;
+    in property <bool> sound-on: true;
+    in property <int> volume: 70;
+    in property <string> focus-voice;
+    in property <string> break-voice;
+    // 키 도움말(5-3)
+    in property <bool> help-open;
+    in property <[HelpItem]> help-rows;
+    // 한 줄 안내
+    in property <string> confirm-text;
+    in property <string> undo-text;
+    in property <string> notice-text;
+    in property <bool> close-hint;
+    in property <string> restore-offer;    // D-15: 비어 있지 않으면 되살리기 버튼
+    // 단추 클릭음 설정, 키로 누른 시작·초기화 단추를 잠깐 눌린 모양으로(Rust가 올린다)
+    in property <bool> click-on: true;
+    in-out property <int> start-flash;
+    in-out property <int> reset-flash;
+    // 6단계
+    in property <bool> float-on;           // 플로팅 창이 떠 있음(저절로 뜬 것 포함)
+    in property <bool> float-auto;
+    in property <bool> autostart-known;    // 자동 실행 설정을 다룰 수 있음
+    in property <bool> autostart-on;
+    in property <bool> palette-open;
+    in property <[PaletteItem]> palette-rows;
+    in property <string> palette-error;
+    in property <[ColorItem]> colors;
+    in property <[PresetItem]> presets;
+
+    callback toggle();
+    callback reset();
+    callback switch-mode(int);
+    callback adjust-length(int);
+    callback default-length();
+    callback reset-cycle();
+    callback confirm(bool);
+    callback add-task(string);
+    callback begin-edit(int);
+    callback save-edit(string);
+    callback cancel-edit();
+    callback edit-estimate-by(int);
+    callback set-done(int, bool);
+    callback delete-task(int);
+    callback move-task(int, bool);
+    callback click-task(int);
+    callback set-show-done(bool);
+    callback undo();
+    callback set-page(int);
+    callback record-filter(bool);
+    callback assign-record(int, int);    // 할 일 id, -1이면 할당 해제
+    callback delete-record(int);
+    callback setting-length(int, int);   // 모드, ±분
+    callback setting-interval(int);
+    callback setting-auto-breaks(bool);
+    callback setting-auto-focus(bool);
+    callback dismiss-notice();
+    callback hide-window();
+    callback restore-backup();
+    // 5단계
+    callback key(string, bool, bool, bool) -> bool;   // 글자, Ctrl, Alt, Shift → 처리했는지
+    callback escape-input(bool, string);               // 수정 중인지, 입력 칸 글자
+    callback set-cursor(int);
+    callback set-help(bool);
+    callback set-theme(int);
+    callback set-vim(bool);
+    callback set-close-quits(bool);
+    callback set-sound-on(bool);
+    callback volume-by(int);
+    callback voice-by(int, int);         // 0 집중 완료·1 휴식 완료, ±1
+    callback preview(int);
+    callback set-click-on(bool);
+    // 6단계
+    callback toggle-float();
+    callback set-float-auto(bool);
+    callback set-autostart(bool);
+    callback set-palette(bool);
+    callback palette-edit(string);
+    callback palette-move(int);
+    callback palette-pick(int, bool);      // 줄(-1이면 고른 줄), 바로 실행할지
+    callback palette-run(string);
+    callback pick-preset(int, int);        // 대상(0~3), 견본
+    callback color-text(int, string);
+    callback default-color(int);
+    callback reset-colors();
+    // 7단계: Takt 정보
+    in property <string> version;
+    in property <string> data-dir;
+    in property <bool> has-guide;          // 설명 파일이 실행 파일 옆에 있음(설치본)
+    in property <bool> has-licenses;
+    callback open-data-dir();
+    callback open-guide();
+    callback open-licenses();
+}
+
+component Divider inherits Rectangle {
+    height: 1px;
+    background: Theme.line;
+}
+
+component PageDivider inherits Rectangle {
+    height: 1px;
+    background: Theme.on-page-line;
+}
+
+component SectionTitle inherits Text {
+    font-size: Theme.fs-small;
+    font-weight: 700;
+    color: Theme.muted;
+    accessible-role: text;
+}
+
+// ---------------- 타이머 ----------------
+
+component TimerPanel inherits Rectangle {
+    public function focus-start() { startbtn.take-focus(); }
+    forward-focus: startbtn;
+
+    // 모드 색 바탕 위의 조금 짙은 판. 큰 흰 숫자, 입체 단추(시작·초기화).
+    Rectangle {
+        x: 12px;
+        y: 10px;
+        width: parent.width - 24px;
+        height: parent.height - 16px;
+        border-radius: 14px;
+        background: Theme.panel;
+
+        VerticalLayout {
+            padding: 12px;
+            padding-top: 10px;
+            padding-bottom: 8px;
+            spacing: 0px;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: center;
+                Tab { pill: true; text: Str.focus; active: Ui.mode == 0; clicked => { Ui.switch-mode(0); } }
+                Tab { pill: true; text: Str.short-break; active: Ui.mode == 1; clicked => { Ui.switch-mode(1); } }
+                Tab { pill: true; text: Str.long-break; active: Ui.mode == 2; clicked => { Ui.switch-mode(2); } }
+            }
+
+            HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                height: 96px;
+                VerticalLayout {
+                    alignment: center;
+                    Btn {
+                        width: 30px;
+                        kind: 2;
+                        on-page: true;
+                        font-size: 18px;
+                        text: "−";
+                        tip: "이번 세션 1분 줄이기";
+                        enabled: Ui.can-adjust;
+                        focusable: Ui.can-adjust;
+                        opacity: Ui.can-adjust ? 1 : 0;
+                        clicked => { Ui.adjust-length(-1); }
+                    }
+                }
+                Text {
+                    text: Ui.time;
+                    font-family: Theme.digits;
+                    font-size: 84px;
+                    font-weight: 600;
+                    color: Theme.on-page;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    accessible-role: text;
+                    accessible-label: "남은 시간 " + Ui.time + ", " + Ui.status-line;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Btn {
+                        width: 30px;
+                        kind: 2;
+                        on-page: true;
+                        font-size: 18px;
+                        text: "+";
+                        tip: "이번 세션 1분 늘리기";
+                        enabled: Ui.can-adjust;
+                        focusable: Ui.can-adjust;
+                        opacity: Ui.can-adjust ? 1 : 0;
+                        clicked => { Ui.adjust-length(1); }
+                    }
+                }
+            }
+
+            Text {
+                text: Ui.status-line;
+                font-size: Theme.fs;
+                color: Theme.on-page-muted;
+                horizontal-alignment: center;
+            }
+
+            HorizontalLayout {
+                alignment: center;
+                spacing: 6px;
+                height: 24px;
+                Text {
+                    text: Ui.length-note;
+                    font-size: Theme.fs-small;
+                    color: Theme.on-page-muted;
+                    vertical-alignment: center;
+                }
+                Btn {
+                    height: 22px;
+                    kind: 2;
+                    on-page: true;
+                    font-size: Theme.fs-small;
+                    text: Str.length-default;
+                    visible: Ui.length-note != "";
+                    focusable: Ui.length-note != "";
+                    transient: true;
+                    width: Ui.length-note != "" ? self.min-width : 0px;
+                    clicked => { Ui.default-length(); }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: center;
+                spacing: 10px;
+                startbtn := KeyCap {
+                    width: 150px;
+                    kind: 0;
+                    font-size: 16px;
+                    text: Ui.primary;
+                    tip: Ui.primary + " (Space)";
+                    flash-tick: Ui.start-flash;
+                    clicked => { Ui.toggle(); }
+                }
+                KeyCap {
+                    width: 84px;
+                    kind: 1;
+                    text: Str.reset;
+                    tip: Str.reset + (Ui.vim ? " (Ctrl+R, r)" : " (Ctrl+R)");
+                    flash-tick: Ui.reset-flash;
+                    clicked => { Ui.reset(); }
+                }
+            }
+
+            Rectangle { height: 6px; }
+
+            // 순환 표시: 채운 점 = 이번 순환에서 완료한 집중. 누르면 0으로(C3-(c)).
+            HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                cyc := Rectangle {
+                    height: 24px;
+                    width: dots.preferred-width + 16px;
+                    border-radius: 12px;
+                    background: cta.has-hover ? Theme.on-page-hover : transparent;
+                    accessible-role: button;
+                    accessible-label: "순환 " + Ui.cycle-count + " / " + Ui.cycle-interval + ", " + Str.cycle-hint;
+                    accessible-action-default => { Ui.reset-cycle(); }
+                    forward-focus: cfs;
+                    cfs := FocusScope {
+                        focus-on-click: false;
+                        focus-gained => { FocusTrack.transient = false; FocusTrack.name = "순환"; }
+                        key-pressed(e) => {
+                            if ((e.text == " " || e.text == Key.Return) && !e.modifiers.control && !e.modifiers.alt) {
+                                Ui.reset-cycle();
+                                return accept;
+                            }
+                            return reject;
+                        }
+                    }
+                    dots := HorizontalLayout {
+                        x: 8px;
+                        spacing: 5px;
+                        alignment: center;
+                        for i in Ui.cycle-interval: VerticalLayout {
+                          alignment: center;
+                          Rectangle {
+                            width: 9px;
+                            height: 9px;
+                            border-radius: 4.5px;
+                            border-width: 1.5px;
+                            border-color: i < Ui.cycle-count ? Theme.on-page : Theme.on-page-muted;
+                            background: i < Ui.cycle-count ? Theme.on-page : transparent;
+                          }
+                        }
+                        Text {
+                            text: min(Ui.cycle-count, 99) + " / " + Ui.cycle-interval;
+                            font-size: Theme.fs-small;
+                            color: Theme.on-page-muted;
+                            vertical-alignment: center;
+                        }
+                    }
+                    cta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { Ui.reset-cycle(); }
+                    }
+                    Rectangle {
+                        x: -2px;
+                        y: -2px;
+                        width: parent.width + 4px;
+                        height: parent.height + 4px;
+                        border-radius: 14px;
+                        border-width: cfs.has-focus && Theme.focus-visible ? 2px : 0px;
+                        border-color: Theme.focus-on-page;
+                    }
+                }
+            }
+            Text {
+                text: Ui.next-break;
+                font-size: Theme.fs-small;
+                color: Theme.on-page-muted;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}
+
+// ---------------- 할 일 ----------------
+
+component TaskRow inherits Rectangle {
+    in property <TaskItem> item;
+    in property <bool> first;
+    // Rust가 올리면 커서 줄이 포커스를 가져간다(키로 커서를 옮긴 뒤 화면 낭독기가 그 줄을 읽게).
+    property <int> focus-tick: Ui.focus-cursor-tick;
+    changed focus-tick => {
+        if (root.item.cursor && root.visible) {
+            fs.focus();
+        }
+    }
+    // 움직임: 새 줄은 8px 아래에서 올라오며 나타나고(0.18초), 빠지는 줄은 체크가 튄 뒤 접힌다(0.12초 뒤 0.2초).
+    // 처음 그릴 때(앱을 열 때)는 움직이지 않는다(Theme.motion-ready).
+    // (init에서 바로 바꾸면 첫 그리기 전이라 움직이지 않는다. 한 화면(16 ms) 뒤에 바꾼다.)
+    property <bool> entered: !Theme.motion-ready;
+    enter-timer := Timer {
+        interval: 16ms;
+        running: !root.entered;
+        triggered => {
+            self.running = false;
+            root.entered = true;
+        }
+    }
+    height: root.item.leaving ? 0px : 42px;
+    animate height { delay: 120ms; duration: 200ms; easing: ease-in; }
+    opacity: root.item.leaving ? 0 : root.entered ? 1 : 0;
+    animate opacity { duration: 180ms; }
+    clip: true;
+    accessible-role: list-item;
+    accessible-label: root.item.title + (root.item.selected ? ", 이번 세션 대상" : "") + (root.item.done ? ", 완료" : "")
+        + (root.item.progress != "" ? ", " + root.item.progress + "회" : "") + (root.item.time != "" ? ", " + root.item.time : "");
+    accessible-item-selected: root.item.selected;
+    accessible-action-default => { Ui.click-task(root.item.id); }
+
+    // 목록의 Tab 자리는 하나: 커서 줄(없으면 첫 줄). 안의 체크·단추는 Tab으로 가지 않는다(키는 x, F2/i, Delete/dd 등).
+    fs := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: !root.item.leaving && (root.item.cursor || (root.first && !Ui.has-cursor));
+        focus-gained => {
+            FocusTrack.transient = false;
+            FocusTrack.name = "할 일: " + root.item.title;
+            if (!root.item.cursor) { Ui.set-cursor(root.item.id); }
+        }
+    }
+
+    // 카드: 아래 2px 턱 + 앞면
+    Rectangle {
+        y: 2px;
+        height: 40px;
+        border-radius: Theme.card-radius;
+        background: Theme.card-ledge;
+    }
+    face := Rectangle {
+        y: root.entered ? 0px : 8px;
+        animate y { duration: 180ms; easing: ease-out; }
+        height: 40px;
+        border-radius: Theme.card-radius;
+        background: root.item.selected ? Theme.accent-weak : (ta.has-hover && !root.item.done ? Theme.hover : Theme.surface);
+        animate background { duration: Theme.t-quick; }
+
+        // 줄 전체가 하나의 TouchArea: 안쪽 버튼 위에 있어도 줄의 hover가 유지된다.
+        ta := TouchArea {
+            enabled: !root.item.leaving;
+            mouse-cursor: root.item.done ? default : pointer;
+            clicked => { Ui.click-task(root.item.id); }
+
+            // 선택 표시: 왼쪽 막대 + 굵은 제목(색만으로 구분하지 않음)
+            Rectangle {
+                x: 3px;
+                y: 8px;
+                width: 3px;
+                height: parent.height - 16px;
+                border-radius: 1.5px;
+                background: root.item.selected ? Theme.accent : transparent;
+            }
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 4px;
+                padding-top: 5px;
+                padding-bottom: 5px;
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    Check {
+                        focusable: false;
+                        checked: root.item.done;
+                        tip: (root.item.done ? "완료 취소: " : "완료: ") + root.item.title;
+                        toggled => { Ui.set-done(root.item.id, !root.item.done); }
+                    }
+                }
+                Text {
+                    text: root.item.title;
+                    font-size: Theme.fs;
+                    font-weight: root.item.selected ? 700 : 400;
+                    color: root.item.done ? Theme.faint : Theme.text;
+                    overflow: elide;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: root.item.progress;
+                    font-size: Theme.fs-small;
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.item.time;
+                    font-size: Theme.fs-small;
+                    color: Theme.faint;
+                    vertical-alignment: center;
+                }
+                if (ta.has-hover || root.item.selected) && !root.item.done && !root.item.leaving: HorizontalLayout {
+                    spacing: 0px;
+                    Btn { width: 26px; kind: 2; focusable: false; text: "↑"; tip: Str.up + ": " + root.item.title; enabled: root.item.can-up; clicked => { Ui.move-task(root.item.id, true); } }
+                    Btn { width: 26px; kind: 2; focusable: false; text: "↓"; tip: Str.down + ": " + root.item.title; enabled: root.item.can-down; clicked => { Ui.move-task(root.item.id, false); } }
+                    Btn { kind: 2; focusable: false; text: Str.edit; tip: Str.edit + ": " + root.item.title; clicked => { Ui.begin-edit(root.item.id); } }
+                }
+                if (ta.has-hover || root.item.selected || root.item.done) && !root.item.leaving: Btn {
+                    width: 28px;
+                    kind: 3;
+                    focusable: false;
+                    text: "×";
+                    tip: Str.delete + ": " + root.item.title;
+                    clicked => { Ui.delete-task(root.item.id); }
+                }
+            }
+        }
+        // 키보드 커서: 테두리(선택은 왼쪽 막대 + 굵은 글자, 01 문서 3.2절: 둘은 모양이 다르다)
+        Rectangle {
+            border-radius: Theme.card-radius;
+            border-width: root.item.cursor && Theme.focus-visible ? 2px : 0px;
+            border-color: Theme.focus;
+        }
+    }
+}
+
+component TextField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    // 카드 위에 놓인 칸이면 평소에도 테두리(모드 색 바탕 위에서는 칸 자체가 카드라 필요 없다)
+    in property <bool> outlined;
+    out property <bool> has-focus: input.has-focus;
+    out property <string> preedit: input.preedit-text;
+    out property <int> cursor-offset: input.cursor-position-byte-offset;
+    callback accepted();
+    callback edited();
+    changed has-focus => {
+        if (self.has-focus) {
+            FocusTrack.at(root.absolute-position.y, root.height);
+            FocusTrack.transient = false;
+            FocusTrack.name = "입력 칸: " + root.placeholder;
+        }
+    }
+    public function focus-input() { input.focus(); }
+    public function unfocus() { input.clear-focus(); }
+    public function place-cursor(offset: int) { input.set-selection-offsets(offset, offset); }
+    public function select-all() { input.select-all(); }
+
+    height: 34px;
+    border-radius: Theme.card-radius;
+    // 모드 색 바탕 위의 카드. 포커스면 본문 색 테두리.
+    border-width: input.has-focus ? 2px : root.outlined ? 1px : 0px;
+    border-color: input.has-focus ? Theme.focus : Theme.line-strong;
+    background: Theme.surface;
+    TouchArea {
+        mouse-cursor: MouseCursor.text;
+        clicked => { input.focus(); }
+    }
+    Text {
+        x: 10px;
+        width: parent.width - 20px;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.placeholder;
+        font-size: Theme.fs;
+        color: Theme.faint;
+        visible: input.text == "" && input.preedit-text == "";
+    }
+    input := TextInput {
+        x: 10px;
+        width: parent.width - 20px;
+        height: parent.height;
+        vertical-alignment: center;
+        single-line: true;
+        font-size: Theme.fs;
+        color: Theme.text;
+        selection-background-color: Theme.accent-weak;
+        selection-foreground-color: Theme.text;
+        text <=> root.text;
+        accepted => { root.accepted(); }
+        edited => { root.edited(); }
+        accessible-label: root.placeholder;
+    }
+}
+
+component PageButton inherits Btn {
+    in property <bool> active;
+    kind: 2;
+    on-page: true;
+    height: 28px;
+    // 고른 화면은 밑줄(Tab과 같은 규칙). 모드 색 바탕 위라 흰 밑줄.
+    Rectangle {
+        y: parent.height - 2px;
+        height: 2px;
+        x: 8px;
+        width: parent.width - 16px;
+        background: root.active ? Theme.on-page : transparent;
+        animate background { duration: Theme.t-quick; }
+    }
+}
+
+component SettingRow inherits HorizontalLayout {
+    in property <string> label;
+    height: 31px;
+    spacing: 8px;
+    Text { text: root.label; font-size: Theme.fs; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+    @children
+}
+
+component RecordRow inherits Rectangle {
+    in property <RecordItem> item;
+    height: 40px;
+    // 카드 아래 턱(할 일 줄과 같은 모양)
+    Rectangle { y: 2px; height: parent.height; border-radius: Theme.card-radius; background: Theme.card-ledge; }
+    Rectangle { border-radius: Theme.card-radius; background: rta.has-hover ? Theme.hover : Theme.surface; }
+    accessible-role: list-item;
+    accessible-label: root.item.when + ", " + root.item.length + ", " + root.item.task-title;
+    rta := TouchArea { }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 4px;
+        padding-top: 5px;
+        padding-bottom: 5px;
+        spacing: 10px;
+        Text { text: root.item.when; font-size: Theme.fs-small; color: Theme.muted; vertical-alignment: center; min-width: 78px; }
+        Text { text: root.item.length; font-size: Theme.fs-small; color: Theme.muted; vertical-alignment: center; min-width: 34px; }
+        Text {
+            text: root.item.task-title;
+            font-size: Theme.fs;
+            color: root.item.assigned ? Theme.text : Theme.faint;
+            font-italic: !root.item.assigned;
+            overflow: elide;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        abtn := Btn {
+            text: root.item.assigned ? "변경" : Str.assign;
+            tip: (root.item.assigned ? "할당 변경: " : "할당: ") + root.item.when;
+            kind: root.item.assigned ? 2 : 0;
+            clicked => { popup.show(); }
+        }
+        Btn { width: 28px; kind: 3; text: "×"; tip: "기록 삭제: " + root.item.when; clicked => { Ui.delete-record(root.item.id); } }
+    }
+    popup := PopupWindow {
+        x: root.width - 240px;
+        y: root.height;
+        width: 236px;
+        height: min(choices.preferred-height + 12px, 280px);
+        forward-focus: pfs;
+        pfs := FocusScope {
+            // 팝업 안에서: Tab으로 할 일을 고르고 Enter, Esc로 닫기
+            key-pressed(e) => {
+                if (e.text == Key.Escape) {
+                    popup.close();
+                    return accept;
+                }
+                return reject;
+            }
+            Rectangle {
+                background: Theme.surface;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Theme.line-strong;
+                drop-shadow-blur: 8px;
+                drop-shadow-color: #0003;
+                Flickable {
+                    content-height: choices.preferred-height;
+                    choices := VerticalLayout {
+                        width: parent.width;
+                        padding: 6px;
+                        spacing: 1px;
+                        for c in Ui.choices: Btn {
+                            kind: 2;
+                            height: 28px;
+                            transient: true;
+                            text: c.title;
+                            clicked => { Ui.assign-record(root.item.id, c.id); popup.close(); }
+                        }
+                        if Ui.choices.length == 0: Text { text: "할 일이 없습니다"; font-size: Theme.fs-small; color: Theme.faint; }
+                        if root.item.assigned: Btn {
+                            kind: 3;
+                            height: 28px;
+                            transient: true;
+                            text: Str.unassign;
+                            clicked => { Ui.assign-record(root.item.id, -1); popup.close(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+component TaskPanel inherits Rectangle {
+    in-out property <string> add-text;
+    in-out property <string> edit-text;
+    // 한글 우회(#10861): 지금 포커스가 있는 입력 칸의 조합 중 글자와 커서
+    out property <int> ime-target: add.has-focus ? 1 : edit.has-focus ? 2 : 0;
+    out property <string> preedit: add.has-focus ? add.preedit : edit.has-focus ? edit.preedit : "";
+    out property <int> cursor-offset: add.has-focus ? add.cursor-offset : edit.cursor-offset;
+    out property <bool> typing: add.has-focus || edit.has-focus;
+    out property <bool> typing-edit: edit.has-focus;
+    public function focus-edit() { edit.focus-input(); edit.select-all(); }
+    public function focus-add() { add.focus-input(); }
+    public function unfocus() { add.unfocus(); edit.unfocus(); }
+    public function focus-records() { unassigned-tab.take-focus(); }
+    public function place-cursor(target: int, offset: int) {
+        if (target == 1) { add.place-cursor(offset); } else if (target == 2) { edit.place-cursor(offset); }
+    }
+
+    // 모드 색 바탕 위. 줄은 카드.
+    background: transparent;
+
+    VerticalLayout {
+        padding: 12px;
+        padding-top: 8px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: 2px;
+            PageButton { text: Str.tasks; tip: "할 일 화면"; active: Ui.page == 0; clicked => { Ui.set-page(0); } }
+            PageButton {
+                text: Str.records + (Ui.unassigned-count > 0 ? " · 미할당 " + Ui.unassigned-count : "");
+                tip: "기록 화면" + (Ui.unassigned-count > 0 ? ", 미할당 " + Ui.unassigned-count + "건" : "");
+                active: Ui.page == 1;
+                clicked => { Ui.set-page(1); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            // 플로팅 타이머 켜기·끄기: 큰 창 안의 작은 창 그림(글꼴에 없는 모양이라 직접 그린다)
+            PageButton {
+                width: 34px;
+                tip: Str.float + (Ui.float-on ? " 끄기" : " 켜기") + (Ui.vim ? " (Ctrl+Shift+F, f)" : " (Ctrl+Shift+F)");
+                active: Ui.float-on;
+                clicked => { Ui.toggle-float(); }
+                Rectangle {
+                    width: 16px;
+                    height: 12px;
+                    border-radius: 2px;
+                    border-width: 1.5px;
+                    border-color: Theme.on-page;
+                    Rectangle { x: 7px; y: 5.5px; width: 6px; height: 4px; border-radius: 1px; background: Theme.on-page; }
+                }
+            }
+            PageButton { text: "?"; width: 32px; tip: Str.help-tip; active: false; clicked => { Ui.set-help(true); } }
+            PageButton { text: Str.settings; tip: "설정 화면"; active: Ui.page == 2; clicked => { Ui.set-page(2); } }
+        }
+        PageDivider { }
+
+        // 화면들은 같은 자리에 겹쳐 두고 보이기만 바꾼다(맨 위 설명).
+        Rectangle {
+            vertical-stretch: 1;
+            min-height: 80px;
+
+            // ---- 할 일 화면 ---- (화면을 바꾸면 0.15초 동안 겹쳐 바뀐다)
+            VerticalLayout {
+                opacity: Ui.page == 0 ? 1 : 0;
+                animate opacity { duration: Theme.t-quick; }
+                visible: Ui.page == 0 || self.opacity > 0.01;
+                spacing: 6px;
+                Rectangle {
+                    height: 30px;
+                    border-radius: 8px;
+                    background: Theme.page-sunken;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        Text {
+                            text: Ui.session-target;
+                            font-size: Theme.fs;
+                            color: Theme.on-page;
+                            overflow: elide;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+                Flickable {
+                    vertical-stretch: 1;
+                    content-height: list.preferred-height;
+                    list := VerticalLayout {
+                        width: parent.width;
+                        alignment: start;
+                        spacing: 4px;
+                        if Ui.tasks.length == 0 && !Ui.show-done: Text {
+                            text: Str.empty-tasks;
+                            wrap: word-wrap;
+                            font-size: Theme.fs-small;
+                            color: Theme.on-page-muted;
+                        }
+                        for t[i] in Ui.tasks: TaskRow { item: t; first: i == 0; }
+                        if Ui.done-tasks.length > 0: Btn {
+                            kind: 2;
+                            on-page: true;
+                            height: 30px;
+                            text: Str.done-section + " " + Ui.done-tasks.length + "개 " + (Ui.show-done ? "숨기기" : "보기");
+                            clicked => { Ui.set-show-done(!Ui.show-done); }
+                        }
+                        if Ui.show-done: VerticalLayout {
+                            spacing: 4px;
+                            for t[i] in Ui.done-tasks: TaskRow { item: t; first: Ui.tasks.length == 0 && i == 0; }
+                        }
+                    }
+                }
+            }
+
+            // ---- 기록 화면(D-09, 01 문서 5.1절) ----
+            VerticalLayout {
+                opacity: Ui.page == 1 ? 1 : 0;
+                animate opacity { duration: Theme.t-quick; }
+                visible: Ui.page == 1 || self.opacity > 0.01;
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 4px;
+                    unassigned-tab := Tab { pill: true; text: Str.unassigned-only + " " + Ui.unassigned-count; active: Ui.unassigned-only; clicked => { Ui.record-filter(true); } }
+                    Tab { pill: true; text: Str.all; active: !Ui.unassigned-only; clicked => { Ui.record-filter(false); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                Flickable {
+                    vertical-stretch: 1;
+                    content-height: rlist.preferred-height;
+                    rlist := VerticalLayout {
+                        width: parent.width;
+                        alignment: start;
+                        spacing: 4px;
+                        padding-bottom: 2px;
+                        if Ui.records.length == 0: Text {
+                            text: Str.empty-records;
+                            font-size: Theme.fs-small;
+                            color: Theme.on-page-muted;
+                        }
+                        for r in Ui.records: RecordRow { item: r; }
+                    }
+                }
+            }
+        }
+
+        // ---- 아래: 할 일 추가 또는 수정 (입력 칸은 늘 만들어 두고 보이기만 바꾼다: 한글 우회가 참조한다) ----
+        Rectangle {
+            height: Ui.page != 0 ? 0px : Ui.editing ? 84px : 38px;
+            clip: true;
+            add := TextField {
+                x: 0;
+                y: 2px;
+                width: parent.width - addbtn.width - 6px;
+                visible: !Ui.editing && Ui.page == 0;
+                placeholder: Str.add-placeholder;
+                text <=> root.add-text;
+                accepted => { Ui.add-task(self.text); }
+            }
+            addbtn := KeyCap {
+                y: 1px;
+                width: 64px;
+                x: parent.width - self.width;
+                kind: 1;
+                dim: true;
+                ledge: 3px;
+                height: 37px;
+                radius: Theme.card-radius;
+                font-size: Theme.fs;
+                visible: !Ui.editing && Ui.page == 0;
+                focusable: !Ui.editing && Ui.page == 0;
+                text: Str.add;
+                clicked => { Ui.add-task(root.add-text); }
+            }
+            VerticalLayout {
+                visible: Ui.editing && Ui.page == 0;
+                spacing: 6px;
+                padding-top: 2px;
+                edit := TextField {
+                    text <=> root.edit-text;
+                    placeholder: "제목";
+                    accepted => { Ui.save-edit(self.text); }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: Str.estimate; font-size: Theme.fs-small; color: Theme.on-page-muted; vertical-alignment: center; }
+                    Stepper { label: Str.estimate; value: Ui.edit-estimate; on-page: true; dec => { Ui.edit-estimate-by(-1); } inc => { Ui.edit-estimate-by(1); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    KeyCap { kind: 1; ledge: 3px; radius: 8px; height: 33px; font-size: Theme.fs; text: Str.cancel; transient: true; clicked => { Ui.cancel-edit(); } }
+                    KeyCap { kind: 0; ledge: 3px; radius: 8px; height: 33px; font-size: Theme.fs; text: Str.save; transient: true; clicked => { Ui.save-edit(root.edit-text); } }
+                }
+            }
+        }
+    }
+}
+
+// ---------------- 설정(창 전체) ----------------
+
+component VoiceRow inherits SettingRow {
+    in property <string> voice;
+    in property <int> cue;
+    Stepper {
+        label: root.label;
+        value: root.voice;
+        value-width: 84px;
+        dec-text: "‹";
+        inc-text: "›";
+        dec-tip: root.label + ": " + Str.voice-prev;
+        inc-tip: root.label + ": " + Str.voice-next;
+        dec => { Ui.voice-by(root.cue, -1); }
+        inc => { Ui.voice-by(root.cue, 1); }
+    }
+    Btn { text: Str.preview; tip: root.label + " " + Str.preview; clicked => { Ui.preview(root.cue); } }
+}
+
+// 색을 바꿀 대상 한 칸: 지금 색 견본 + 이름. 고른 칸은 테두리와 굵은 글자(색만으로 구분하지 않음).
+component ColorTarget inherits Rectangle {
+    in property <string> text;
+    in property <int> index;
+    in property <bool> active;
+    property <ColorItem> item: Ui.colors[root.index];
+    callback clicked();
+    height: 32px;
+    min-width: tl.preferred-width + 34px;
+    horizontal-stretch: 1;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: root.active ? Theme.text : transparent;
+    background: tta.has-hover ? Theme.hover : transparent;
+    accessible-role: tab;
+    accessible-label: root.text + " 색 " + root.item.value + (root.active ? ", 선택됨" : "");
+    accessible-item-selected: root.active;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: tfs;
+    tfs := FocusScope {
+        focus-on-click: false;
+        focus-gained => { FocusTrack.at(root.absolute-position.y, root.height); FocusTrack.transient = false; FocusTrack.name = "색: " + root.text; }
+        key-pressed(e) => {
+            if ((e.text == " " || e.text == Key.Return) && !e.modifiers.control && !e.modifiers.alt) {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    Rectangle { x: 7px; width: 14px; height: 14px; border-radius: 4px; background: root.item.shown; border-width: 1px; border-color: Theme.line-strong; }
+    tl := Text {
+        x: 26px;
+        text: root.text;
+        font-size: Theme.fs-small;
+        font-weight: root.active ? 700 : 400;
+        color: root.active ? Theme.text : Theme.muted;
+        vertical-alignment: center;
+    }
+    tta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Rectangle { border-radius: Theme.radius; border-width: tfs.has-focus && Theme.focus-visible ? 2px : 0px; border-color: Theme.focus; }
+}
+
+component ColorSection inherits VerticalLayout {
+    out property <bool> typing: hex.has-focus;
+    property <int> target: 0;
+    property <ColorItem> cur: Ui.colors[root.target];
+    property <string> cur-value: root.cur.value;
+    property <string> hex-text;
+    property <string> target-name: root.target == 1 ? Str.color-short : root.target == 2 ? Str.color-long : root.target == 3 ? Str.color-accent : Str.color-focus;
+    changed cur-value => { root.hex-text = root.cur-value; }
+    init => { root.hex-text = root.cur-value; }
+    function choose(t: int) { root.target = t; root.hex-text = Ui.colors[t].value; }
+    spacing: 6px;
+
+    HorizontalLayout {
+        spacing: 2px;
+        ColorTarget { text: Str.color-focus; index: 0; active: root.target == 0; clicked => { root.choose(0); } }
+        ColorTarget { text: Str.color-short; index: 1; active: root.target == 1; clicked => { root.choose(1); } }
+        ColorTarget { text: Str.color-long; index: 2; active: root.target == 2; clicked => { root.choose(2); } }
+        ColorTarget { text: Str.color-accent; index: 3; active: root.target == 3; clicked => { root.choose(3); } }
+    }
+    HorizontalLayout {
+        spacing: 5px;
+        alignment: start;
+        padding-left: 2px;
+        height: 28px;
+        for p[i] in Ui.presets: VerticalLayout {
+            alignment: center;
+            chip := Rectangle {
+                width: 24px;
+                height: 24px;
+                border-radius: 6px;
+                background: p.color;
+                accessible-role: button;
+                accessible-label: root.target-name + " 색을 " + p.name + "(으)로";
+                accessible-action-default => { Ui.pick-preset(root.target, i); }
+                forward-focus: pfs;
+                pfs := FocusScope {
+                    focus-on-click: false;
+                    focus-gained => { FocusTrack.at(chip.absolute-position.y, chip.height); FocusTrack.transient = false; FocusTrack.name = "색 견본: " + p.name; }
+                    key-pressed(e) => {
+                        if ((e.text == " " || e.text == Key.Return) && !e.modifiers.control && !e.modifiers.alt) {
+                            Ui.pick-preset(root.target, i);
+                            return accept;
+                        }
+                        return reject;
+                    }
+                }
+                TouchArea { mouse-cursor: pointer; clicked => { Ui.pick-preset(root.target, i); } }
+                Rectangle {
+                    x: -2px; y: -2px; width: parent.width + 4px; height: parent.height + 4px;
+                    border-radius: 8px;
+                    border-width: pfs.has-focus && Theme.focus-visible ? 2px : 0px;
+                    border-color: Theme.focus;
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        Text { text: Str.color-value; font-size: Theme.fs; color: Theme.text; vertical-alignment: center; }
+        hex := TextField {
+            width: 92px;
+            outlined: true;
+            placeholder: root.target-name + " " + Str.color-value;
+            text <=> root.hex-text;
+            accepted => { Ui.color-text(root.target, self.text); }
+        }
+        VerticalLayout { alignment: center; Btn { text: Str.color-apply; tip: Str.color-value + " " + Str.color-apply; clicked => { Ui.color-text(root.target, root.hex-text); } } }
+        VerticalLayout {
+            alignment: center;
+            Btn {
+                kind: 2;
+                text: Str.color-default;
+                tip: root.target-name + " 색을 " + Str.color-default;
+                enabled: root.cur.custom;
+                clicked => { root.hex-text = ""; Ui.default-color(root.target); root.hex-text = Ui.colors[root.target].value; }
+            }
+        }
+    }
+    Text { text: root.cur.adjusted ? Str.color-adjusted : Str.color-note; wrap: word-wrap; font-size: Theme.fs-small; color: Theme.faint; }
+    HorizontalLayout { alignment: start; padding-left: 4px; Btn { text: Str.color-reset; clicked => { Ui.reset-colors(); } } }
+}
+
+component SettingsPage inherits Rectangle {
+    out property <bool> typing: colors.typing;
+    public function focus-first() { backbtn.take-focus(); }
+    background: Theme.surface;
+    VerticalLayout {
+        padding: 12px;
+        padding-top: 8px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            backbtn := Btn { kind: 2; text: Str.back; tip: "할 일 화면으로 돌아가기 (Esc)"; clicked => { Ui.set-page(0); } }
+            Text {
+                text: Str.settings;
+                font-size: Theme.fs-title;
+                font-weight: 700;
+                color: Theme.text;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                accessible-role: text;
+            }
+        }
+        Divider { }
+        flick := Flickable {
+            vertical-stretch: 1;
+            content-height: body.preferred-height;
+            // Tab으로 화면 밖의 항목에 가면 그 항목이 보이게 스크롤한다(위아래로 조금 여유를 두고).
+            property <int> tick: FocusTrack.tick;
+            changed tick => {
+                if (Ui.page == 2 && !backbtn.has-focus) {
+                    if (FocusTrack.y < self.absolute-position.y + 24px) {
+                        self.content-y = min(0px, self.content-y + (self.absolute-position.y + 24px - FocusTrack.y));
+                    } else if (FocusTrack.y + FocusTrack.h > self.absolute-position.y + self.height - 24px) {
+                        self.content-y = max(min(0px, self.height - self.content-height), self.content-y - (FocusTrack.y + FocusTrack.h - self.absolute-position.y - self.height + 24px));
+                    }
+                }
+            }
+            body := VerticalLayout {
+                width: parent.width;
+                alignment: start;
+                spacing: 2px;
+                padding-right: 4px;
+                padding-bottom: 8px;
+
+                SectionTitle { text: Str.sec-timer; }
+                SettingRow { label: Str.s-focus; Stepper { label: Str.s-focus; value: Ui.s-focus + Str.minutes; can-dec: Ui.s-focus > 1; can-inc: Ui.s-focus < 180; dec => { Ui.setting-length(0, -1); } inc => { Ui.setting-length(0, 1); } } }
+                SettingRow { label: Str.s-short; Stepper { label: Str.s-short; value: Ui.s-short + Str.minutes; can-dec: Ui.s-short > 1; can-inc: Ui.s-short < 180; dec => { Ui.setting-length(1, -1); } inc => { Ui.setting-length(1, 1); } } }
+                SettingRow { label: Str.s-long; Stepper { label: Str.s-long; value: Ui.s-long + Str.minutes; can-dec: Ui.s-long > 1; can-inc: Ui.s-long < 180; dec => { Ui.setting-length(2, -1); } inc => { Ui.setting-length(2, 1); } } }
+                SettingRow { label: Str.s-interval; Stepper { label: Str.s-interval; value: Ui.s-interval + Str.times; can-dec: Ui.s-interval > 1; can-inc: Ui.s-interval < 12; dec => { Ui.setting-interval(-1); } inc => { Ui.setting-interval(1); } } }
+                SettingRow { label: Str.s-auto-breaks; VerticalLayout { alignment: center; Check { tip: Str.s-auto-breaks; checked: Ui.s-auto-breaks; toggled => { Ui.setting-auto-breaks(!Ui.s-auto-breaks); } } } }
+                SettingRow { label: Str.s-auto-focus; VerticalLayout { alignment: center; Check { tip: Str.s-auto-focus; checked: Ui.s-auto-focus; toggled => { Ui.setting-auto-focus(!Ui.s-auto-focus); } } } }
+                Text { text: Str.s-note; wrap: word-wrap; font-size: Theme.fs-small; color: Theme.faint; }
+
+                Rectangle { height: 6px; }
+                SectionTitle { text: Str.sec-screen; }
+                SettingRow {
+                    label: Str.s-theme;
+                    HorizontalLayout {
+                        spacing: 2px;
+                        Tab { text: Str.theme-system; tip: Str.s-theme + " " + Str.theme-system; active: Ui.theme-pref == 0; clicked => { Ui.set-theme(0); } }
+                        Tab { text: Str.theme-light; tip: Str.s-theme + " " + Str.theme-light; active: Ui.theme-pref == 1; clicked => { Ui.set-theme(1); } }
+                        Tab { text: Str.theme-dark; tip: Str.s-theme + " " + Str.theme-dark; active: Ui.theme-pref == 2; clicked => { Ui.set-theme(2); } }
+                    }
+                }
+                SettingRow { label: Str.s-vim; VerticalLayout { alignment: center; Check { tip: Str.s-vim; checked: Ui.vim; toggled => { Ui.set-vim(!Ui.vim); } } } }
+                SettingRow { label: Str.s-close-quits; VerticalLayout { alignment: center; Check { tip: Str.s-close-quits; checked: Ui.close-quits; toggled => { Ui.set-close-quits(!Ui.close-quits); } } } }
+                SettingRow { label: Str.s-float; VerticalLayout { alignment: center; Check { tip: Str.s-float; checked: Ui.float-on; toggled => { Ui.toggle-float(); } } } }
+                SettingRow { label: Str.s-float-auto; VerticalLayout { alignment: center; Check { tip: Str.s-float-auto; checked: Ui.float-auto; toggled => { Ui.set-float-auto(!Ui.float-auto); } } } }
+                if Ui.autostart-known: SettingRow { label: Str.s-autostart; VerticalLayout { alignment: center; Check { tip: Str.s-autostart; checked: Ui.autostart-on; toggled => { Ui.set-autostart(!Ui.autostart-on); } } } }
+
+                Rectangle { height: 6px; }
+                SectionTitle { text: Str.sec-sound; }
+                SettingRow { label: Str.s-sound-on; VerticalLayout { alignment: center; Check { tip: Str.s-sound-on; checked: Ui.sound-on; toggled => { Ui.set-sound-on(!Ui.sound-on); } } } }
+                SettingRow { label: Str.s-volume; Stepper { label: Str.s-volume; value: Ui.volume + "%"; can-dec: Ui.volume > 0; can-inc: Ui.volume < 100; dec => { Ui.volume-by(-1); } inc => { Ui.volume-by(1); } } }
+                VoiceRow { label: Str.s-focus-voice; voice: Ui.focus-voice; cue: 0; }
+                VoiceRow { label: Str.s-break-voice; voice: Ui.break-voice; cue: 1; }
+                SettingRow { label: Str.s-click; VerticalLayout { alignment: center; Check { tip: Str.s-click; checked: Ui.click-on; toggled => { Ui.set-click-on(!Ui.click-on); } } } }
+
+                Rectangle { height: 6px; }
+                SectionTitle { text: Str.sec-color; }
+                colors := ColorSection { }
+
+                Rectangle { height: 8px; }
+                Divider { }
+                HorizontalLayout { alignment: start; padding-top: 4px; Btn { text: Str.about; clicked => { Ui.set-page(3); } } }
+            }
+        }
+    }
+}
+
+// ---------------- Takt 정보(창 전체, 7단계) ----------------
+// Slint 무료 사용 조건(Royalty-free 2.0, 2조 (a)): "정보" 화면에 AboutSlint 위젯을 보이고, 맨 위 메뉴(트레이 메뉴)에서 갈 수 있게 한다.
+
+component AboutPage inherits Rectangle {
+    public function focus-first() { backbtn.take-focus(); }
+    background: Theme.surface;
+    TouchArea { }   // 아래 화면으로 마우스가 새지 않게
+    VerticalLayout {
+        padding: 12px;
+        padding-top: 8px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            backbtn := Btn { kind: 2; text: Str.back; tip: "할 일 화면으로 돌아가기 (Esc)"; clicked => { Ui.set-page(0); } }
+            Text { text: Str.about; font-size: Theme.fs-title; font-weight: 700; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; accessible-role: text; }
+        }
+        Divider { }
+        Flickable {
+            vertical-stretch: 1;
+            content-height: about-body.preferred-height;
+            about-body := VerticalLayout {
+                width: parent.width;
+                alignment: start;
+                spacing: 8px;
+                padding: 6px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    Image { source: @image-url("../assets/icon-64.png"); width: 48px; height: 48px; }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text { text: Str.app + " " + Ui.version; font-size: 18px; font-weight: 700; color: Theme.text; accessible-role: text; }
+                        Text { text: Str.about-line; font-size: Theme.fs-small; color: Theme.muted; wrap: word-wrap; }
+                    }
+                }
+                Text { text: Str.about-local; font-size: Theme.fs; color: Theme.text; wrap: word-wrap; }
+                Text { text: Str.about-data + ": " + Ui.data-dir; font-size: Theme.fs-small; color: Theme.muted; wrap: char-wrap; accessible-role: text; }
+                HorizontalLayout { alignment: start; Btn { text: Str.about-open-data; clicked => { Ui.open-data-dir(); } } }
+                if Ui.has-guide || Ui.has-licenses: HorizontalLayout {
+                    alignment: start;
+                    spacing: 6px;
+                    if Ui.has-guide: Btn { text: Str.about-guide; clicked => { Ui.open-guide(); } }
+                    if Ui.has-licenses: Btn { text: Str.about-licenses; clicked => { Ui.open-licenses(); } }
+                }
+                Divider { }
+                Text { text: Str.about-slint; font-size: Theme.fs-small; color: Theme.muted; wrap: word-wrap; }
+                // Slint가 정한 표시. 고치지 않고 그대로 쓴다.
+                AboutSlint { height: self.min-height; }
+            }
+        }
+    }
+}
+
+// ---------------- 키 도움말(창 전체, 5-3) ----------------
+
+component HelpPage inherits Rectangle {
+    public function focus-close() { closebtn.take-focus(); }
+    background: Theme.surface;
+    accessible-role: groupbox;
+    accessible-label: Str.help;
+    TouchArea { }   // 아래 화면으로 마우스가 새지 않게
+    VerticalLayout {
+        padding: 12px;
+        padding-top: 8px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: Str.help; font-size: Theme.fs-title; font-weight: 700; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; accessible-role: text; }
+            closebtn := Btn { text: Str.close + " (Esc)"; tip: Str.close + " (Esc)"; clicked => { Ui.set-help(false); } }
+        }
+        Text { text: Ui.vim ? Str.help-vim-on : Str.help-vim-off; wrap: word-wrap; font-size: Theme.fs-small; color: Theme.muted; }
+        Divider { }
+        HorizontalLayout {
+            spacing: 6px;
+            Text { text: Str.help-col-action; font-size: Theme.fs-small; font-weight: 700; color: Theme.muted; horizontal-stretch: 1; }
+            Text { text: Str.help-col-standard; font-size: Theme.fs-small; font-weight: 700; color: Theme.muted; width: 92px; }
+            Text { text: Str.help-col-vim; font-size: Theme.fs-small; font-weight: 700; color: Ui.vim ? Theme.muted : Theme.faint; width: 92px; }
+        }
+        Flickable {
+            vertical-stretch: 1;
+            content-height: hl.preferred-height;
+            hl := VerticalLayout {
+                width: parent.width;
+                alignment: start;
+                spacing: 0px;
+                for r in Ui.help-rows: VerticalLayout {
+                    if r.group != "": Text {
+                        text: r.group;
+                        font-size: Theme.fs-small;
+                        font-weight: 700;
+                        color: Theme.accent;
+                        height: 21px;
+                        vertical-alignment: bottom;
+                        accessible-role: text;
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        height: 19px;
+                        accessible-role: text;
+                        accessible-label: r.label + ": " + r.standard + (r.vim != "" ? ", Vim " + r.vim : "");
+                        Text { text: r.label; font-size: Theme.fs-small; color: Theme.text; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                        Text { text: r.standard; font-size: Theme.fs-small; font-family: Theme.digits; color: Theme.text; width: 92px; vertical-alignment: center; }
+                        Text {
+                            text: r.vim;
+                            font-size: Theme.fs-small;
+                            font-family: Theme.digits;
+                            color: Ui.vim ? Theme.text : Theme.faint;
+                            font-italic: !Ui.vim;
+                            width: 92px;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+        Text { text: Str.help-note; wrap: word-wrap; font-size: Theme.fs-small; color: Theme.faint; }
+    }
+}
+
+// ---------------- 명령어 팔레트(6-2) ----------------
+
+component PaletteBox inherits Rectangle {
+    in-out property <string> text;
+    out property <bool> typing: input.has-focus;
+    out property <string> preedit: input.preedit;
+    out property <int> cursor-offset: input.cursor-offset;
+    public function focus-input() { input.focus-input(); }
+    public function unfocus() { input.unfocus(); }
+    public function place-cursor(offset: int) { input.place-cursor(offset); }
+
+    background: Theme.scrim;
+    TouchArea { clicked => { Ui.set-palette(false); } }
+    keys := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        // 입력 칸보다 먼저 받는 키. 나머지는 입력 칸이 쓴다.
+        capture-key-pressed(e) => {
+            if (e.text == Key.Escape) { Ui.set-palette(false); return accept; }
+            if (e.text == Key.UpArrow || e.text == Key.Backtab) { Ui.palette-move(-1); return accept; }
+            if (e.text == Key.DownArrow) { Ui.palette-move(1); return accept; }
+            if (e.text == Key.Tab) { Ui.palette-pick(-1, false); return accept; }
+            return reject;
+        }
+        Rectangle {
+            x: 14px;
+            y: 44px;
+            width: parent.width - 28px;
+            height: box.preferred-height;
+            border-radius: 12px;
+            background: Theme.surface;
+            accessible-role: groupbox;
+            accessible-label: Str.palette;
+            TouchArea { }   // 카드 안을 눌러도 닫히지 않게
+            box := VerticalLayout {
+                padding: 10px;
+                spacing: 6px;
+                input := TextField {
+                    outlined: true;
+                    placeholder: Str.palette-placeholder;
+                    text <=> root.text;
+                    edited => { Ui.palette-edit(self.text); }
+                    accepted => { Ui.palette-run(self.text); }
+                }
+                if Ui.palette-error != "": Text {
+                    text: Ui.palette-error;
+                    font-size: Theme.fs-small;
+                    color: Theme.danger;
+                    wrap: word-wrap;
+                    accessible-role: AccessibleRole.text;
+                }
+                VerticalLayout {
+                    for r[i] in Ui.palette-rows: Rectangle {
+                        height: 30px;
+                        border-radius: Theme.radius;
+                        background: r.picked ? Theme.accent-weak : pta.has-hover ? Theme.hover : transparent;
+                        accessible-role: list-item;
+                        accessible-label: r.usage + ", " + r.help + (r.picked ? ", 선택됨" : "");
+                        accessible-item-selected: r.picked;
+                        accessible-action-default => { Ui.palette-pick(i, true); }
+                        Rectangle { x: 2px; width: 3px; height: 16px; border-radius: 1.5px; background: r.picked ? Theme.accent : transparent; }
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 6px;
+                            spacing: 8px;
+                            Text { text: r.usage; width: 78px; font-size: Theme.fs; font-weight: r.picked ? 700 : 400; color: Theme.text; vertical-alignment: center; }
+                            Text { text: r.help; font-size: Theme.fs-small; color: Theme.muted; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                        }
+                        pta := TouchArea { mouse-cursor: pointer; clicked => { Ui.palette-pick(i, true); } }
+                    }
+                }
+                Text { text: Str.palette-note; font-size: Theme.fs-small; color: Theme.faint; }
+            }
+        }
+    }
+}
+
+// ---------------- 창 ----------------
+
+export component MainWindow inherits Window {
+    in property <string> win-title: "Takt";
+
+    // 한글 우회(#10861)용
+    out property <int> ime-target: palette.typing ? 3 : tasks.ime-target;
+    out property <string> preedit: palette.typing ? palette.preedit : tasks.preedit;
+    out property <int> cursor-offset: palette.typing ? palette.cursor-offset : tasks.cursor-offset;
+    in-out property <string> palette-text <=> palette.text;
+    in-out property <string> add-text <=> tasks.add-text;
+    in-out property <string> edit-text <=> tasks.edit-text;
+    out property <bool> typing: tasks.typing || settings.typing || palette.typing;
+    public function place-cursor(target: int, offset: int) {
+        if (target == 3) { palette.place-cursor(offset); } else { tasks.place-cursor(target, offset); }
+    }
+    public function focus-palette() { palette.focus-input(); }
+    public function focus-edit() { tasks.focus-edit(); }
+    public function focus-add() { tasks.focus-add(); }
+    public function unfocus-all() { tasks.unfocus(); }
+    // 키보드 포커스를 지금 화면의 기본 자리로: 도움말 닫기 단추 / 설정의 첫 단추 / 기록 필터 / 커서 줄 / 시작 단추.
+    public function focus-normal() {
+        tasks.unfocus();
+        FocusTrack.transient = false;
+        if (Ui.palette-open) {
+            palette.focus-input();
+        } else if (Ui.help-open) {
+            help.focus-close();
+        } else if (Ui.page == 2) {
+            settings.focus-first();
+        } else if (Ui.page == 3) {
+            about.focus-first();
+        } else if (Ui.page == 1) {
+            tasks.focus-records();
+        } else if (Ui.has-cursor) {
+            Ui.focus-cursor-tick += 1;
+        } else {
+            timer.focus-start();
+        }
+    }
+
+    title: root.win-title;
+    icon: @image-url("../assets/icon-64.png");
+    // AboutSlint(표준 위젯)가 Takt 테마를 따르게 한다.
+    property <bool> dark: Theme.dark;
+    changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
+    init => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
+    // 한 열 배치(D-14): 타이머 위, 할 일·기록 아래. 설정·키 도움말은 창 전체(5단계)
+    preferred-width: 400px;
+    preferred-height: 660px;
+    min-width: 340px;
+    min-height: 520px;
+    background: Theme.page;
+    default-font-family: Theme.font;
+    // 앱을 열면 포커스는 시작 단추(01 문서 3.3절): Space나 Enter 한 번으로 집중 시작(AC-01)
+    forward-focus: timer;
+
+    scope := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        capture-key-pressed(e) => {
+            Theme.focus-visible = true;
+            return reject;
+        }
+        key-pressed(e) => {
+            // 입력 칸(Insert): Esc만 받는다. 나머지 글자는 입력 칸이 쓴다(AC-16).
+            if (tasks.typing) {
+                if (e.text == Key.Escape) {
+                    Ui.escape-input(tasks.typing-edit, tasks.typing-edit ? tasks.edit-text : tasks.add-text);
+                    root.focus-normal();
+                    return accept;
+                }
+                return reject;
+            }
+            // 색 값 칸: Esc는 나가기만. 팔레트의 키는 팔레트가 먼저 받는다.
+            if (root.typing) {
+                if (settings.typing && e.text == Key.Escape) {
+                    root.focus-normal();
+                    return accept;
+                }
+                return reject;
+            }
+            // Tab은 Slint가 포커스 이동에 쓴다.
+            if (e.text == Key.Tab || e.text == Key.Backtab) {
+                return reject;
+            }
+            if (Ui.key(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift)) {
+                return accept;
+            }
+            return reject;
+        }
+
+        // 창 바탕 = 모드 색. 모드를 바꾸면 0.3초 동안 색이 섞이며 바뀐다.
+        Rectangle {
+            background: Theme.page;
+            animate background { duration: Theme.t-color; easing: ease-in-out; }
+        }
+
+        // 빈 곳을 누르면 입력 칸에서 나온다(키가 다시 타이머·목록으로 간다).
+        TouchArea {
+            clicked => {
+                if (tasks.typing) {
+                    tasks.unfocus();
+                    timer.focus-start();
+                }
+            }
+        }
+
+        VerticalLayout {
+            spacing: 0px;
+            content := Rectangle {
+                vertical-stretch: 1;
+                // 설정·키 도움말은 오른쪽에서 밀려 들어오는 카드(0.2초). 다 덮은 뒤에만 아래 화면을 숨긴다.
+                property <bool> covered: (Ui.help-open && help.x <= help.home) || (Ui.page == 2 && settings.x <= settings.home) || (Ui.page == 3 && about.x <= about.home);
+                timer := TimerPanel {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: 306px;
+                    visible: !parent.covered;
+                }
+                tasks := TaskPanel {
+                    x: 0;
+                    y: 306px;
+                    width: parent.width;
+                    height: parent.height - 306px;
+                    visible: !parent.covered;
+                }
+                settings := SettingsPage {
+                    property <length> home: 8px;
+                    x: Ui.page == 2 && !Ui.help-open ? self.home : parent.width + 4px;
+                    animate x { duration: Theme.t-slide; easing: ease-out; }
+                    y: 8px;
+                    width: parent.width - 16px;
+                    height: parent.height - 12px;
+                    border-radius: 12px;
+                    visible: (Ui.page == 2 && !Ui.help-open) || self.x < parent.width;
+                }
+                about := AboutPage {
+                    property <length> home: 8px;
+                    x: Ui.page == 3 && !Ui.help-open ? self.home : parent.width + 4px;
+                    animate x { duration: Theme.t-slide; easing: ease-out; }
+                    y: 8px;
+                    width: parent.width - 16px;
+                    height: parent.height - 12px;
+                    border-radius: 12px;
+                    visible: (Ui.page == 3 && !Ui.help-open) || self.x < parent.width;
+                }
+                help := HelpPage {
+                    property <length> home: 8px;
+                    x: Ui.help-open ? self.home : parent.width + 4px;
+                    animate x { duration: Theme.t-slide; easing: ease-out; }
+                    y: 8px;
+                    width: parent.width - 16px;
+                    height: parent.height - 12px;
+                    border-radius: 12px;
+                    visible: Ui.help-open || self.x < parent.width;
+                }
+            }
+            // 한 줄 안내들: 확인 질문 → 실행 취소 → 알림 순
+            VerticalLayout {
+                padding: Ui.confirm-text != "" || Ui.undo-text != "" || Ui.notice-text != "" ? 8px : 0px;
+                spacing: 6px;
+                visible: !Ui.help-open;
+                if Ui.confirm-text != "": Banner {
+                    warn: true;
+                    text: Ui.confirm-text;
+                    Btn { kind: 3; text: "버리기"; transient: true; clicked => { Ui.confirm(true); } }
+                    // 질문이 뜨면 포커스는 안전한 쪽("계속하기")에 둔다: Enter·Space를 눌러도 버리지 않는다.
+                    keep := Btn {
+                        kind: 1;
+                        text: "계속하기";
+                        tip: "계속하기 (Esc)";
+                        transient: true;
+                        clicked => { Ui.confirm(false); }
+                        init => { self.take-focus(); }
+                    }
+                }
+                if Ui.undo-text != "": Banner {
+                    text: Ui.undo-text;
+                    Btn { kind: 0; text: Str.undo; tip: Str.undo + (Ui.vim ? " (Ctrl+Z, u)" : " (Ctrl+Z)"); transient: true; clicked => { Ui.undo(); } }
+                }
+                if Ui.notice-text != "": Banner {
+                    text: Ui.notice-text;
+                    if Ui.close-hint: Btn { text: Str.hide-to-tray; transient: true; clicked => { Ui.hide-window(); } }
+                    if Ui.restore-offer != "": Btn { kind: 1; text: Ui.restore-offer; transient: true; clicked => { Ui.restore-backup(); } }
+                    Btn { text: Str.ok; transient: true; clicked => { Ui.dismiss-notice(); } }
+                }
+            }
+        }
+
+        // 명령어 팔레트: 모든 것 위에 덮는다(6-2). 입력 칸은 늘 만들어 둔다(한글 우회가 참조한다).
+        palette := PaletteBox {
+            visible: Ui.palette-open;
+        }
+    }
+}
+
+// ---------------- 플로팅 타이머(6-1) ----------------
+
+// 남은 시간만 보이는 작은 창. 테두리 없음, 항상 위, 바탕은 지금 모드 색. 끌어서 옮기고, 두 번 누르면 Takt 창을 연다.
+// 포커스를 뺏지 않고 작업 표시줄에 안 나오는 것은 Rust(takt-platform floating)가 맡는다.
+// 크기는 src/float.rs의 WIDTH·HEIGHT와 같아야 한다. 시험 도구가 메인 창과 구분하도록 제목에 앱 이름을 넣지 않는다.
+// (전역 Theme은 창마다 따로라서 Rust가 이 창에도 색을 넣는다.)
+export component FloatWindow inherits Window {
+    in property <string> time: "25:00";
+    callback open-main();
+    callback drag(length, length);
+    callback dropped();
+
+    title: Str.float;
+    no-frame: true;
+    always-on-top: true;
+    width: 128px;
+    height: 48px;
+    background: Theme.page;
+    default-font-family: Theme.digits;
+
+    Text {
+        text: root.time;
+        color: Theme.on-page;
+        font-size: root.time.character-count > 5 ? 26px : 32px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: text;
+        accessible-label: "남은 시간 " + root.time;
+    }
+    TouchArea {
+        mouse-cursor: self.pressed ? grabbing : default;
+        double-clicked => { root.open-main(); }
+        moved => {
+            if (self.pressed) {
+                root.drag(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
+            }
+        }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left) {
+                root.dropped();
+            }
+        }
+    }
+}
+
+// ---------------- 트레이(4-5, P-11) ----------------
+
+export component Tray inherits SystemTrayIcon {
+    in property <string> tip: "Takt";
+    in property <string> status: "집중 · 준비 · 25:00";
+    in property <string> primary: "시작";
+    in property <bool> done-mark;
+    in property <bool> floating;
+    callback open();
+    callback toggle();
+    callback toggle-float();
+    callback about();
+    callback quit();
+
+    // D-08: 화면 밖에서 완료되면 아이콘 모양이 바뀐다(가운데 점 → 체크). 창을 열거나 시작하면 돌아온다.
+    icon: root.done-mark ? @image-url("../assets/icon-done-32.png") : @image-url("../assets/icon-32.png");
+    tooltip: root.tip;
+    clicked => { root.open(); }
+
+    Menu {
+        MenuItem {
+            title: root.status;
+            enabled: false;
+        }
+        MenuSeparator { }
+        MenuItem {
+            title: root.primary;
+            activated => { root.toggle(); }
+        }
+        MenuItem {
+            title: Str.tray-open;
+            activated => { root.open(); }
+        }
+        MenuItem {
+            title: Str.float + (root.floating ? " 끄기" : " 켜기");
+            activated => { root.toggle-float(); }
+        }
+        MenuSeparator { }
+        MenuItem {
+            title: Str.about;
+            activated => { root.about(); }
+        }
+        MenuItem {
+            title: Str.tray-quit;
+            activated => { root.quit(); }
+        }
+    }
+}

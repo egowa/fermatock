@@ -1,0 +1,376 @@
+// 작은 부품들. 표준 위젯(std-widgets)을 쓰지 않고 직접 그린다: 라이트·다크를 한 색표로 맞추고,
+// 한글 입력 우회(#10861)를 위해 입력 칸은 TextInput을 직접 쓴다.
+//
+// 5단계: 단추·체크·탭은 키보드 포커스를 받는다(Tab/Shift+Tab, Space/Enter로 누름, FR-K01).
+// 마우스로 눌러도 포커스는 옮기지 않는다(그래야 Space가 계속 타이머를 시작·정지한다, 01 문서 3.3절).
+// 포커스 테두리는 키보드를 한 번이라도 쓴 뒤에만 보인다(Theme.focus-visible).
+
+import { Theme } from "theme.slint";
+
+// 포커스가 잠깐 있다 사라지는 단추(안내 줄 등)에 있는지. 사라지면 Rust가 포커스를 되돌린다.
+export global FocusTrack {
+    in-out property <bool> transient;
+    // 지금 키보드 포커스가 있는 요소의 이름(시험 도구가 probe 파일로 읽는다)
+    in-out property <string> name;
+    // 포커스를 받은 요소의 창 안 자리. 긴 화면(설정)이 그 자리가 보이게 따라 스크롤한다(6단계).
+    out property <length> y;
+    out property <length> h;
+    out property <int> tick;
+    public function at(top: length, height: length) {
+        root.y = top;
+        root.h = height;
+        root.tick += 1;
+    }
+}
+
+component FocusRing inherits Rectangle {
+    in property <bool> show;
+    // 모드 색 바탕 위에 있는 요소면 흰 테두리
+    in property <bool> on-page;
+    in property <length> radius: Theme.radius;
+    x: -3px;
+    y: -3px;
+    border-radius: root.radius + 3px;
+    border-width: root.show ? 2px : 0px;
+    border-color: root.on-page ? Theme.focus-on-page : Theme.focus;
+}
+
+// kind: 0 보통, 1 강조(주 동작), 2 글자만, 3 위험(삭제)
+export component Btn inherits Rectangle {
+    in property <string> text;
+    in property <int> kind: 0;
+    in property <bool> enabled: true;
+    in property <length> font-size: Theme.fs;
+    in property <string> tip;
+    // false면 Tab으로 오지 않는다(줄 안 단추처럼 키로 따로 하는 것).
+    in property <bool> focusable: true;
+    // 눌리면 사라지는 단추(안내 줄). 키로 누른 뒤 포커스를 되돌린다.
+    in property <bool> transient: false;
+    // 모드 색 바탕 위(kind 2만): 흰 글자, 흰 테두리
+    in property <bool> on-page: false;
+    out property <bool> has-focus: fs.has-focus;
+    callback clicked();
+    public function take-focus() { fs.focus(); }
+
+    min-width: max(label.preferred-width + 20px, 32px);
+    height: 30px;
+    border-radius: Theme.radius;
+    border-width: root.kind == 0 ? 1px : 0px;
+    border-color: Theme.line-strong;
+    opacity: root.enabled ? 1 : 0.4;
+    background: root.kind == 1
+        ? (ta.pressed ? Theme.accent.darker(15%) : ta.has-hover && root.enabled ? Theme.accent.darker(7%) : Theme.accent)
+        : root.on-page
+        ? (ta.pressed && root.enabled ? Theme.on-page-pressed : ta.has-hover && root.enabled ? Theme.on-page-hover : transparent)
+        : (ta.pressed && root.enabled ? Theme.pressed : ta.has-hover && root.enabled ? Theme.hover : (root.kind == 0 ? Theme.surface : transparent));
+    animate background { duration: 100ms; }
+    accessible-role: button;
+    accessible-label: root.tip != "" ? root.tip : root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    forward-focus: fs;
+
+    fs := FocusScope {
+        enabled: root.focusable;
+        focus-on-click: false;
+        focus-gained => { FocusTrack.at(root.absolute-position.y, root.height); FocusTrack.transient = root.transient; FocusTrack.name = root.tip != "" ? root.tip : root.text; }
+        key-pressed(e) => {
+            if ((e.text == " " || e.text == Key.Return) && !e.modifiers.control && !e.modifiers.alt) {
+                if (root.enabled) {
+                    root.clicked();
+                }
+                return accept;
+            }
+            return reject;
+        }
+    }
+    label := Text {
+        text: root.text;
+        font-size: root.font-size;
+        color: root.kind == 1 ? Theme.on-accent : root.kind == 3 ? Theme.danger : root.on-page ? Theme.on-page : root.kind == 2 ? Theme.muted : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+    FocusRing { show: fs.has-focus && Theme.focus-visible; on-page: root.on-page; width: root.width + 6px; height: root.height + 6px; }
+}
+
+// 입체 단추(열쇠): 아래에 짙은 "턱"이 있어 튀어나와 보이고, 누르는 동안 턱 높이만큼 내려간다.
+// kind 0 = 주 단추(흰 열쇠, 글자는 모드 색), 1 = 보조(반투명). 모드 색 바탕 위에 둔다.
+// 키보드(Space/Enter, 또는 Rust가 flash-tick을 올림)로 누르면 0.11초 동안 눌린 모양을 보인다.
+export component KeyCap inherits Rectangle {
+    in property <string> text;
+    in property <int> kind: 0;
+    // "추가" 단추만: 바탕을 조금 짙게(theme.slint의 key-add-face)
+    in property <bool> dim: false;
+    in property <bool> enabled: true;
+    in property <length> font-size: Theme.fs-title;
+    in property <int> font-weight: root.kind == 0 ? 700 : 400;
+    in property <length> ledge: 5px;
+    in property <length> radius: 10px;
+    in property <string> tip;
+    in property <bool> focusable: true;
+    in property <bool> transient: false;
+    // Rust가 올리면 잠깐 눌린 모양(입력 칸 밖에서 Space·r 등 키로 누른 경우)
+    in property <int> flash-tick;
+    out property <bool> has-focus: fs.has-focus;
+    callback clicked();
+    public function take-focus() { fs.focus(); }
+    public function flash() {
+        root.flashing = true;
+        flash-timer.running = true;
+    }
+    property <bool> flashing;
+    property <bool> down: (ta.pressed && root.enabled) || root.flashing;
+    changed flash-tick => { root.flash(); }
+
+    height: 46px + root.ledge;
+    min-width: max(label.preferred-width + 24px, 40px);
+    opacity: root.enabled ? 1 : 0.5;
+    accessible-role: button;
+    accessible-label: root.tip != "" ? root.tip : root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    forward-focus: fs;
+
+    flash-timer := Timer {
+        interval: 110ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.flashing = false;
+        }
+    }
+    fs := FocusScope {
+        enabled: root.focusable;
+        focus-on-click: false;
+        focus-gained => { FocusTrack.at(root.absolute-position.y, root.height); FocusTrack.transient = root.transient; FocusTrack.name = root.tip != "" ? root.tip : root.text; }
+        key-pressed(e) => {
+            if ((e.text == " " || e.text == Key.Return) && !e.modifiers.control && !e.modifiers.alt) {
+                if (root.enabled) {
+                    root.flash();
+                    root.clicked();
+                }
+                return accept;
+            }
+            return reject;
+        }
+    }
+    // 턱(아래로 튀어나온 부분)
+    Rectangle {
+        y: root.ledge;
+        height: root.height - root.ledge;
+        border-radius: root.radius;
+        background: root.kind == 0 ? Theme.key-ledge : Theme.key2-ledge;
+    }
+    face := Rectangle {
+        y: root.down ? root.ledge : 0px;
+        animate y { duration: Theme.t-press; easing: ease-out; }
+        height: root.height - root.ledge;
+        border-radius: root.radius;
+        background: root.kind == 0
+            ? (ta.has-hover && root.enabled ? Theme.key-face-hover : Theme.key-face)
+            : root.dim
+            ? (ta.has-hover && root.enabled ? Theme.key-add-face-hover : Theme.key-add-face)
+            : (ta.has-hover && root.enabled ? Theme.key2-face-hover : Theme.key2-face);
+        animate background { duration: 100ms; }
+        label := Text {
+            text: root.text;
+            font-size: root.font-size;
+            font-weight: root.font-weight;
+            color: root.kind == 0 ? Theme.key-ink : Theme.key2-ink;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        FocusRing { show: fs.has-focus && Theme.focus-visible; on-page: true; radius: root.radius; width: parent.width + 6px; height: parent.height + 6px; }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+// 체크 상자: 모양(테두리 → 채움 + 체크 표시)으로 구분한다.
+export component Check inherits Rectangle {
+    in property <bool> checked;
+    in property <string> tip;
+    in property <bool> focusable: true;
+    callback toggled();
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    border-width: root.checked ? 0px : 1.5px;
+    border-color: ta.has-hover ? Theme.accent : Theme.line-strong;
+    background: root.checked ? Theme.accent : (ta.has-hover ? Theme.hover : Theme.surface);
+    animate background { duration: 120ms; }
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-label: root.tip;
+    accessible-action-default => { root.toggled(); }
+    forward-focus: fs;
+    fs := FocusScope {
+        enabled: root.focusable;
+        focus-on-click: false;
+        focus-gained => { FocusTrack.at(root.absolute-position.y, root.height); FocusTrack.transient = false; FocusTrack.name = root.tip; }
+        key-pressed(e) => {
+            if ((e.text == " " || e.text == Key.Return) && !e.modifiers.control && !e.modifiers.alt) {
+                root.toggled();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    // 체크 표시는 켜질 때 살짝 넘치게 커졌다 돌아온다(0.16초)
+    property <bool> mark: root.checked;
+    Path {
+        property <length> size: root.mark ? 12px : 2px;
+        animate size { duration: 160ms; easing: ease-out-back; }
+        visible: root.mark;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: self.size;
+        height: self.size;
+        viewbox-width: 12;
+        viewbox-height: 12;
+        commands: "M 2 6.5 L 5 9.2 L 10 3";
+        stroke: Theme.on-accent;
+        stroke-width: 2px;
+        fill: transparent;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+    FocusRing { show: fs.has-focus && Theme.focus-visible; width: root.width + 6px; height: root.height + 6px; }
+}
+
+// 숫자 조정: [−] 값 [+]. `dec-text`/`inc-text`로 화살표 모양도 쓴다(음색 고르기).
+export component Stepper inherits HorizontalLayout {
+    in property <string> value;
+    in property <bool> can-dec: true;
+    in property <bool> can-inc: true;
+    in property <string> label;
+    in property <string> dec-text: "−";
+    in property <string> inc-text: "+";
+    in property <string> dec-tip: root.label + " 줄이기";
+    in property <string> inc-tip: root.label + " 늘리기";
+    in property <length> value-width: 56px;
+    // 모드 색 바탕 위면 값 글자를 흰색으로
+    in property <bool> on-page: false;
+    callback dec();
+    callback inc();
+    spacing: 4px;
+    alignment: end;
+    Btn { width: 30px; text: root.dec-text; tip: root.dec-tip; enabled: root.can-dec; clicked => { root.dec(); } }
+    Text {
+        min-width: root.value-width;
+        text: root.value;
+        font-size: Theme.fs;
+        color: root.on-page ? Theme.on-page : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: text;
+        accessible-label: root.label + " " + root.value;
+    }
+    Btn { width: 30px; text: root.inc-text; tip: root.inc-tip; enabled: root.can-inc; clicked => { root.inc(); } }
+}
+
+// 모드 탭 한 칸. 고른 칸은 밑줄 + 굵은 글자(색만으로 구분하지 않음).
+// pill = 모드 색 바탕 위의 알약 모양(고른 칸은 짙은 알약 + 굵은 흰 글자, 밑줄 대신 모양으로 구분).
+export component Tab inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    in property <string> tip;
+    in property <bool> pill: false;
+    callback clicked();
+    public function take-focus() { fs.focus(); }
+    height: root.pill ? 30px : 32px;
+    min-width: t.preferred-width + (root.pill ? 26px : 20px);
+    background: root.pill
+        ? (root.active ? Theme.pill : ta.has-hover ? Theme.on-page-hover : transparent)
+        : (ta.has-hover && !root.active ? Theme.hover : transparent);
+    animate background { duration: Theme.t-quick; }
+    border-radius: root.pill ? 8px : Theme.radius;
+    accessible-role: tab;
+    // 선택 여부를 이름에도 넣는다(Slint 1.19의 탭은 UIA 선택 패턴을 내보내지 않아 화면 낭독기가 못 읽는다).
+    accessible-label: (root.tip != "" ? root.tip : root.text) + (root.active ? ", 선택됨" : "");
+    accessible-item-selected: root.active;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: fs;
+    fs := FocusScope {
+        focus-on-click: false;
+        focus-gained => { FocusTrack.at(root.absolute-position.y, root.height); FocusTrack.transient = false; FocusTrack.name = root.tip != "" ? root.tip : root.text; }
+        key-pressed(e) => {
+            if ((e.text == " " || e.text == Key.Return) && !e.modifiers.control && !e.modifiers.alt) {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    t := Text {
+        text: root.text;
+        font-size: Theme.fs;
+        font-weight: root.active ? 700 : 400;
+        color: root.pill ? (root.active ? Theme.on-page : Theme.on-page-muted) : root.active ? Theme.text : Theme.muted;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        y: parent.height - 3px;
+        height: 2px;
+        width: t.preferred-width;
+        x: (parent.width - self.width) / 2;
+        background: root.active && !root.pill ? Theme.accent : transparent;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    FocusRing { show: fs.has-focus && Theme.focus-visible; on-page: root.pill; radius: root.border-radius; width: root.width + 6px; height: root.height + 6px; }
+}
+
+// 한 줄 안내(확인 질문, 실행 취소, 알림). 창 안에만 보인다(Windows 알림을 쓰지 않음, FR-N01).
+export component Banner inherits Rectangle {
+    in property <string> text;
+    in property <bool> warn;
+    // 나타날 때 0.15초 동안 짙어진다
+    property <bool> shown;
+    // (init에서 바로 바꾸면 첫 그리기 전이라 움직이지 않는다. 한 화면 뒤에 바꾼다.)
+    show-timer := Timer {
+        interval: 16ms;
+        running: !root.shown;
+        triggered => {
+            self.running = false;
+            root.shown = true;
+        }
+    }
+    opacity: self.shown ? 1 : 0;
+    animate opacity { duration: Theme.t-quick; }
+    background: root.warn ? Theme.warn-bg : Theme.sunken;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: root.warn ? Theme.warn-line : Theme.line;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    HorizontalLayout {
+        padding: 8px;
+        padding-left: 12px;
+        spacing: 6px;
+        Text {
+            text: root.text;
+            font-size: Theme.fs;
+            color: Theme.text;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        @children
+    }
+}
