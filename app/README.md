@@ -31,7 +31,7 @@ py -3 tools\shots_modes.py <fermatock.exe> <그림 폴더>                 # 디
 py -3 tools\shots_lang.py <fermatock.exe> <그림 폴더>                  # 언어별 화면 그림(가장 좁은 창, 섞인 글자. --scale로 배율)
 py -3 tools\langtest.py <fermatock.exe> <결과.json> <그림 폴더>        # 켜 둔 채로 언어 바꾸기, 다시 켜기(키 메시지만)
 py -3 tools\imetest.py <fermatock.exe> <결과.json> <그림 폴더>         # 한국어·일본어·중국어 입력기(실제 키보드, PC를 90초 안 쓸 때만 시작)
-py -3 tools\installshots.py <ISCC.exe> <fermatock.exe> <그림 폴더>     # 설치 화면을 언어마다 찍고 지운다(시험용 이름·폴더)
+py -3 tools\installshots.py <ISCC.exe> <fermatock.exe> <그림 폴더> [방식] [언어]   # 설치·제거 화면을 언어·배율마다 찍고 잘림·겹침을 검사한다(보이지 않는 데스크톱, 시험용 이름·폴더). setup.iss나 Inno Setup을 바꾸면 돌린다
 py -3 tools\motion.py <fermatock.exe> <그림 폴더> [결과.json]          # 움직임 확인(창을 잇달아 찍음, 키 메시지만)
 py -3 tools\colorsync.py <fermatock.exe> <결과.json>                  # 모드를 바꿀 때 본문과 제목 표시줄 색을 화면에 나온 장면마다 견준다
 py -3 tools\floattest.py <fermatock.exe> tools\results\floattest.json  # 6단계 시험(플로팅·팔레트·색·자동 실행, 시험용 레지스트리 키)

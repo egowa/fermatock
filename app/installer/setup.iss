@@ -160,6 +160,16 @@ begin
     Result := '';
 end;
 
+{ Inno Setup 6.7.3은 체크 상자 자리를 배율 100%의 폭(13픽셀)으로 잡아 두고 상자는 화면 배율에 맞는 크기로 그린다.
+  모자란 폭만큼 왼쪽으로 밀려나, 배율 200%에서는 상자의 왼쪽이 목록 밖으로 잘린다. 그만큼 목록의 왼쪽 여백을 넓힌다. }
+procedure InitializeWizard();
+var Margin: Integer;
+begin
+  Margin := ScaleX(4) + ScaleX(13) - 13;
+  WizardForm.TasksList.Offset := Margin;
+  WizardForm.RunList.Offset := Margin;
+end;
+
 { 설치 직전: 새 실행 파일을 임시 폴더에 풀어 떠 있는 앱을 정상 종료시킨다(진행 중이면 일시정지로 저장). 옛 이름의 앱도 끝낸다. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
