@@ -10,7 +10,7 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP / "tools"))
-from winproc import APP_ID, APP_NAME, LANGS  # noqa: E402
+from winproc import APP_ID, APP_NAME, LANGS, snapshot  # noqa: E402
 
 TITLE, DIRNAME, KEY = f"{APP_NAME} 시험", f"{APP_NAME}-installtest", r"Software\TaktTest-installtest"
 UNINST = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
@@ -54,7 +54,7 @@ def main():
     if target.exists() or lnk.exists():
         sys.exit(f"이전 시험의 흔적이 있어 멈춤: {target} / {lnk}")
     real = {"data": Path(os.environ["APPDATA"]) / APP_ID, "run": reg(winreg.HKEY_CURRENT_USER, RUN, APP_ID)}
-    real_before = tree(real["data"])
+    real_before, real_pids = tree(real["data"]), user_apps()
     env = dict(os.environ, TAKT_AUTOSTART_KEY=KEY, TAKT_SILENT="1", TAKT_PROBE=str(tmp / "probe.json"))
     r = {"steps": [], "elevated": bool(ctypes.windll.shell32.IsUserAnAdmin())}
 
@@ -145,7 +145,12 @@ def main():
                 winreg.DeleteKey(winreg.HKEY_CURRENT_USER, k)
             except OSError:
                 pass
-        step("사용자의 실제 데이터 폴더와 자동 실행 값은 그대로", tree(real["data"]) == real_before and reg(winreg.HKEY_CURRENT_USER, RUN, APP_ID) == real["run"])
+        # 쓰던 앱의 타이머가 돌고 있으면 그 앱이 30초마다 저장한다. 그 앱이 앞뒤로 그대로 떠 있을 때만 저장 파일의 변화를 봐준다.
+        after, before = tree(real["data"]) or {}, real_before or {}
+        changed = sorted(k for k in after.keys() | before.keys() if after.get(k) != before.get(k))
+        own = bool(real_pids) and user_apps() == real_pids and set(changed) <= {"takt.db", "takt.db-wal", "takt.db-shm"}
+        step("사용자의 실제 데이터 폴더와 자동 실행 값은 그대로", (not changed or own) and reg(winreg.HKEY_CURRENT_USER, RUN, APP_ID) == real["run"],
+             **({"쓰던 앱이 저장한 파일": changed} if changed and own else {"changed": changed} if changed else {}))
         r["passed"] = all(s["ok"] for s in r["steps"])
         print("전체:", "통과" if r["passed"] else "실패", f'{sum(s["ok"] for s in r["steps"])}/{len(r["steps"])}')
         Path(dest).write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -153,6 +158,11 @@ def main():
             shutil.rmtree(tmp, ignore_errors=True)
         else:
             print("기록 폴더(실패라 남김):", tmp)
+
+
+def user_apps():
+    """지금 떠 있는 앱의 PID. 시험을 시작할 때와 끝날 때만 부르므로 시험이 띄운 것은 들어가지 않는다."""
+    return sorted(p for p, (_, exe) in snapshot().items() if exe.lower() == "fermatock.exe")
 
 
 def alive(pid):
