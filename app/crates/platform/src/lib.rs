@@ -156,6 +156,64 @@ pub fn set_caption_color(hwnd: isize, caption: Option<(u8, u8, u8)>, text: Optio
     win::set_caption_color(hwnd, caption, text)
 }
 
+/// 이미 칠한 제목 표시줄의 바탕색만 바꾼다(색이 섞이는 동안 여러 번 부른다).
+pub fn set_caption_background(hwnd: isize, rgb: (u8, u8, u8)) -> bool {
+    win::set_caption_background(hwnd, rgb)
+}
+
+/// Windows가 다음 화면을 합성할 때까지 기다린다(`DwmFlush`). 화면 스레드에서 부르지 않는다.
+/// 합성을 기다릴 수 없으면 한 화면쯤 쉰다.
+pub fn wait_frame() {
+    if !win::wait_frame() {
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+}
+
+/// 그리기를 Windows의 합성과 겹치지 않게 한다: 이번 화면의 합성이 끝났고 다음 합성까지 `need`(그리는 데 걸릴 시간)가
+/// 남은 때까지 쉰다. 길어야 화면 두 장이고, 합성 시각을 모르면 쉬지 않는다.
+pub fn avoid_frame_edge(need: std::time::Duration) {
+    let began = std::time::Instant::now();
+    while let Some(f) = win::frame_timing() {
+        if f.clear_for(need) || began.elapsed() > f.period * 2 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_micros(300));
+    }
+}
+
+/// 창에 그린 것(GDI)을 Windows가 모아 두지 않고 다음 합성에 넣게 한다. 창의 한 점을 되읽으면 그 창에 밀린 그리기가 끝난다.
+pub fn finish_drawing(hwnd: isize) {
+    win::finish_drawing(hwnd)
+}
+
+/// 지금이 화면 한 장의 어디쯤인지.
+struct FrameTiming {
+    period: std::time::Duration,
+    /// 마지막 vblank에서 지난 시간.
+    since: std::time::Duration,
+    /// 그 vblank 뒤의 합성이 끝난 것을 [`wait_frame`]이 보았는지.
+    composed: bool,
+}
+
+impl FrameTiming {
+    fn clear_for(&self, need: std::time::Duration) -> bool {
+        // 합성을 지켜보는 스레드가 없을 때는 화면 1/3이 지나면 끝난 것으로 본다(잰 값은 1.3~4 ms).
+        let composed = self.composed || self.since >= self.period / 3;
+        // 주사율이 높거나 PC가 바빠 한 장 안에 못 그릴 것 같으면, 합성이 끝나자마자 시작하는 데까지만 맞춘다.
+        composed && self.since <= self.period.saturating_sub(need).max(self.period * 2 / 5)
+    }
+}
+
+/// 이 스레드를 잠깐 먼저 돌게 한다(`false`면 원래대로).
+pub fn hurry(on: bool) {
+    win::hurry(on)
+}
+
+/// Windows 설정의 "애니메이션 효과"가 켜져 있는지.
+pub fn animations_enabled() -> bool {
+    win::animations_enabled()
+}
+
 pub type Handler = std::sync::Arc<dyn Fn(PlatformEvent) + Send + Sync>;
 
 /// 통지 받기를 시작한다(프로세스에 한 번). 숨은 창을 가진 스레드를 하나 띄우고 전원 콜백을 등록한다.
@@ -301,6 +359,97 @@ mod win {
     #[link(name = "dwmapi")]
     extern "system" {
         fn DwmSetWindowAttribute(hwnd: HWND, attr: u32, value: *const c_void, size: u32) -> i32;
+        fn DwmFlush() -> i32;
+        fn DwmGetCompositionTimingInfo(hwnd: HWND, info: *mut u8) -> i32;
+    }
+
+    /// 마지막으로 합성이 끝난 것을 본 때(QPC).
+    static COMPOSED: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn QueryPerformanceCounter(v: *mut i64) -> BOOL;
+        fn QueryPerformanceFrequency(v: *mut i64) -> BOOL;
+    }
+
+    fn qpc() -> i64 {
+        let mut v = 0;
+        unsafe { QueryPerformanceCounter(&mut v) };
+        v
+    }
+
+    pub fn wait_frame() -> bool {
+        let ok = unsafe { DwmFlush() == 0 };
+        if ok {
+            COMPOSED.store(qpc(), std::sync::atomic::Ordering::SeqCst);
+        }
+        ok
+    }
+
+    pub fn frame_timing() -> Option<super::FrameTiming> {
+        // DWM_TIMING_INFO(pshpack1): cbSize, rateRefresh(u32×2), qpcRefreshPeriod(u64), rateCompose(u32×2), qpcVBlank(u64), …
+        const SIZE: usize = 292;
+        let mut b = [0u8; SIZE];
+        b[..4].copy_from_slice(&(SIZE as u32).to_ne_bytes());
+        let mut freq = 0i64;
+        let ok = unsafe { DwmGetCompositionTimingInfo(0, b.as_mut_ptr()) == 0 && QueryPerformanceFrequency(&mut freq) != 0 };
+        let at = |i: usize| i64::from_ne_bytes(b[i..i + 8].try_into().unwrap_or_default());
+        let (period, vblank) = (at(12), at(28));
+        if !ok || freq <= 0 || period <= 0 || period > freq / 10 {
+            return None;
+        }
+        let d = |ticks: i64| std::time::Duration::from_secs_f64(ticks as f64 / freq as f64);
+        let now = qpc();
+        let since = (now - vblank).rem_euclid(period);
+        Some(super::FrameTiming { period: d(period), since: d(since), composed: COMPOSED.load(std::sync::atomic::Ordering::SeqCst) >= now - since })
+    }
+
+    pub fn finish_drawing(hwnd: isize) {
+        #[link(name = "gdi32")]
+        extern "system" {
+            fn GetPixel(dc: isize, x: i32, y: i32) -> u32;
+        }
+        #[link(name = "user32")]
+        extern "system" {
+            fn GetDC(hwnd: HWND) -> isize;
+            fn ReleaseDC(hwnd: HWND, dc: isize) -> i32;
+        }
+        unsafe {
+            let dc = GetDC(hwnd);
+            if dc != 0 {
+                GetPixel(dc, 0, 0);
+                ReleaseDC(hwnd, dc);
+            }
+        }
+    }
+
+    pub fn hurry(on: bool) {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetCurrentThread() -> isize;
+            fn SetThreadPriority(thread: isize, priority: i32) -> BOOL;
+        }
+        const THREAD_PRIORITY_NORMAL: i32 = 0;
+        const THREAD_PRIORITY_HIGHEST: i32 = 2;
+        unsafe {
+            SetThreadPriority(GetCurrentThread(), if on { THREAD_PRIORITY_HIGHEST } else { THREAD_PRIORITY_NORMAL });
+        }
+    }
+
+    pub fn animations_enabled() -> bool {
+        #[link(name = "user32")]
+        extern "system" {
+            fn SystemParametersInfoW(action: u32, param: u32, data: *mut c_void, ini: u32) -> BOOL;
+        }
+        const SPI_GETCLIENTAREAANIMATION: u32 = 0x1042;
+        let mut on: BOOL = 1;
+        unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &mut on as *mut BOOL as *mut c_void, 0) == 0 || on != 0 }
+    }
+
+    pub fn set_caption_background(hwnd: isize, (r, g, b): (u8, u8, u8)) -> bool {
+        const DWMWA_CAPTION_COLOR: u32 = 35;
+        let c = r as u32 | (g as u32) << 8 | (b as u32) << 16;
+        unsafe { DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, &c as *const u32 as *const c_void, 4) == 0 }
     }
 
     pub fn set_caption_color(hwnd: isize, caption: Option<(u8, u8, u8)>, text: Option<(u8, u8, u8)>) -> bool {
@@ -537,5 +686,53 @@ mod win {
 
     pub fn set_dark_title_bar(_: isize, _: bool) -> bool {
         false
+    }
+
+    pub fn set_caption_background(_: isize, _: (u8, u8, u8)) -> bool {
+        false
+    }
+
+    pub fn wait_frame() -> bool {
+        false
+    }
+
+    pub fn frame_timing() -> Option<super::FrameTiming> {
+        None
+    }
+
+    pub fn finish_drawing(_: isize) {}
+
+    pub fn hurry(_: bool) {}
+
+    pub fn animations_enabled() -> bool {
+        true
+    }
+}
+
+#[cfg(test)]
+mod frame_tests {
+    use super::FrameTiming;
+    use std::time::Duration;
+
+    fn clear(period: f64, since: f64, composed: bool, need: f64) -> bool {
+        let ms = |v: f64| Duration::from_secs_f64(v / 1000.0);
+        FrameTiming { period: ms(period), since: ms(since), composed }.clear_for(ms(need))
+    }
+
+    #[test]
+    fn 합성이_끝났고_다음_합성_전에_다_그릴_수_있을_때만_그린다() {
+        assert!(clear(16.7, 4.0, true, 7.0));
+        assert!(!clear(16.7, 2.0, false, 7.0), "이번 합성이 아직 안 끝남");
+        assert!(!clear(16.7, 12.0, true, 7.0), "다음 합성에 걸침");
+        assert!(clear(16.7, 6.0, false, 7.0), "지켜보는 스레드가 없으면 1/3이 지났을 때부터");
+    }
+
+    #[test]
+    fn 한_장_안에_못_그려도_화면마다_시작할_틈은_있다() {
+        // 144 Hz(한 장 6.9 ms), 또는 PC가 바빠 그리는 데 12 ms
+        assert!(clear(6.9, 2.0, true, 7.0));
+        assert!(!clear(6.9, 5.0, true, 7.0));
+        assert!(clear(16.7, 5.0, true, 12.0));
+        assert!(!clear(16.7, 9.0, true, 12.0));
     }
 }

@@ -1460,12 +1460,6 @@ export component MainWindow inherits Window {
             return reject;
         }
 
-        // 창 바탕 = 모드 색. 모드를 바꾸면 0.3초 동안 색이 섞이며 바뀐다.
-        Rectangle {
-            background: Theme.page;
-            animate background { duration: Theme.t-color; easing: ease-in-out; }
-        }
-
         // 빈 곳을 누르면 입력 칸에서 나온다(키가 다시 타이머·목록으로 간다).
         TouchArea {
             clicked => {

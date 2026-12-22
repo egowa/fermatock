@@ -27,6 +27,8 @@
 
 slint::include_modules!();
 
+mod paint;
+
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -78,15 +80,11 @@ struct App {
     /// 시험용: 울린 단추 클릭음 수와 마지막 단추.
     clicks_played: u32,
     last_click: String,
-    /// 창 제목 표시줄에 칠한 모드 색(같으면 다시 하지 않음).
-    caption: Option<(u8, u8, u8)>,
     /// 플로팅 창(처음 켤 때 만든다).
     float: Option<FloatWindow>,
     /// 플로팅 창의 창 핸들(플로팅 처리까지 끝난 뒤).
     float_hwnd: Option<isize>,
     float_shown: bool,
-    /// 플로팅 창 테두리에 칠한 색(같으면 다시 하지 않음).
-    float_border: Option<(u8, u8, u8)>,
     /// 메인 창이 최소화돼 있는지, 닫혀 트레이에 있는지(`--tray`로 시작한 것은 아니다).
     minimized: bool,
     closed_to_tray: bool,
@@ -289,9 +287,8 @@ fn sync_float() {
     enum Do {
         Nothing,
         Wait(slint::Weak<FloatWindow>),
-        Show { win: slint::Weak<FloatWindow>, hwnd: Option<isize>, saved: Option<FloatPlace>, border: Option<(u8, u8, u8)> },
+        Show { win: slint::Weak<FloatWindow>, hwnd: Option<isize>, saved: Option<FloatPlace> },
         Hide(slint::Weak<FloatWindow>),
-        Paint(isize, (u8, u8, u8)),
     }
     let step = with_app(|a| {
         let want = a.ctl.float_visible() && !a.quitting;
@@ -314,17 +311,9 @@ fn sync_float() {
                 return Do::Wait(w.as_weak());
             }
             a.float_shown = true;
-            let border = a.float_border_color();
-            a.float_border = Some(border);
-            return Do::Show { win: w.as_weak(), hwnd: a.float_hwnd, saved: a.ctl.float_place(), border: Some(border) };
+            return Do::Show { win: w.as_weak(), hwnd: a.float_hwnd, saved: a.ctl.float_place() };
         }
-        match (a.float_shown, a.float_hwnd) {
-            (true, Some(h)) if a.float_border != Some(a.float_border_color()) => {
-                a.float_border = Some(a.float_border_color());
-                Do::Paint(h, a.float_border_color())
-            }
-            _ => Do::Nothing,
-        }
+        Do::Nothing
     });
     let Some(step) = step else {
         // 다른 처리가 앱 상태를 빌린 중이다(위 `later`와 같은 경우). 곧 다시 한다.
@@ -333,9 +322,6 @@ fn sync_float() {
     };
     match step {
         Do::Nothing => {}
-        Do::Paint(h, c) => {
-            floating::set_border_color(h, c);
-        }
         Do::Hide(w) => {
             if let Some(w) = w.upgrade() {
                 let _ = w.hide();
@@ -350,16 +336,14 @@ fn sync_float() {
                 }
             });
         }
-        Do::Show { win, hwnd, saved, border } => {
+        Do::Show { win, hwnd, saved } => {
             let Some(w) = win.upgrade() else { return };
             let hwnd = hwnd.or_else(|| hwnd_of(w.window()).filter(|h| floating::make_floating(*h)));
             if let Some(h) = hwnd {
                 if let Some((x, y)) = float::place(saved, &floating::monitors()) {
                     floating::move_window(h, x, y);
                 }
-                if let Some(c) = border {
-                    floating::set_border_color(h, c);
-                }
+                paint::float_ready(h);
             }
             let _ = w.show();
             if let Some(h) = hwnd {
@@ -428,32 +412,27 @@ impl App {
         w.on_dropped(drop_float);
         w.set_time(s(&self.ctl.timer_view().time));
         set_strings(w.global::<Str>(), lang::current());
+        {
+            use slint::winit_030::{winit::event::WindowEvent, EventResult, WinitWindowAccessor};
+            w.window().on_winit_window_event(|_, e| {
+                if matches!(e, WindowEvent::RedrawRequested) {
+                    paint::drawing_float();
+                }
+                EventResult::Propagate
+            });
+        }
+        paint::attach_float(&w);
         self.float = Some(w);
-        self.apply_colors(self.mode());
     }
 
     fn mode(&self) -> Mode {
         mode_of(self.main.global::<Ui>().get_mode())
     }
 
-    /// 어두운 바탕 위에서도 창 끝이 보이게, 바탕보다 조금 밝은 테두리.
-    fn float_border_color(&self) -> (u8, u8, u8) {
-        let c = self.main.global::<Theme>().get_page();
-        let b = Rgb(c.red(), c.green(), c.blue()).blend(colors::WHITE, 0.3);
-        (b.0, b.1, b.2)
-    }
-
-    /// 지금 모드·테마·사용자 색을 두 창의 색표에 넣는다(전역 Theme은 창마다 따로 있다).
-    fn apply_colors(&self, mode: Mode) {
-        let theme = self.main.global::<Theme>();
-        let p = colors::palette(&self.ctl.prefs().colors, mode, theme.get_dark());
-        theme.set_key_ink(slint_color(p.key_ink));
-        theme.set_page(slint_color(p.page));
-        theme.set_accent(slint_color(p.accent));
-        theme.set_accent_weak(slint_color(p.accent_weak));
-        if let Some(f) = &self.float {
-            f.global::<Theme>().set_page(slint_color(p.page));
-        }
+    /// 지금 모드·테마·사용자 색을 창들에 칠한다. `smooth`면 서서히([`paint`]).
+    fn apply_colors(&self, mode: Mode, smooth: bool) {
+        let dark = self.main.global::<Theme>().get_dark();
+        paint::set(colors::palette(&self.ctl.prefs().colors, mode, dark), smooth);
     }
 
     /// 화면 언어: 실행 인자 → 설정 → 시스템. 바뀌었으면 창·트레이의 고정 문구를 바꾼다(값이 든 문구는 다음 refresh가).
@@ -589,7 +568,8 @@ impl App {
             return;
         }
         self.main.global::<Theme>().set_dark(dark);
-        self.apply_colors(self.mode());
+        // 카드·글자가 그 자리에서 바뀌므로 바탕도 함께 바로 바꾼다.
+        self.apply_colors(self.mode(), false);
         use slint::winit_030::{winit::window::Theme as WTheme, WinitWindowAccessor};
         // 시스템을 따를 때는 winit에 맡긴다(Windows 설정이 바뀌면 제목 표시줄도 따라 바뀐다).
         let wt = match pref {
@@ -614,9 +594,8 @@ impl App {
         // 창이 아직 없으면(트레이로 시작) 창을 보일 때 다시 한다.
         self.applied_theme = applied.then_some((dark, pref));
         // 다크 여부를 다시 정했으니 제목 표시줄 모드 색도 다시 칠한다.
-        self.caption = None;
         if applied {
-            self.paint_caption();
+            paint::redo_caption();
         }
     }
 
@@ -674,9 +653,6 @@ impl App {
             if changed && self.main.global::<FocusTrack>().get_transient() && self.visible() {
                 self.main.invoke_focus_normal();
             }
-            if visible {
-                self.paint_caption();
-            }
         }
         let t = self.ctl.timer_view();
         if self.last_timer.as_ref() != Some(&t) {
@@ -694,7 +670,7 @@ impl App {
         self.tray.set_done_mark(self.ctl.completed_unseen && !visible);
         let float_visible = self.ctl.float_visible();
         self.schedule(visible || float_visible);
-        if float_visible != self.float_shown || (self.float_shown && self.float_border != Some(self.float_border_color())) {
+        if float_visible != self.float_shown {
             Timer::single_shot(Duration::ZERO, sync_float);
         }
         if let Some(d) = &mut self.discord {
@@ -708,7 +684,8 @@ impl App {
         let ui = self.main.global::<Ui>();
         let old = self.last.as_ref();
         ui.set_mode(mode_index(v.mode));
-        self.apply_colors(v.mode);
+        // 보이는 창이 없으면 섞지 않고 바로 둔다.
+        self.apply_colors(v.mode, old.is_some() && (self.visible() || self.float_shown));
         ui.set_primary(s(&v.primary));
         ui.set_status_line(s(&v.status_line));
         ui.set_can_adjust(v.can_adjust_length);
@@ -827,33 +804,6 @@ impl App {
         if let Some(v) = &self.last {
             sync_model(&self.tasks_model, v.tasks.iter().map(task_item).collect());
         }
-    }
-
-    /// 창 제목 표시줄을 지금 모드 색으로. 되면 제목 표시줄 단추도 흰색으로(다크 모양) 맞춘다.
-    /// Windows 10 등 색을 못 바꾸는 곳에서는 테마(apply_theme)대로 둔다.
-    ///
-    /// DWM 호출은 앱 상태를 빌린 채(with_app 안)에서 하지 않고 이벤트 루프에 미룬다: 제목 표시줄을 다시 칠하는
-    /// 창 메시지를 Windows가 그 자리에서 처리하면서 Slint 타이머가 돌 수 있고, 그 타이머의 with_app은 빌림이
-    /// 겹쳐 조용히 건너뛰어진다(시스템 시험에서 기동 완료 기록이 빠졌던 원인).
-    fn paint_caption(&mut self) {
-        let c = self.main.global::<Theme>().get_page();
-        let rgb = (c.red(), c.green(), c.blue());
-        if self.caption == Some(rgb) {
-            return;
-        }
-        let Some(hwnd) = hwnd_of(self.main.window()) else { return };
-        self.caption = Some(rgb);
-        Timer::single_shot(Duration::ZERO, move || {
-            if takt_platform::set_caption_color(hwnd, Some(rgb), Some((255, 255, 255))) {
-                takt_platform::set_dark_title_bar(hwnd, true);
-            } else {
-                with_app(|a| {
-                    if a.caption == Some(rgb) {
-                        a.caption = None;
-                    }
-                });
-            }
-        });
     }
 
     /// `visible`: 초마다 바뀌는 숫자가 보이는지(메인 창 또는 플로팅 창).
@@ -976,13 +926,12 @@ impl App {
                 None => "null".into(),
             },
             {
-                let hex = |c: slint::Color| json_str(&Rgb(c.red(), c.green(), c.blue()).hex());
-                let t = self.main.global::<Theme>();
+                let c = paint::target().unwrap_or_else(|| colors::palette(&v.prefs.colors, v.mode, false));
                 format!(
                     "{{\"page\":{},\"accent\":{},\"key_ink\":{},\"custom\":{}}}",
-                    hex(t.get_page()),
-                    hex(t.get_accent()),
-                    hex(t.get_key_ink()),
+                    json_str(&c.page.hex()),
+                    json_str(&c.accent.hex()),
+                    json_str(&c.key_ink.hex()),
                     json_list(Target::ALL.into_iter().map(|t| json_str(&v.prefs.colors.get(t).map(Rgb::hex).unwrap_or_default())))
                 )
             },
@@ -1370,6 +1319,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 });
             }
             match event {
+                WindowEvent::RedrawRequested => paint::drawing_main(),
                 WindowEvent::KeyboardInput { event: k, .. } => {
                     if k.state.is_pressed() {
                         PHYS.with(|p| p.set(physical_letter(&k.physical_key)));
@@ -1455,6 +1405,7 @@ fn main() -> Result<(), slint::PlatformError> {
     tray.on_toggle_float(|| window_cmd("float"));
     tray.on_about(|| window_cmd("about"));
 
+    paint::init(&main, colors::palette(&ctl.prefs().colors, Mode::Focus, false));
     APP.with(|a| {
         *a.borrow_mut() = Some(App {
             ctl,
@@ -1477,11 +1428,9 @@ fn main() -> Result<(), slint::PlatformError> {
             last_sound: String::new(),
             clicks_played: 0,
             last_click: String::new(),
-            caption: None,
             float: None,
             float_hwnd: None,
             float_shown: false,
-            float_border: None,
             minimized: false,
             closed_to_tray: false,
             discord,

@@ -8,14 +8,14 @@ Windows용 집중 타이머의 코드다. 설계와 검증 기록: [코어](../d
 | `crates/store` | SQLite 저장(스키마 v1, 마이그레이션, 완료 트랜잭션, 백업, 손상 격리) |
 | `crates/platform` | Windows: 시스템 언어, 시계, 절전·종료 통지 → Action, 날짜·현지 시각, 데이터 폴더, 단일 실행, 알림음·단추 클릭음 합성·재생, 시스템 테마·다크 제목 표시줄·제목 표시줄 모드 색, 플로팅 창 성질·자리(`floating.rs`), 자동 실행(`autostart.rs`), Discord 활동 상태(`discord.rs`) |
 | `crates/service` | 타이머 서비스(core + store). 화면이 쓰는 유일한 입구 |
-| `crates/app` | 실행 파일 `takt.exe`: Slint 화면(`ui/`, 색·움직임 길이는 `ui/theme.slint`)과 트레이. 화면과 무관한 동작 로직은 `src/controller.rs`, 키맵 표 `src/keymap.rs`, 화면 설정 `src/prefs.rs`, 플로팅 자리 `src/float.rs`, 명령어 `src/command.rs`, 색 `src/colors.rs`, Discord에 보일 내용과 앱 ID `src/presence.rs` |
+| `crates/app` | 실행 파일 `takt.exe`: Slint 화면(`ui/`, 색·움직임 길이는 `ui/theme.slint`)과 트레이. 화면과 무관한 동작 로직은 `src/controller.rs`, 키맵 표 `src/keymap.rs`, 화면 설정 `src/prefs.rs`, 플로팅 자리 `src/float.rs`, 명령어 `src/command.rs`, 색 `src/colors.rs`, 모드 색을 창과 제목 표시줄에 함께 칠하기 `src/fade.rs`·`src/paint.rs`, Discord에 보일 내용과 앱 ID `src/presence.rs` |
 | `installer/` | 설치 프로그램 스크립트 `takt.iss`(Inno Setup 6), 함께 설치되는 사용 설명 `guide.ko.html`·`guide.en.html`, 외부 라이브러리 라이선스 `licenses.txt`(만든 것: `tools/licenses.py`) |
 | `crates/cli` | 개발용 명령줄 실행기 `takt-cli`(알림음 후보·단추 클릭음 WAV: `takt-cli sounds --out <폴더>`) |
 
 ## 자주 쓰는 명령 (PowerShell, `app` 폴더에서)
 
 ```
-cargo test                                   # 전체 테스트 229개
+cargo test                                   # 전체 테스트 234개
 cargo build --release                        # target\release\takt.exe (약 14 MiB, 처음 빌드 5분 안팎)
 py -3 tools\release.py                       # 배포용: 같은 빌드에 PC 경로를 지우고 남은 것이 없는지 검사
 .\target\release\takt.exe                    # 실제 앱(데이터 %APPDATA%\Takt)
@@ -33,6 +33,7 @@ py -3 tools\langtest.py <takt.exe> <결과.json> <그림 폴더>        # 켜 �
 py -3 tools\imetest.py <takt.exe> <결과.json> <그림 폴더>         # 두 언어 화면에서 한글 입력(실제 키보드, PC를 90초 안 쓸 때만 시작)
 py -3 tools\installshots.py <ISCC.exe> <takt.exe> <그림 폴더>     # 설치 화면을 두 언어로 찍고 지운다(시험용 이름·폴더)
 py -3 tools\motion.py <takt.exe> <그림 폴더> [결과.json]          # 움직임 확인(창을 잇달아 찍음, 키 메시지만)
+py -3 tools\colorsync.py <takt.exe> <결과.json>                  # 모드를 바꿀 때 본문과 제목 표시줄 색을 화면에 나온 장면마다 견준다
 py -3 tools\floattest.py <takt.exe> tools\results\floattest.json  # 6단계 시험(플로팅·팔레트·색·자동 실행, 시험용 레지스트리 키)
 py -3 tools\perf6.py <새 takt.exe> <옛 takt.exe> <결과.json> 60   # 플로팅 켬·끔 성능을 옛 실행 파일과 함께 비교
 py -3 tools\shots_float.py <takt.exe> <그림 폴더>                 # 6단계 그림(플로팅·팔레트·색)

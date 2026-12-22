@@ -4,12 +4,14 @@
 //! - [`keymap`]: 표준 키·Vim 키 표와 키 처리(5단계). 키 도움말 화면도 이 표에서 만든다.
 //! - [`prefs`]: 화면 설정(테마, Vim, 닫기 동작, 알림음, 단추 클릭음).
 //! - [`float`]: 플로팅 타이머 창의 자리 계산(6-1). [`command`]: 명령어 팔레트 해석(6-2). [`colors`]: 모드 색·사용자 정의 색(6-3).
+//! - [`fade`]: 모드를 바꿀 때 섞이는 색.
 //! - [`presence`]: Discord 활동 상태로 보낼 내용.
 //! - [`text`]: 값이 들어가는 화면 문구(D-07). 고정 문구는 `ui/strings.slint`.
 
 pub mod colors;
 pub mod command;
 pub mod controller;
+pub mod fade;
 pub mod float;
 pub mod keymap;
 pub mod prefs;

@@ -17,9 +17,10 @@ export global Theme {
 
     // ---- 모드 색 ----
     // 아래 넷은 Rust(src/colors.rs)가 모드·테마·사용자 정의 색(6-3)으로 정해 넣는다. 여기 값은 처음 값(집중, 라이트).
+    // 모드를 바꿀 때는 Rust가 섞이는 색을 화면마다 넣는다(src/fade.rs, 길이도 거기). 제목 표시줄과 어긋나므로 여기서 animate를 걸지 않는다.
     // 시작 단추(열쇠) 글자 = 라이트의 모드 색(다크에서도)
     in-out property <color> key-ink: #2f6b5b;
-    // 창 바탕. Rust가 이 값으로 창 제목 표시줄도 칠한다(애니메이션은 그리는 쪽에서).
+    // 창 바탕. Rust가 같은 색으로 창 제목 표시줄도 칠한다(src/paint.rs).
     in-out property <color> page: #2f6b5b;
     // 타이머 판: 바탕보다 조금 짙게(흰 글자 대비가 오른다)
     out property <color> panel: #00000024;
@@ -80,7 +81,6 @@ export global Theme {
     out property <length> card-radius: 9px;
 
     // ---- 움직임 길이. 진행 중 계속 움직이는 것은 없다 ----
-    out property <duration> t-color: 300ms;   // 모드를 바꿀 때 색
     out property <duration> t-press: 70ms;    // 열쇠가 눌릴 때
     out property <duration> t-quick: 150ms;   // 탭·화면 바꾸기·안내 줄
     out property <duration> t-slide: 200ms;   // 설정·키 도움말이 밀려 들어옴
