@@ -58,5 +58,5 @@ py -3 tools\renametest.py <옛 이름의 실행 파일> <fermatock.exe> <결과.
 - 시험 도구가 함께 쓰는 프로세스·창·측정 함수는 `tools/winproc.py`에 있다.
 - `takt-cli`와 시험 도구는 실제 앱 데이터(`%APPDATA%\<APP_ID>`)를 건드리지 않도록 임시 폴더를 쓴다. 단일 실행은 저장 파일 경로마다 따로라 시험용 실행은 실제 앱과 서로 막지 않는다.
 - `.cargo/config.toml`: VC++ 런타임을 실행 파일에 넣고(`crt-static`), 앱 이름(`APP_NAME`), 데이터 폴더 이름(`APP_ID`)과 전에 쓰던 이름(`APP_OLD_IDS`), GitHub 저장소(`APP_REPO`)를 정한다.
-- 설치 파일에 넣을 실행 파일은 `tools\release.py`로 만든다. 그냥 빌드하면 사용자 폴더 이름이 든 소스 경로가 실행 파일에 남는다.
+- 설치 파일에 넣을 실행 파일은 `tools\release.py`로 만든다. 그냥 빌드하면 사용자 폴더 이름이 든 소스 경로가 실행 파일에 남는다. 중간 파일 폴더(cargo 설정의 `build-dir`)도 스스로 찾아 바꿔 적고, 드라이브 글자로 시작하는 경로가 하나라도 남으면 실패한다.
 - 자동 빌드(`.github/workflows`): `windows.yml`은 앱이 바뀔 때마다 clippy·테스트·배포용 빌드를 돌린다. `portability.yml`은 리눅스·맥에서 어디까지 빌드되는지 보는 용도로, 무료 실행 시간을 아끼려고 손으로 실행한다.

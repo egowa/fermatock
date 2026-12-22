@@ -25,13 +25,22 @@ The tasks in these pictures are made up.
 
 ## Supported systems
 
-Windows 11 (64-bit). It isn't tested on Windows 10, and there are no Linux or macOS versions.
+Windows 11 (64-bit) only. The installer won't run on Windows 10, and there are no Linux or macOS versions.
 
 ## Install
 
-There is no public download yet. For now, [build it from source](#build-from-source).
+Download `Fermatock-Setup-<version>.exe` from the [latest release](https://github.com/egowa/fermatock/releases/latest) and run it. It installs the app for your account only and doesn't need administrator rights. You can also [build it from source](#build-from-source).
 
-The installer adds the app for your account only and doesn't need administrator rights. It isn't code-signed, so Windows may show "Windows protected your PC" the first time you run it.
+The app isn't code-signed, so you may see these warnings:
+
+- **When you download it,** your browser may block the file or say it isn't commonly downloaded. Choose to keep it in the browser's download list.
+- **When you run it,** Windows may show "Windows protected your PC". Select **More info**, then **Run anyway**.
+
+To check your download first, run this in PowerShell and compare the result with the SHA-256 on the release page. Upper and lower case don't matter. If the values differ, don't run the file.
+
+```
+Get-FileHash "$HOME\Downloads\Fermatock-Setup-*.exe"
+```
 
 ## Keyboard shortcuts
 
