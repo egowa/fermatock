@@ -131,6 +131,7 @@ fn tables_and_notices_are_in_english() {
         Notice::Quarantined("C:/x/takt.corrupt.db".into()),
         Notice::Restored("2026-12-20".into(), "C:/x/old.db".into()),
         Notice::Recovered,
+        Notice::Imported("C:/x/Old".into()),
         Notice::SleepDetected,
         Notice::NextFocus(Some(5 * MIN), 25 * MIN),
         Notice::NextFocus(None, 25 * MIN),
@@ -146,6 +147,8 @@ fn tables_and_notices_are_in_english() {
         english("지금 확인", text::update_answer(m));
     }
     english("새 버전", &text::update_found("0.2.0"));
+    english("이어받기", &text::import_failed(std::path::Path::new("C:/x"), "disk full"));
+    english("옛 앱", text::old_app_running());
     english("저장 파일", &text::data_file_failed(std::path::Path::new("C:/x"), &takt_store::StoreError::TooNew { found: 9, supported: 1 }.to_string()));
     for m in Mode::ALL {
         for s in [Status::Ready, Status::Running, Status::Paused] {

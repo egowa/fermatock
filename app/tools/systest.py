@@ -1,9 +1,9 @@
-"""4단계 시스템 시험: 실제 takt.exe(release)를 띄워 창·트레이·단일 실행·절전/종료 통지·종료/복원을 확인한다.
+"""4단계 시스템 시험: 실제 fermatock.exe(release)를 띄워 창·트레이·단일 실행·절전/종료 통지·종료/복원을 확인한다.
 
-마우스·키보드 입력은 보내지 않는다. 메시지는 Takt 자신의 창(메인 창, 트레이 창, 숨은 통지 창)과
-Takt의 명령 파이프에만 보낸다. 다른 프로그램 창은 건드리지 않는다. 임시 데이터 폴더를 쓴다.
+마우스·키보드 입력은 보내지 않는다. 메시지는 앱 자신의 창(메인 창, 트레이 창, 숨은 통지 창)과
+앱의 명령 파이프에만 보낸다. 다른 프로그램 창은 건드리지 않는다. 임시 데이터 폴더를 쓴다.
 
-    py -3 tools/systest.py <takt.exe> [결과 JSON]
+    py -3 tools/systest.py <fermatock.exe> [결과 JSON]
 """
 import ctypes, json, os, sqlite3, subprocess, sys, tempfile, time
 from ctypes import wintypes as wt
@@ -37,7 +37,7 @@ def instance_pipe(db_path):
     return rf"\\.\pipe\Takt.{h:016x}.s{sess.value}"
 
 
-class Takt:
+class Running:
     def __init__(self, exe, data, extra=()):
         self.exe, self.data = exe, Path(data)
         self.probe_path = self.data / "probe.json"
@@ -161,7 +161,7 @@ def run(exe, out_json=None):
         r["steps"].append({"name": name, "ok": bool(ok), **info})
         print(("통과" if ok else "실패"), name, json.dumps(info, ensure_ascii=False) if info else "")
 
-    a = Takt(exe, data).start()
+    a = Running(exe, data).start()
     try:
         p = a.probe(lambda d: d.get("startup_ms", -1) >= 0 and d.get("visible"), timeout=15)
         step("실행 → 메인 창, 집중 25:00 준비(AC-01 화면)", p and p["status"] == "ready" and p["time"] == "25:00" and p["mode"] == "focus",
@@ -267,7 +267,7 @@ def run(exe, out_json=None):
         # 처음부터 트레이로(--tray): 창 없이 시작
         a.send("quit")
         a.p.wait(timeout=5)
-        t = Takt(exe, data, ["--tray"]).start()
+        t = Running(exe, data, ["--tray"]).start()
         a = t
         p = a.probe(lambda d: d.get("startup_ms", -1) >= 0, 10)
         step("--tray 실행 → 창 없이 트레이만", p and not p["visible"] and a.tray_window())

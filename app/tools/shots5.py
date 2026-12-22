@@ -1,9 +1,9 @@
 """5단계 화면 그림: 테마·키 도움말·설정·키보드 커서·확인 질문. 자기 창만 찍는다(PrintWindow).
 
-임시 데이터 폴더로 띄우고, 키가 필요한 그림은 Takt 창에만 키 메시지를 넣는다(keytest.py와 같은 방법).
-찍은 뒤 띄운 Takt만 끝낸다.
+임시 데이터 폴더로 띄우고, 키가 필요한 그림은 앱 창에만 키 메시지를 넣는다(keytest.py와 같은 방법).
+찍은 뒤 띄운 앱만 끝낸다.
 
-    py -3 tools/shots5.py <takt.exe> <출력 폴더>
+    py -3 tools/shots5.py <fermatock.exe> <출력 폴더>
 """
 import sys, time
 from pathlib import Path

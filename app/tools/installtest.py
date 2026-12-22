@@ -1,18 +1,18 @@
 """설치 → 실행 → 그 위에 다시 설치 → 제거 시험(7-1). 사용자의 실제 설치·데이터·자동 실행과 섞이지 않는다.
 
-- 별도 앱 ID, 앱 이름 "Takt 시험", 별도 설치 폴더(%LOCALAPPDATA%\\Programs\\Takt-installtest), 임시 데이터 폴더, 시험용 자동 실행 키.
+- 별도 앱 ID, 앱 이름 "<앱 이름> 시험", 별도 설치 폴더(%LOCALAPPDATA%\\Programs\\<앱 이름>-installtest), 임시 데이터 폴더, 시험용 자동 실행 키.
 - 끝나면 이 시험이 만든 것만 지운다(임시 폴더, 시험용 레지스트리 키). 관리자 권한은 쓰지 않는다.
 
-    py -3 tools/installtest.py <ISCC.exe> <takt.exe> <결과.json>
+    py -3 tools/installtest.py <ISCC.exe> <fermatock.exe> <결과.json>
 """
 import ctypes, hashlib, json, os, shutil, sqlite3, subprocess, sys, tempfile, time, uuid, winreg
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP / "tools"))
-from winproc import APP_ID  # noqa: E402
+from winproc import APP_ID, APP_NAME  # noqa: E402
 
-TITLE, DIRNAME, KEY = "Takt 시험", "Takt-installtest", r"Software\TaktTest-installtest"
+TITLE, DIRNAME, KEY = f"{APP_NAME} 시험", f"{APP_NAME}-installtest", r"Software\TaktTest-installtest"
 UNINST = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
 RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
 SILENT = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
@@ -68,14 +68,14 @@ def main():
         return p.returncode, round(time.time() - t, 1)
 
     def takt(*a):
-        return subprocess.run([str(target / "takt.exe"), "--data", str(data), *a], env=env, timeout=30).returncode
+        return subprocess.run([str(target / "fermatock.exe"), "--data", str(data), *a], env=env, timeout=30).returncode
 
     probe = lambda: json.loads((tmp / "probe.json").read_text(encoding="utf-8"))
     state = lambda: sqlite3.connect(f"file:{(data / 'takt.db').as_posix()}?mode=ro", uri=True).execute("SELECT status, remaining_ms FROM timer_state").fetchone()
     uninst_key = f"{UNINST}\\{{{guid}}}_is1"
     try:
         c = subprocess.run([iscc, "/Q", f"/DAppGuid={guid}", f"/DAppTitle={TITLE}", f"/DDirName={DIRNAME}", f"/DExe={Path(exe).resolve()}",
-                            f"/DOutDir={tmp}", "/DOutName=test-setup", f"/DExtraArgs=--data {data}", str(APP / "installer" / "takt.iss")], capture_output=True)
+                            f"/DOutDir={tmp}", "/DOutName=test-setup", f"/DExtraArgs=--data {data}", str(APP / "installer" / "setup.iss")], capture_output=True)
         inst = next(tmp.glob("test-setup-*.exe"), None)
         step("시험용 설치 파일 만들기", c.returncode == 0 and inst, mib=inst and round(inst.stat().st_size / 1048576, 1),
              err=(c.stdout + c.stderr).decode("utf-8", "replace")[-800:] if c.returncode else None)
@@ -83,7 +83,7 @@ def main():
             return
         code, s = setup("install")
         files = sorted(p.name for p in target.iterdir())
-        step("설치(관리자 권한 없이)", code == 0 and sha(target / "takt.exe") == sha(exe) and {"guide.en.html", "guide.ko.html", "licenses.txt"} <= set(files), code=code, secs=s, files=files)
+        step("설치(관리자 권한 없이)", code == 0 and sha(target / "fermatock.exe") == sha(exe) and {"guide.en.html", "guide.ko.html", "licenses.txt"} <= set(files), code=code, secs=s, files=files)
         step("시작 메뉴에 등록", lnk.is_file())
         step("설정의 설치된 앱에 등록(이 계정에만)", reg(winreg.HKEY_CURRENT_USER, uninst_key, "DisplayName") == TITLE and not reg(winreg.HKEY_LOCAL_MACHINE, uninst_key),
              version=reg(winreg.HKEY_CURRENT_USER, uninst_key, "DisplayVersion"))
@@ -99,7 +99,7 @@ def main():
         takt("--cmd", "toggle")
         step("시작 → 진행 중", until(lambda: state()[0] == "running"))
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, KEY + r"\Run") as k:  # 설정에서 자동 실행을 켠 상태(같은 값은 stage6 시험이 확인)
-            winreg.SetValueEx(k, APP_ID, 0, winreg.REG_SZ, f'"{target / "takt.exe"}" --tray')
+            winreg.SetValueEx(k, APP_ID, 0, winreg.REG_SZ, f'"{target / "fermatock.exe"}" --tray')
 
         time.sleep(1.5)
         pid = p and p["pid"]
@@ -108,7 +108,7 @@ def main():
         step("진행 중에 다시 설치 → 세션을 일시정지로 저장하고 바꿔 설치", code == 0 and st[0] == "paused" and 0 < st[1] < 1_500_000 and not alive(pid), code=code, secs=s, db=st)
         step("다시 설치해도 자동 실행 설정은 그대로", reg(winreg.HKEY_CURRENT_USER, KEY + r"\Run", APP_ID))
         (tmp / "probe.json").unlink()
-        subprocess.Popen([str(target / "takt.exe"), "--data", str(data)], env=env)
+        subprocess.Popen([str(target / "fermatock.exe"), "--data", str(data)], env=env)
         p = until(lambda: (lambda x: x if x["startup_ms"] > 0 else None)(probe()))
         step("새로 설치한 것으로 실행 → 같은 남은 시간의 일시정지 세션", p and p["status"] == "paused" and abs(p["remaining_ms"] - st[1]) < 5)
         takt("--cmd", "toggle")
@@ -127,13 +127,13 @@ def main():
         integ = sqlite3.connect(f"file:{(data / 'takt.db').as_posix()}?mode=ro", uri=True).execute("PRAGMA integrity_check").fetchone()[0]
         step("할 일·기록 파일은 그대로 남음", integ == "ok" and before and set(tree(data)) >= {k for k in before if not k.endswith(("-wal", "-shm"))}, files=sorted(tree(data)))
 
-        # 끝나지 않는 Takt: 단일 실행 표식만 쥐고 명령에 답하지 않는 것(이 스크립트)을 앞에 두고 설치해 본다
+        # 끝나지 않는 앱: 단일 실행 표식만 쥐고 명령에 답하지 않는 것(이 스크립트)을 앞에 두고 설치해 본다
         sys.path.insert(0, str(APP / "tools"))
         from systest import instance_pipe
         name = instance_pipe(data / "takt.db").split("\\")[-1].rsplit(".s", 1)[0]
         h = ctypes.windll.kernel32.CreateMutexW(None, False, f"Local\\{name}")
         code, s = setup("stuck")
-        step("Takt를 끝낼 수 없으면 아무것도 바꾸지 않고 멈춤", code != 0 and not target.exists(), code=code, secs=s)
+        step("앱을 끝낼 수 없으면 아무것도 바꾸지 않고 멈춤", code != 0 and not target.exists(), code=code, secs=s)
         ctypes.windll.kernel32.CloseHandle(h)
     finally:
         if (target / "unins000.exe").exists():

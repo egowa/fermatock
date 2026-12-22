@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Takt user guide</title>
+<title>Fermatock user guide</title>
 <style>
   :root { --bg:#f5f4f0; --card:#fff; --ink:#1d2227; --muted:#4b545e; --line:#dddbd4; --accent:#2f6b5b; }
   @media (prefers-color-scheme: dark) { :root { --bg:#16191c; --card:#1f2327; --ink:#e6e8ea; --muted:#a7b0b9; --line:#2f343a; --accent:#7fc3a9; } }
@@ -15,7 +15,7 @@
   li { margin:.35em 0; } .muted { color:var(--muted); }
 </style>
 <main>
-<h1>Takt user guide</h1>
+<h1>Fermatock user guide</h1>
 <p class="muted">You don't have to pick a task. Open the app and press <kbd>Space</kbd> to start a 25-minute focus session.</p>
 
 <h2>Basics</h2>
@@ -47,22 +47,23 @@
 </ul>
 
 <h2>Where your data is stored</h2>
-<p><code>%APPDATA%\Takt</code> <span class="muted">(Paste this into the File Explorer address bar, or open it from "About Takt" at the bottom of Settings.)</span></p>
+<p><code>%APPDATA%\Fermatock</code> <span class="muted">(Paste this into the File Explorer address bar, or open it from "About Fermatock" at the bottom of Settings.)</span></p>
 <ul>
   <li><code>takt.db</code> holds your tasks, history and settings. <code>backups</code> has copies from the last three days.</li>
   <li>Your data is stored only on this PC. Every feature works without the internet.</li>
   <li>The app goes online only to check for a new version. About once a day it asks GitHub for the latest release number. Your tasks and history are never sent, but GitHub can see your IP address, as any website can. Turn off <b>Check for a new version once a day</b> in Settings and the app never goes online.</li>
   <li>If you turn on <b>Show timer status on Discord</b> in Settings (off by default), the app passes your focus or break status, finished sessions and time left to the Discord app on this PC, and Discord shows them to people who can see your activity. Task names and history are never sent.</li>
   <li>To move to another PC, quit the app and copy the whole folder.</li>
+  <li>If you used the app under its earlier name, your tasks and history are copied into this folder the first time you open the new version. The old folder isn't changed.</li>
 </ul>
 
 <h2>Install, update, uninstall</h2>
 <ul>
-  <li>The app is installed for your account only, without administrator rights (<code>%LOCALAPPDATA%\Programs\Takt</code>).</li>
+  <li>The app is installed for your account only, without administrator rights (<code>%LOCALAPPDATA%\Programs\Fermatock</code>).</li>
   <li>The app isn't code-signed, so Windows may show <b>"Windows protected your PC"</b> the first time you run the installer. If you trust where you got the file, choose "More info", then "Run anyway".</li>
   <li>When a new version is out, a small dot appears next to Settings, and the release page opens from the top of Settings. The app doesn't download or install anything by itself.</li>
   <li>To update, install the new version over the old one. If the app is running, the current session is saved first.</li>
-  <li>To uninstall, go to Windows Settings → Apps → Installed apps → Takt. This also removes the sign-in startup entry. <b>Your tasks and history are kept.</b> To delete them too, delete the <code>%APPDATA%\Takt</code> folder after uninstalling.</li>
+  <li>To uninstall, go to Windows Settings → Apps → Installed apps → Fermatock. This also removes the sign-in startup entry. <b>Your tasks and history are kept.</b> To delete them too, delete the <code>%APPDATA%\Fermatock</code> folder after uninstalling.</li>
 </ul>
 </main>
 </html>

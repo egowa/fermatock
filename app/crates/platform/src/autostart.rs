@@ -39,7 +39,7 @@ impl Autostart {
         }
     }
 
-    /// 로그인하면 이 실행 파일이 실제로 뜨는 상태인지. 다른 위치의 Takt가 등록돼 있으면 꺼진 것으로 본다(켜면 이 파일로 바뀐다).
+    /// 로그인하면 이 실행 파일이 실제로 뜨는 상태인지. 다른 위치의 앱이 등록돼 있으면 꺼진 것으로 본다(켜면 이 파일로 바뀐다).
     pub fn is_enabled(&self) -> bool {
         let same = win::read_string(&self.run_key, &self.value).is_some_and(|v| v.eq_ignore_ascii_case(&self.command));
         same && !self.disabled_by_windows()
@@ -60,7 +60,25 @@ impl Autostart {
         }
     }
 
-    /// 제거할 때(7단계): 이 실행 파일로 된 등록만 지운다. 다른 위치의 Takt가 등록돼 있으면 그대로 둔다. 지웠으면 `true`.
+    /// 앱 이름이 바뀐 뒤: 옛 이름(`old`)으로 된 등록을 이 실행 파일의 등록으로 바꾼다. 켜져 있던 것만 켜고, Windows에서
+    /// "사용 안 함"으로 둔 것은 지우기만 한다. 이름만 같은 다른 프로그램의 등록은 건드리지 않는다.
+    pub fn take_over(&self, old: impl Iterator<Item = &'static str>) -> Result<(), String> {
+        for name in old {
+            let was = Autostart { value: name.into(), ..self.clone() };
+            let ours = format!("\\{}.exe\" --tray", name.to_lowercase());
+            if !win::read_string(&was.run_key, name).is_some_and(|v| v.to_lowercase().ends_with(&ours)) {
+                continue;
+            }
+            if !was.disabled_by_windows() && win::read_string(&self.run_key, &self.value).is_none() {
+                self.set(true)?;
+            }
+            win::delete(&was.run_key, name)?;
+            win::delete(&was.approved_key, name)?;
+        }
+        Ok(())
+    }
+
+    /// 제거할 때(7단계): 이 실행 파일로 된 등록만 지운다. 다른 위치의 앱이 등록돼 있으면 그대로 둔다. 지웠으면 `true`.
     pub fn forget(&self) -> Result<bool, String> {
         if !win::read_string(&self.run_key, &self.value).is_some_and(|v| v.eq_ignore_ascii_case(&self.command)) {
             return Ok(false);

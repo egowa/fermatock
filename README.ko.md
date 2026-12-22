@@ -1,6 +1,8 @@
-# Takt
+# Fermatock
 
 [English](README.md)
+
+이름은 어느 언어에서나 Fermatock으로 쓰고, 한국어로는 페르마톡, 일본어로는 フェルマトック이라고 읽습니다.
 
 시작하기 쉽게 만든 Windows용 집중 타이머입니다. 열고 <kbd>Space</kbd>를 누르면 됩니다. 할 일을 먼저 고르지 않아도 됩니다.
 
@@ -46,13 +48,13 @@ Vim 키는 설정에서 끌 수 있습니다. 표준 키는 언제나 됩니다.
 
 ## 저장하는 것
 
-할 일, 기록, 설정은 이 PC의 `%APPDATA%\Takt`에만 저장합니다. 계정과 사용 통계 수집이 없고, 모든 기능이 인터넷 없이 됩니다.
+할 일, 기록, 설정은 이 PC의 `%APPDATA%\Fermatock`에만 저장합니다. 계정과 사용 통계 수집이 없고, 모든 기능이 인터넷 없이 됩니다.
 
 인터넷에는 새 버전을 확인할 때만 연결합니다. 하루에 한 번쯤 GitHub에 최신 릴리스 번호를 묻습니다. 앱 이름만 보내고 사용자, PC, 할 일에 관한 것은 보내지 않지만, 다른 웹사이트처럼 GitHub에 IP 주소가 보입니다. 새 버전이 있으면 설정 옆에 작은 점이 생기고, 내려받기와 설치는 직접 합니다. 설정에서 확인을 끄면 인터넷에 전혀 연결하지 않습니다.
 
 Discord 상태 표시를 켜면 집중·휴식 상태, 마친 집중 수, 끝나는 시각을 이 PC의 Discord 앱에 건네고, Discord가 내 활동을 볼 수 있는 사람에게 보여 줍니다. 할 일 이름과 기록은 보내지 않습니다.
 
-- `takt.db`는 모든 내용이 든 SQLite 파일이고, `backups`에는 최근 3일의 사본이 있습니다.
+- `takt.db`는 모든 내용이 든 SQLite 파일이고(예전 앱 이름을 그대로 쓴 파일 이름입니다), `backups`에는 최근 3일의 사본이 있습니다.
 - 다른 PC로 옮기려면 앱을 끝낸 뒤 이 폴더를 복사하세요.
 - 앱을 제거해도 이 폴더는 남습니다. 필요 없으면 직접 지우세요.
 
@@ -66,10 +68,12 @@ cargo test
 cargo build --release
 ```
 
-결과는 `app\target\release\takt.exe`입니다. 설치 파일은 [Inno Setup 6](https://jrsoftware.org/isinfo.php)을 설치하고 `app` 폴더에서 `ISCC.exe installer\takt.iss`를 실행하면 만들어집니다.
+결과는 `app\target\release\fermatock.exe`입니다. 설치 파일은 [Inno Setup 6](https://jrsoftware.org/isinfo.php)을 설치하고 `app` 폴더에서 `ISCC.exe installer\setup.iss`를 실행하면 만들어집니다.
 
 Rust와 [Slint](https://slint.dev/)로 만들었습니다. 개발 문서: [앱 코드와 시험 도구](app/README.md) · [기획](docs/PRD.md) · [결정 목록](docs/decisions.md).
 
 ## 라이선스
 
-아직 정하지 않았습니다. 라이선스를 넣기 전까지 모든 권리를 보유합니다. 앱이 쓰는 라이브러리의 라이선스는 [`app/installer/licenses.txt`](app/installer/licenses.txt)에 있습니다.
+[MIT](LICENSE)입니다. 앱이 쓰는 라이브러리에는 각자의 라이선스가 있고, [`app/installer/licenses.txt`](app/installer/licenses.txt)에 모아 두었습니다.
+
+화면은 Slint의 [무료 사용 조건](https://slint.dev/legal/royalty-free/)으로 쓰며, 이 조건은 Slint로 만들었다는 표시를 요구합니다. 앱을 고쳐서 내는 사람도 정보 화면의 Slint 표시를 그대로 두어야 합니다.

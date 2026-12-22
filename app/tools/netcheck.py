@@ -1,12 +1,12 @@
 """네트워크 확인(AC-19, 7-2). 새 버전 확인을 끄면 접속이 0이고, 켜면 정한 주소 하나뿐인지 본다. 네트워크 어댑터나 방화벽은 건드리지 않는다.
 
 1. 실행 파일이 가져오는 DLL(PE import·delay import)에 네트워크 DLL이 있는지(늘 0), 실행 중 올라온 DLL에 있는지(확인을 끄면 0).
-2. 정한 시간 동안 이 PC의 TCP·UDP 표를 0.05초마다 보며 이름이 takt.exe인 모든 프로세스(시험용 포함)의 소켓을 찾는다.
+2. 정한 시간 동안 이 PC의 TCP·UDP 표를 0.05초마다 보며 이름이 fermatock.exe인 모든 프로세스(시험용 포함)의 소켓을 찾는다.
    이 시간 동안 다른 시험(keytest, floattest, systest 등)을 함께 돌려 모든 기능을 쓰게 한다.
    (표에 오르기 전에 끝나는 아주 짧은 연결은 놓칠 수 있다. 그래서 1번과 함께 본다.)
 
-    py -3 tools/netcheck.py <takt.exe> <결과.json> <초>                  # 0이어야 한다. --data로 돌리는 시험은 새 버전을 묻지 않는다
-    py -3 tools/netcheck.py <takt.exe> <결과.json> <초> api.github.com   # 이 주소의 443번에만 접속해야 한다
+    py -3 tools/netcheck.py <fermatock.exe> <결과.json> <초>                  # 0이어야 한다. --data로 돌리는 시험은 새 버전을 묻지 않는다
+    py -3 tools/netcheck.py <fermatock.exe> <결과.json> <초> api.github.com   # 이 주소의 443번에만 접속해야 한다
 """
 import ctypes, json, socket, struct, sys, time
 from ctypes import wintypes as wt
@@ -75,7 +75,7 @@ def takt_pids():
         h = k32.OpenProcess(0x1000 | 0x10, False, pid)
         if h:
             b, n = ctypes.create_unicode_buffer(1024), wt.DWORD(1024)
-            if k32.QueryFullProcessImageNameW(h, 0, b, ctypes.byref(n)) and b.value.lower().endswith("\\takt.exe"):
+            if k32.QueryFullProcessImageNameW(h, 0, b, ctypes.byref(n)) and b.value.lower().endswith("\\fermatock.exe"):
                 mods, mn = (wt.HMODULE * 1024)(), wt.DWORD()
                 names = set()
                 if psapi.EnumProcessModulesEx(h, mods, ctypes.sizeof(mods), ctypes.byref(mn), 3):
@@ -89,7 +89,7 @@ def takt_pids():
 
 
 def watch(secs, only=None, allowed=None):
-    """`secs`초 동안 이름이 takt.exe인 프로세스(only를 주면 그 pid만)의 소켓과 네트워크 DLL을 본다.
+    """`secs`초 동안 이름이 fermatock.exe인 프로세스(only를 주면 그 pid만)의 소켓과 네트워크 DLL을 본다.
     allowed(주소)는 그때그때의 허용 주소 모음에 있는지."""
     seen, mods, hits, polls, total = set(), {}, [], 0, 0
     remotes, strangers = set(), set()

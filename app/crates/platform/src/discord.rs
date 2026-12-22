@@ -1,7 +1,7 @@
 //! Discord 활동 상태(Rich Presence): 이 PC에 켜져 있는 Discord 앱에 이름 붙은 파이프로 상태를 건넨다(docs/12).
 //!
 //! - Discord 공식 문서의 "RPC over IPC": `\\.\pipe\discord-ipc-0`~`9` 중 하나를 열고, 머리말 8바이트(종류, 길이: 32비트
-//!   little endian)와 JSON을 주고받는다. 인사(HANDSHAKE)에 답이 오면 `SET_ACTIVITY`를 보낸다. Takt는 소켓을 열지 않는다.
+//!   little endian)와 JSON을 주고받는다. 인사(HANDSHAKE)에 답이 오면 `SET_ACTIVITY`를 보낸다. 앱은 소켓을 열지 않는다.
 //! - 쓰는 동안에만 스레드 하나가 있고, 보낼 것이 바뀌거나 Discord가 말을 걸 때까지 잠들어 있다. 앱 쪽 함수([`Presence::set`])는
 //!   값만 바꿔 놓고 바로 돌아오므로 Discord가 없거나 멈춰 있어도 타이머와 화면이 기다리지 않는다.
 //! - Discord가 없으면 [`Config::retry`]마다 다시 찾는다(보일 것이 있을 때만). 도중에 꺼지면 연결이 끊긴 것을 바로 알고 다시 찾는다.

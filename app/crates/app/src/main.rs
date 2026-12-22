@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-//! Takt 실행 파일: Slint 화면 + 트레이를 controller에 연결한다.
+//! 앱 실행 파일: Slint 화면 + 트레이를 controller에 연결한다.
 //!
 //! - 동작은 모두 [`Cmd`] 하나로 controller에 간다(마우스, 최소 키, 트레이, 두 번째 실행, 절전·종료 통지).
 //! - 남은 시간 계산은 화면에 없다. 창이 보이고 진행 중일 때만 초마다 깨어난다. 창이 숨으면 완료·checkpoint(30초)
@@ -12,10 +12,12 @@
 //!   ([`sync_float`]): Windows가 그 자리에서 창 메시지를 처리하며 Slint 콜백을 부를 수 있다. 색은 `takt_app::colors`가
 //!   정해 두 창의 `Theme`에 넣는다. 명령어 팔레트의 글자는 controller가 갖고 입력 칸과 맞춘다.
 //!
-//! 인자: `--data <폴더>`(기본 `%APPDATA%\Takt`), `--tray`(창 없이 트레이로 시작),
-//! `--cmd <show|hide|toggle|float|about|quit>`(이미 떠 있는 Takt에 명령만 보냄. 두 번째 실행은 인자가 없으면 show).
-//! 설치·제거 프로그램용(7단계): `--quit-wait`(떠 있는 Takt를 정상 종료시키고 끝날 때까지 기다림. 끝났거나 없으면 0, 못 끝내면 1),
-//! `--forget-autostart`(이 실행 파일로 된 자동 실행 등록만 지움).
+//! 인자: `--data <폴더>`(기본 `%APPDATA%\<APP_ID>`), `--tray`(창 없이 트레이로 시작),
+//! `--cmd <show|hide|toggle|float|about|quit>`(이미 떠 있는 앱에 명령만 보냄. 두 번째 실행은 인자가 없으면 show).
+//! 설치·제거 프로그램용(7단계): `--quit-wait`(떠 있는 앱을 정상 종료시키고 끝날 때까지 기다림. 끝났거나 없으면 0, 못 끝내면 1),
+//! `--forget-autostart`(이 실행 파일로 된 자동 실행 등록만 지움), `--take-autostart`(옛 이름의 자동 실행 등록을 이 실행 파일로 옮김).
+//! 앱 이름이 바뀐 뒤 처음 켜면 옛 이름의 앱을 끝내고 그 데이터 폴더를 복사해 이어 쓴다(docs/14-rename.md). 떠 있는 동안에는 옛 이름의
+//! 단일 실행 표식도 쥐고 있어, 옛 앱을 켜면 이 창이 나온다. `--data`를 준 실행은 옛 폴더를 보지 않는다.
 //! 화면 그림·시연용(저장하지 않음): `--theme <light|dark|system>`(`--dark`는 `--theme dark`), `--lang <ko|en>`, `--demo`(새 저장 파일에
 //! 예시 할 일·기록), `--page <0|1|2|3>`, `--help-screen`(키 도움말을 연 채로), `--cursor`(첫 할 일에 키보드 커서),
 //! `--palette <글자>`(명령어 팔레트를 연 채로).
@@ -40,6 +42,7 @@ use std::time::Duration;
 use takt_app::colors::{self, Rgb, Target};
 use takt_app::controller::{RecordView, TaskRow, TimerView, View};
 use takt_app::float::{self, FloatPlace};
+use takt_app::import;
 use takt_app::keymap::KeyInput;
 use takt_app::presence;
 use takt_app::prefs::{CloseAction, ThemePref};
@@ -1111,6 +1114,14 @@ mod win {
     }
 }
 
+/// 창을 띄울 수 없을 때의 오류 상자. 닫을 때까지 기다린다.
+fn error_box(text: &str) {
+    #[cfg(windows)]
+    win::error_box(text);
+    #[cfg(not(windows))]
+    eprintln!("{text}");
+}
+
 /// 시안·시연용 예시 데이터(새로 만든 저장 파일에만).
 fn seed_demo(ctl: &mut Controller<SystemClock>) {
     let svc = ctl.service();
@@ -1163,11 +1174,18 @@ fn autostart_entry(args: &[String]) -> Option<Autostart> {
 fn main() -> Result<(), slint::PlatformError> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let data_dir = arg(&args, "--data").map(PathBuf::from).or_else(takt_platform::data_dir).unwrap_or_else(|| PathBuf::from("."));
-    let db_path = data_dir.join("takt.db");
+    let db_path = data_dir.join(import::DB_FILE);
     let name = takt_platform::instance_name(&db_path);
+    let old_dirs = if arg(&args, "--data").is_some() { Vec::new() } else { takt_platform::old_data_dirs() };
+    let old_names: Vec<String> = old_dirs.iter().map(|d| takt_platform::instance_name(&d.join(import::DB_FILE))).collect();
+    let quit = |n: &String| takt_platform::quit_and_wait(n, Duration::from_secs(15));
     // 설치·제거 프로그램이 부르는 일(7단계). 창도 데이터 폴더도 만들지 않는다.
     if args.iter().any(|a| a == "--quit-wait") {
-        std::process::exit(if takt_platform::quit_and_wait(&name, Duration::from_secs(15)) { 0 } else { 1 });
+        std::process::exit(if quit(&name) && old_names.iter().all(quit) { 0 } else { 1 });
+    }
+    if args.iter().any(|a| a == "--take-autostart") {
+        let done = autostart_entry(&args).is_none_or(|a| a.take_over(takt_core::old_app_ids()).is_ok());
+        std::process::exit(if done { 0 } else { 1 });
     }
     if args.iter().any(|a| a == "--forget-autostart") {
         let done = autostart_entry(&args).is_none_or(|a| a.forget().is_ok());
@@ -1176,10 +1194,9 @@ fn main() -> Result<(), slint::PlatformError> {
     // 저장 파일을 열기 전에 정해, 열 때 나오는 안내도 그 언어로 만든다(설정에서 고른 언어는 controller가 열면서 바꾼다).
     let lang_override = arg(&args, "--lang").or_else(|| std::env::var("TAKT_LANG").ok()).and_then(|l| Lang::from_id(&l));
     lang::set(lang_override.unwrap_or_else(takt_platform::system_language));
-    let _ = std::fs::create_dir_all(&data_dir);
 
     // 단일 실행(P-13): 이미 떠 있으면 그 창을 앞으로 가져오고 끝난다.
-    // `--cmd quit|show|hide|toggle|float`: 떠 있는 Takt에 명령만 보낸다(트레이 메뉴와 같은 동작).
+    // `--cmd quit|show|hide|toggle|float`: 떠 있는 앱에 명령만 보낸다(트레이 메뉴와 같은 동작).
     let remote = arg(&args, "--cmd");
     let start_in_tray = args.iter().any(|a| a == "--tray");
     let Some(_instance) = takt_platform::acquire_single_instance(&name) else {
@@ -1190,16 +1207,33 @@ fn main() -> Result<(), slint::PlatformError> {
         return Ok(());
     };
     if remote.is_some() {
-        return Ok(()); // 떠 있는 Takt가 없으면 아무것도 하지 않는다
+        return Ok(()); // 떠 있는 앱이 없으면 아무것도 하지 않는다
     }
+
+    // 옛 이름의 앱이 떠 있으면 끝내고, 이 앱이 떠 있는 동안 다시 켜지지 못하게 표식을 쥔다. 그 뒤에 기록을 이어받는다.
+    let mut _old_instances = Vec::new();
+    for n in &old_names {
+        let Some(held) = takt_platform::acquire_single_instance(n).or_else(|| quit(n).then(|| takt_platform::acquire_single_instance(n)).flatten()) else {
+            error_box(text::old_app_running());
+            return Ok(());
+        };
+        _old_instances.push(held);
+    }
+    let imported = match import::import(&data_dir, &old_dirs, &takt_platform::free_space) {
+        Ok(from) => from,
+        Err(e) => {
+            error_box(&text::import_failed(&e.from, &e.why));
+            return Ok(());
+        }
+    };
+    let _ = std::fs::create_dir_all(&data_dir);
 
     let demo = args.iter().any(|a| a == "--demo");
     let opts = Options { backup: Some((data_dir.join("backups"), takt_platform::local_date())), ..Default::default() };
     let mut ctl = match Controller::open(&db_path, SystemClock, opts, takt_platform::to_local) {
         Ok(c) => c,
         Err(e) => {
-            #[cfg(windows)]
-            win::error_box(&text::data_file_failed(&db_path, &e.to_string()));
+            error_box(&text::data_file_failed(&db_path, &e.to_string()));
             return Ok(());
         }
     };
@@ -1210,7 +1244,14 @@ fn main() -> Result<(), slint::PlatformError> {
         ctl = Controller::open(&db_path, SystemClock, opts, takt_platform::to_local).expect("reopen demo");
     }
     // 자동 실행(6-4): 다른 데이터 폴더로 돌리는 시험·시연에서는 진짜 Run 키를 다루지 않는다.
-    ctl.set_autostart_entry(autostart_entry(&args));
+    let autostart = autostart_entry(&args);
+    if let Some(a) = &autostart {
+        let _ = a.take_over(takt_core::old_app_ids());
+    }
+    ctl.set_autostart_entry(autostart);
+    if let Some(from) = imported {
+        ctl.imported(from);
+    }
     if let Some(p) = arg(&args, "--page").and_then(|p| p.parse::<i32>().ok()) {
         ctl.handle(Cmd::Page(page_of(p)));
         if p == 1 {
@@ -1268,7 +1309,7 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.on_set_show_done(|on| do_cmd(Cmd::ShowDone(on)));
     ui.on_undo(|| do_cmd(Cmd::Undo));
     ui.on_set_page(|p| do_cmd(Cmd::Page(page_of(p))));
-    // 7단계: Takt 정보. 설명·라이선스 파일은 설치 프로그램이 실행 파일 옆에 둔다(없으면 단추를 숨긴다).
+    // 7단계: 앱 정보. 설명·라이선스 파일은 설치 프로그램이 실행 파일 옆에 둔다(없으면 단추를 숨긴다).
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     ui.set_data_dir(data_dir.display().to_string().into());
     let beside = |name: &str| std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(name))).filter(|p| p.is_file());
@@ -1521,12 +1562,14 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     // ---- 두 번째 실행이 보낸 명령 ----
-    let _ = takt_platform::serve_commands(
-        &name,
-        Box::new(|cmd| {
-            let _ = slint::invoke_from_event_loop(move || window_cmd(&cmd));
-        }),
-    );
+    for n in std::iter::once(&name).chain(&old_names) {
+        let _ = takt_platform::serve_commands(
+            n,
+            Box::new(|cmd| {
+                let _ = slint::invoke_from_event_loop(move || window_cmd(&cmd));
+            }),
+        );
+    }
 
     // ---- 절전·종료 통지(3-5) → 이벤트 루프에서 처리. 저장이 끝날 때까지 통지 처리를 붙잡는다 ----
     let watcher = takt_platform::start_watcher(std::sync::Arc::new(|ev| {

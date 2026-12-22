@@ -3,11 +3,11 @@
 PrintWindow는 두 곳을 따로 그려 줄 수 있어 이 확인에는 맞지 않는다. 여기서는 데스크톱 복제(DXGI Desktop Duplication)로
 합성이 끝난 장면을 하나도 빠짐없이 받아, 같은 장면 안에서 제목 표시줄·본문 위쪽·본문 아래쪽의 색을 견준다.
 
-- 창을 잠깐 맨 위에 둔다(화면에 보이는 것을 찍으므로). 포커스는 가져오지 않고, Takt 창에만 키 메시지를 보낸다.
-- 저장하는 그림은 Takt 창 자리뿐이다. 시험용 임시 데이터 폴더를 쓰고, 띄운 Takt만 끝낸다.
+- 창을 잠깐 맨 위에 둔다(화면에 보이는 것을 찍으므로). 포커스는 가져오지 않고, 앱 창에만 키 메시지를 보낸다.
+- 저장하는 그림은 앱 창 자리뿐이다. 시험용 임시 데이터 폴더를 쓰고, 띄운 앱만 끝낸다.
 - 차이는 CIE76 색차(ΔE)로 적는다. 나란히 놓인 두 색은 약 2.3부터 구별된다고 본다.
 
-    py -3 tools/colorsync.py <takt.exe> <결과.json> [--n 20] [--load] [--again] [--float] [--theme dark] [--shots <폴더>]
+    py -3 tools/colorsync.py <fermatock.exe> <결과.json> [--n 20] [--load] [--again] [--float] [--theme dark] [--shots <폴더>]
 """
 import argparse, ctypes, json, multiprocessing as mp, sys, threading, time
 from ctypes import POINTER, byref, c_int, c_long, c_longlong, c_uint, c_void_p, wintypes as wt

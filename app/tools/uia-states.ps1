@@ -1,4 +1,4 @@
-# Takt 창 하나에서 체크 상자의 켜짐(TogglePattern)과 탭·목록 줄의 선택(SelectionItemPattern)을 읽는다(5단계 접근성 점검).
+# 앱 창 하나에서 체크 상자의 켜짐(TogglePattern)과 탭·목록 줄의 선택(SelectionItemPattern)을 읽는다(5단계 접근성 점검).
 # 다른 프로그램 창은 읽지 않는다.
 param([Parameter(Mandatory=$true)][long]$Hwnd)
 Add-Type -AssemblyName UIAutomationClient

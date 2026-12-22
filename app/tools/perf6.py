@@ -1,10 +1,10 @@
 """6단계 성능: 플로팅 켬·끔을 이전 버전 실행 파일과 같은 조건에서 비교한다.
 측정 방법은 perf.py와 같다(기동 11회 중 뒤 10회 중앙값, private 메모리, CPU 사이클 ÷ 초당 사이클 = 코어 1개 대비).
 
-상태마다 따로 띄운 Takt를 동시에 켜 두고 같은 60초 동안 잰다(하나가 코어의 1%도 쓰지 않아 서로 밀지 않고, 두 실행
+상태마다 따로 띄운 앱을 동시에 켜 두고 같은 60초 동안 잰다(하나가 코어의 1%도 쓰지 않아 서로 밀지 않고, 두 실행
 파일이 똑같은 조건을 겪는다). 기동은 두 실행 파일을 번갈아 한 번씩 띄운다.
 
-    py -3 tools/perf6.py <새 takt.exe> <이전 버전 takt.exe> <결과.json> [초]
+    py -3 tools/perf6.py <새 fermatock.exe> <이전 버전 fermatock.exe> <결과.json> [초]
 """
 import json, os, statistics, subprocess, sys, tempfile, time
 from pathlib import Path

@@ -1,6 +1,6 @@
 """실행 파일에 들어가는 외부 라이브러리의 라이선스 목록을 만든다(7단계, installer/licenses.txt).
 
-네트워크를 쓰지 않는다. `cargo tree`로 takt.exe에 링크되는 크레이트(빌드 때만 쓰는 것 제외)를 뽑고, 받아 둔 소스
+네트워크를 쓰지 않는다. `cargo tree`로 fermatock.exe에 링크되는 크레이트(빌드 때만 쓰는 것 제외)를 뽑고, 받아 둔 소스
 (~/.cargo/registry/src)에서 라이선스 본문을 읽어 같은 글끼리 묶는다. 라이선스 파일이 없는 크레이트는 이름을 화면에 알린다.
 
     py -3 tools/licenses.py installer/licenses.txt
@@ -24,7 +24,7 @@ def main():
     names = set()
     for line in cargo("tree", "-p", "takt-app", "-e", "normal,no-proc-macro", "--target", TARGET, "--prefix", "none", "--format", "{p}").splitlines():
         m = re.match(r"(\S+) v(\S+)", line)
-        if m and pk[(m[1], m[2])]["source"]:  # source 없음 = Takt 자신의 크레이트
+        if m and pk[(m[1], m[2])]["source"]:  # source 없음 = 앱 자신의 크레이트
             names.add((m[1], m[2]))
     texts, missing = collections.OrderedDict(), []
     for key in sorted(names):

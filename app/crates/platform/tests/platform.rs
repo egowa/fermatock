@@ -114,7 +114,7 @@ fn utc_to_local_matches_local_date() {
     assert!(t.hour < 24 && t.minute < 60);
 }
 
-/// 7단계: 설치·제거 전에 떠 있는 Takt를 정상 종료시키고 기다린다. 없으면 바로 true, 끝나지 않으면 false.
+/// 7단계: 설치·제거 전에 떠 있는 앱을 정상 종료시키고 기다린다. 없으면 바로 true, 끝나지 않으면 false.
 #[test]
 fn quit_and_wait_waits_for_the_first_instance() {
     use std::time::{Duration, Instant};

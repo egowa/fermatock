@@ -2,18 +2,18 @@
 
 안전장치
 - 사용자가 PC를 쓰지 않는 틈에만 시작한다(마지막 입력 후 IDLE_NEED초 이상). 도중에 사용자 입력이 감지되면 바로 멈춘다.
-- 누를 때마다 (1) 맨 앞 창이 Takt인지, (2) 누를 지점의 창이 Takt 창인지 확인한다. 아니면 누르지 않고 멈춘다.
-- 다른 프로그램 창은 건드리지 않는다. 누를 좌표는 Takt의 접근성 트리(UI Automation, 읽기만)에서 이름으로 찾는다.
+- 누를 때마다 (1) 맨 앞 창이 앱인지, (2) 누를 지점의 창이 앱 창인지 확인한다. 아니면 누르지 않고 멈춘다.
+- 다른 프로그램 창은 건드리지 않는다. 누를 좌표는 앱의 접근성 트리(UI Automation, 읽기만)에서 이름으로 찾는다.
 - 임시 데이터 폴더를 쓴다. 끝나면 마우스 커서를 원래 자리로 돌린다.
 
-    py -3 tools/mousetest.py <takt.exe> <결과 JSON> [최대 대기 초=1800]
+    py -3 tools/mousetest.py <fermatock.exe> <결과 JSON> [최대 대기 초=1800]
 """
 import ctypes, json, subprocess, sys, tempfile, time
 from ctypes import wintypes as wt
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from systest import Takt, send_msg  # noqa: E402
+from systest import Running, send_msg  # noqa: E402
 import winproc as sl  # noqa: E402
 
 u32, k32 = sl.u32, sl.k32
@@ -77,10 +77,10 @@ class Mouse:
     def guard_point(self, x, y):
         self.check_user()
         if pid_of(u32.GetForegroundWindow()) != self.app.pid:
-            raise Abort("맨 앞 창이 Takt가 아니어서 누르지 않음")
+            raise Abort("맨 앞 창이 앱이 아니어서 누르지 않음")
         root = u32.GetAncestor(u32.WindowFromPoint(wt.POINT(int(x), int(y))), 2)
         if pid_of(root) != self.app.pid:
-            raise Abort(f"({x},{y}) 지점이 Takt 창이 아니어서 누르지 않음")
+            raise Abort(f"({x},{y}) 지점이 앱 창이 아니어서 누르지 않음")
 
     def click(self, x, y, guard=True):
         if guard:
@@ -101,7 +101,7 @@ class Mouse:
         for n in names:
             self.check_user()
             if pid_of(u32.GetForegroundWindow()) != self.app.pid:
-                raise Abort("맨 앞 창이 Takt가 아니어서 입력하지 않음")
+                raise Abort("맨 앞 창이 앱이 아니어서 입력하지 않음")
             for up in (0, 0x0002):
                 i = INPUT()
                 i.type = 1
@@ -115,7 +115,7 @@ class Mouse:
         """제목 글자만 키보드로(유니코드 직접 입력: 입력기 상태와 무관)."""
         self.check_user()
         if pid_of(u32.GetForegroundWindow()) != self.app.pid:
-            raise Abort("맨 앞 창이 Takt가 아니어서 입력하지 않음")
+            raise Abort("맨 앞 창이 앱이 아니어서 입력하지 않음")
         for ch in text:
             for up in (0, 0x0002):
                 i = INPUT()
@@ -138,7 +138,7 @@ imm32.ImmGetDefaultIMEWnd.argtypes = [wt.HWND]
 
 
 def ime_set_hangul(on=True):
-    """맨 앞 창(Takt)의 입력기를 한글/영문으로(Takt 창에만 보낸다)."""
+    """맨 앞 창(앱)의 입력기를 한글/영문으로(앱 창에만 보낸다)."""
     hw = imm32.ImmGetDefaultIMEWnd(u32.GetForegroundWindow())
     if not hw:
         return False
@@ -170,7 +170,7 @@ def find(pid, name, typ=None, nth=0, contains=False, retries=3):
 
 
 def activate(a, m, anchor="집중 · 준비"):
-    """Takt 창을 잠깐 항상 위로 올리고 빈 곳(anchor 글자)을 실제로 눌러 활성화한다(자기 창만 바꾼다)."""
+    """앱 창을 잠깐 항상 위로 올리고 빈 곳(anchor 글자)을 실제로 눌러 활성화한다(자기 창만 바꾼다)."""
     mw = a.main_window()
     hwnd = mw["hwnd"]
     flags = 0x0001 | 0x0002 | 0x0010
@@ -180,13 +180,13 @@ def activate(a, m, anchor="집중 · 준비"):
     root = u32.GetAncestor(u32.WindowFromPoint(wt.POINT(x, y)), 2)
     if root != hwnd:
         u32.SetWindowPos(hwnd, wt.HWND(-2), 0, 0, 0, 0, flags)
-        raise Abort("Takt 창이 가려져 있어 누르지 않음")
+        raise Abort("앱 창이 가려져 있어 누르지 않음")
     m.check_user()
     m.click(x, y, guard=False)
     u32.SetWindowPos(hwnd, wt.HWND(-2), 0, 0, 0, 0, flags)
     time.sleep(0.3)
     if u32.GetForegroundWindow() != hwnd:
-        raise Abort("눌렀지만 Takt 창이 맨 앞으로 오지 않음")
+        raise Abort("눌렀지만 앱 창이 맨 앞으로 오지 않음")
 
 
 def run(exe, out_json, wait_s=1800):
@@ -209,7 +209,7 @@ def run(exe, out_json, wait_s=1800):
     cursor = wt.POINT()
     u32.GetCursorPos(ctypes.byref(cursor))
     data = Path(tempfile.mkdtemp(prefix="takt-mouse-"))
-    a = Takt(exe, data).start()
+    a = Running(exe, data).start()
     m = Mouse(a)
     P = a.probe
     try:
@@ -344,7 +344,7 @@ def run(exe, out_json, wait_s=1800):
         mw = a.main_window()
         f = wt.RECT()
         ctypes.windll.dwmapi.DwmGetWindowAttribute(mw["hwnd"], 9, ctypes.byref(f), ctypes.sizeof(f))
-        # 제목 표시줄의 닫기 단추 자리(보이는 창 오른쪽 위). 누르기 전에 그 지점이 Takt 창인지 확인한다.
+        # 제목 표시줄의 닫기 단추 자리(보이는 창 오른쪽 위). 누르기 전에 그 지점이 앱 창인지 확인한다.
         m.click(f.right - 40, f.top + 25)
         step("닫기(X) 처음 → 창 안 안내(P-12)", P(lambda d: "트레이" in d["notice"] and d["visible"]))
         press("트레이로 숨기기", typ="Button")
@@ -357,7 +357,7 @@ def run(exe, out_json, wait_s=1800):
         activate(a, m, anchor="이번 세션 → 할 일 없음(미할당으로 기록)")
         import tkinter
         helper = tkinter.Tk()
-        helper.title("Takt 시험 도움 창")
+        helper.title("앱 시험 도움 창")
         mw = a.main_window()
         hx, hy = max(mw["rect"][0] - 340, 0), mw["rect"][1] + 40
         helper.geometry(f"300x120+{hx}+{hy}")
@@ -372,7 +372,7 @@ def run(exe, out_json, wait_s=1800):
             helper.update()
             hr = wt.RECT(); u32.GetWindowRect(helper.winfo_id(), ctypes.byref(hr))
             m.check_user()
-            m.click(hx + 150, hy + 80, guard=False)  # 이 스크립트가 띄운 도움 창(Takt 아님)만 누른다
+            m.click(hx + 150, hy + 80, guard=False)  # 이 스크립트가 띄운 도움 창(앱 아님)만 누른다
             helper.update()
             time.sleep(0.6)
             p = a.last()

@@ -1,4 +1,4 @@
-"""배포용 takt.exe를 만들고, 실행 파일에 빌드한 PC의 경로가 남지 않았는지 확인한다.
+"""배포용 fermatock.exe를 만들고, 실행 파일에 빌드한 PC의 경로가 남지 않았는지 확인한다.
 
 그냥 `cargo build --release`로 만들면 오류 위치 표시용 소스 경로(사용자 폴더 이름 포함)가 실행 파일에 들어간다.
 경로는 PC마다 달라 설정 파일에 적을 수 없으므로 여기서 계산해 rustc에 넘긴다.
@@ -29,7 +29,7 @@ def main():
         cwd=APP, check=True)
 
     target_dir = Path(os.environ.get("CARGO_TARGET_DIR") or APP / "target")
-    exe = APP / target_dir / "release" / "takt.exe"
+    exe = APP / target_dir / "release" / "fermatock.exe"
     found = local_paths(exe.read_bytes(), [cargo_home, APP, Path.home()])
     if found:
         print("\n".join(found[:20]))

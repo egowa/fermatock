@@ -1,7 +1,7 @@
 """화면 그림: 모드 색 창을 라이트·다크 × 세 모드, 기록·설정·키 도움말, 키보드 커서, 진행 중.
-자기 창만 찍는다(PrintWindow, motion.py의 grab). 임시 데이터 폴더, 띄운 Takt만 끝낸다.
+자기 창만 찍는다(PrintWindow, motion.py의 grab). 임시 데이터 폴더, 띄운 앱만 끝낸다.
 
-    py -3 tools/shots_modes.py <takt.exe> <출력 폴더>
+    py -3 tools/shots_modes.py <fermatock.exe> <출력 폴더>
 """
 import sys, time
 from pathlib import Path

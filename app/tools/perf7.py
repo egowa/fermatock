@@ -2,9 +2,9 @@
 
 - 디스크에서 읽는 첫 실행(콜드에 가까운 값): 실행 파일을 새 이름으로 복사하고 파일 캐시에서 내보낸 뒤 띄운다. 재부팅 없이 할 수
   있는 데까지다. Windows의 공용 DLL·글꼴은 이미 메모리에 있으므로 진짜 재부팅 뒤 첫 실행보다 빠르게 나온다.
-- 창을 닫고 진행 중일 때 깨어나는 횟수: Takt가 화면 상태를 새로 쓸 때마다 바뀌는 probe 파일의 시각을 센다(목표 30초에 한 번).
+- 창을 닫고 진행 중일 때 깨어나는 횟수: 앱이 화면 상태를 새로 쓸 때마다 바뀌는 probe 파일의 시각을 센다(목표 30초에 한 번).
 
-    py -3 tools/perf7.py <takt.exe> <결과.json>
+    py -3 tools/perf7.py <fermatock.exe> <결과.json>
 """
 import ctypes, json, os, shutil, statistics, sys, tempfile, threading, time
 from pathlib import Path

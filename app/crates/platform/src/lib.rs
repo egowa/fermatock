@@ -1,11 +1,11 @@
-//! Takt platform(Windows): 03 문서 1절의 아래 상자.
+//! platform(Windows): 03 문서 1절의 아래 상자.
 //!
 //! - [`SystemClock`]: 절전 제외 시계 + 절전 포함 시계 + UTC 벽시계.
 //! - 절전·종료 통지를 [`PlatformEvent`]로 받아 [`to_action`]으로 core의 `Action`으로 바꾼다(3-5).
 //!   통지 경로는 둘이다: 전원 콜백(`PowerRegisterSuspendResumeNotification`, Modern Standby에서도 오는 방식)과
 //!   숨은 최상위 창의 메시지(`WM_POWERBROADCAST`, `WM_QUERYENDSESSION`, `WM_ENDSESSION`). 같은 절전이
 //!   두 번 들어와도 core에서 무해하다(일시정지는 멱등).
-//! - 데이터 위치(`%APPDATA%\Takt`), 현지 날짜(백업 파일 이름).
+//! - 데이터 위치(`%APPDATA%\<APP_ID>`), 현지 날짜(백업 파일 이름).
 //!
 //! - 단일 실행(4단계, [`instance`]). 트레이는 Slint의 `SystemTrayIcon`이 맡는다(앱 크레이트).
 //! - 알림음(5단계, [`sound`]): 직접 합성 + `PlaySoundW`. 시스템 테마(라이트·다크) 읽기([`system_prefers_dark`]).
@@ -102,9 +102,20 @@ pub fn event_from_message(message: u32, wparam: usize) -> Option<PlatformEvent> 
     }
 }
 
-/// 데이터 폴더 `%APPDATA%\Takt`(P-17).
+/// 데이터 폴더 `%APPDATA%\<APP_ID>`(P-17).
 pub fn data_dir() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join(takt_core::APP_ID))
+}
+
+/// 앱 이름이 바뀌기 전의 데이터 폴더들(최근 이름부터). 있는지는 보지 않는다.
+pub fn old_data_dirs() -> Vec<PathBuf> {
+    let Some(base) = std::env::var_os("APPDATA").map(PathBuf::from) else { return Vec::new() };
+    takt_core::old_app_ids().map(|id| base.join(id)).collect()
+}
+
+/// 이 폴더가 있는 디스크에서 지금 사용자가 쓸 수 있는 빈 공간(바이트).
+pub fn free_space(dir: &std::path::Path) -> Option<u64> {
+    win::free_space(dir)
 }
 
 fn wall_now_ms() -> i64 {
@@ -243,7 +254,7 @@ pub fn watcher_window_title(pid: u32) -> String {
 }
 
 /// 시험용 가상 통지: 프로세스 `pid`의 숨은 통지 창에 메시지를 보내고 창의 답을 돌려준다.
-/// 실제 Windows가 보내는 것과 같은 경로(창 프로시저)를 지난다. Takt 자신의 창에만 보낸다.
+/// 실제 Windows가 보내는 것과 같은 경로(창 프로시저)를 지난다. 앱 자신의 창에만 보낸다.
 pub fn send_to_watcher(pid: u32, message: u32, wparam: usize) -> Result<isize, String> {
     win::send_to_watcher(pid, message, wparam)
 }
@@ -313,6 +324,7 @@ mod win {
     extern "system" {
         fn QueryUnbiasedInterruptTime(t: *mut u64) -> BOOL;
         fn GetTickCount64() -> u64;
+        fn GetDiskFreeSpaceExW(dir: *const u16, available: *mut u64, total: *mut u64, free: *mut u64) -> BOOL;
         fn GetUserDefaultUILanguage() -> u16;
         fn GetLocalTime(t: *mut SYSTEMTIME);
         fn FileTimeToSystemTime(ft: *const u64, st: *mut SYSTEMTIME) -> BOOL;
@@ -533,6 +545,13 @@ mod win {
         (t / 10_000) as i64
     }
 
+    pub fn free_space(dir: &std::path::Path) -> Option<u64> {
+        use std::os::windows::ffi::OsStrExt;
+        let w: Vec<u16> = dir.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+        let (mut available, mut total, mut free) = (0u64, 0u64, 0u64);
+        (unsafe { GetDiskFreeSpaceExW(w.as_ptr(), &mut available, &mut total, &mut free) } != 0).then_some(available)
+    }
+
     pub fn tick_ms() -> i64 {
         unsafe { GetTickCount64() as i64 }
     }
@@ -676,6 +695,9 @@ mod win {
     use super::Handler;
     use takt_core::lang::pick;
 
+    pub fn free_space(_: &std::path::Path) -> Option<u64> {
+        None
+    }
     pub fn unbiased_ms() -> i64 {
         0
     }

@@ -1,11 +1,11 @@
-"""6단계 시험(실제 takt.exe): 플로팅 타이머(6-1), 명령어 팔레트(6-2), 색(6-3), 자동 실행 설정과 두 번째 실행(6-4).
+"""6단계 시험(실제 fermatock.exe): 플로팅 타이머(6-1), 명령어 팔레트(6-2), 색(6-3), 자동 실행 설정과 두 번째 실행(6-4).
 
-keytest.py와 같은 방법: Takt 자신의 창에만 메시지를 보내고(사용자의 마우스·키보드를 쓰지 않음), 임시 데이터 폴더를 쓰고,
-띄운 Takt만 끝낸다. 자동 실행은 진짜 Run 키가 아니라 시험용 키(TAKT_AUTOSTART_KEY)에 쓰고 끝나면 지운다.
+keytest.py와 같은 방법: 앱 자신의 창에만 메시지를 보내고(사용자의 마우스·키보드를 쓰지 않음), 임시 데이터 폴더를 쓰고,
+띄운 앱만 끝낸다. 자동 실행은 진짜 Run 키가 아니라 시험용 키(TAKT_AUTOSTART_KEY)에 쓰고 끝나면 지운다.
 
 포커스 확인: 맨 앞 창(GetForegroundWindow)을 처음부터 끝까지 빠르게 지켜보며 플로팅 창이 한 번이라도 맨 앞이 되는지 본다.
 
-    py -3 tools/floattest.py <takt.exe> <결과.json>
+    py -3 tools/floattest.py <fermatock.exe> <결과.json>
 """
 import ctypes, json, os, subprocess, sys, tempfile, threading, time, winreg
 from ctypes import wintypes as wt
@@ -242,7 +242,7 @@ def main():
         l, t, rr, b = s["float"]["rect"]
         W, H = u32.GetSystemMetrics(0), u32.GetSystemMetrics(1)
         check("없는 모니터에 저장된 자리 → 지금 화면 안으로", 0 <= l and rr <= W and 0 <= t and b <= H, s["float"]["rect"])
-        # 화면이 바뀌었다는 통지(Takt의 감시 창에만)에도 안에 있음
+        # 화면이 바뀌었다는 통지(앱의 감시 창에만)에도 안에 있음
         kt.sl.u32.SetWindowPos(s["float"]["hwnd"], None, W - 20, 100, 0, 0, 0x1 | 0x4 | 0x10)
         for w in kt.sl.windows([r3.p.pid], visible_only=False):
             if w["class"] == "TaktPlatformWatcher":
@@ -417,7 +417,7 @@ def main():
     check("시험용 레지스트리 키 지움", gone)
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as k:
         names = [winreg.EnumValue(k, i)[0] for i in range(winreg.QueryInfoKey(k)[1])]
-    check("진짜 자동 실행 목록에 Takt가 없음", kt.sl.APP_ID not in names)
+    check("진짜 자동 실행 목록에 앱이 없음", kt.sl.APP_ID not in names)
 
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     Path(out).write_text(json.dumps({"exe": exe, "when": time.strftime("%Y-%m-%d %H:%M:%S"), "results": results}, ensure_ascii=False, indent=1), encoding="utf-8")

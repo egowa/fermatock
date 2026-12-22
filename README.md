@@ -1,6 +1,8 @@
-# Takt
+# Fermatock
 
 [한국어](README.ko.md)
+
+*Fermatock* is written the same way in every language. Korean speakers read it 페르마톡, and Japanese speakers フェルマトック.
 
 A focus timer for Windows that makes it easy to start. Open it and press <kbd>Space</kbd>. You don't have to pick a task first.
 
@@ -46,13 +48,13 @@ You can turn off the Vim keys in Settings. The standard keys always work.
 
 ## Your data
 
-Tasks, history and settings are stored only on your PC, in `%APPDATA%\Takt`. The app has no account and no analytics, and every feature works without the internet.
+Tasks, history and settings are stored only on your PC, in `%APPDATA%\Fermatock`. The app has no account and no analytics, and every feature works without the internet.
 
 The app goes online only to check for a new version. About once a day it asks GitHub for the latest release number. The request carries the app's name and nothing about you, your PC or your tasks, but GitHub can see your IP address, as any website can. If there is a new version, a small dot appears next to Settings. You download and install it yourself. Turn the check off in Settings and the app never goes online.
 
 If you turn on Discord status, the app passes your focus or break status, finished session count and end time to the Discord app on your PC, and Discord shows them to people who can see your activity. Task names and history are never sent.
 
-- `takt.db` is an SQLite file with everything in it. `backups` keeps copies from the last three days.
+- `takt.db` is an SQLite file with everything in it (the name comes from an earlier name of the app). `backups` keeps copies from the last three days.
 - To move to another PC, quit the app and copy the folder.
 - Uninstalling keeps this folder. Delete it yourself if you don't want it.
 
@@ -66,10 +68,12 @@ cargo test
 cargo build --release
 ```
 
-The result is `app\target\release\takt.exe`. To make the installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run `ISCC.exe installer\takt.iss` in the `app` folder.
+The result is `app\target\release\fermatock.exe`. To make the installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run `ISCC.exe installer\setup.iss` in the `app` folder.
 
 The app is written in Rust, and the interface is made with [Slint](https://slint.dev/). Code comments and the design notes in `docs/` are in Korean.
 
 ## License
 
-Not decided yet. Until a license is added, all rights are reserved. The licenses of the libraries it uses are listed in [`app/installer/licenses.txt`](app/installer/licenses.txt).
+[MIT](LICENSE). The libraries it uses have their own licenses, listed in [`app/installer/licenses.txt`](app/installer/licenses.txt).
+
+The interface uses Slint under its [royalty-free license](https://slint.dev/legal/royalty-free/), which asks the app to show that it's made with Slint. If you distribute a modified version, keep the Slint badge on the About screen.

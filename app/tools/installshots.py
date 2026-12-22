@@ -1,7 +1,7 @@
 """설치 프로그램 화면 그림: 시험용 앱 ID·이름·폴더로 설치 파일을 만들어 한국어와 영어로 한 번씩 눌러 보고 지운다.
 창이 앞으로 나오므로 사용자가 PC를 쓰지 않을 때만 시작한다. 단추는 설치 창에 메시지로만 누른다.
 
-    py -3 tools/installshots.py <ISCC.exe> <takt.exe> <그림 폴더> [최대 대기 초=600]
+    py -3 tools/installshots.py <ISCC.exe> <fermatock.exe> <그림 폴더> [최대 대기 초=600]
 """
 import ctypes, os, subprocess, sys, tempfile, time, uuid
 from pathlib import Path
@@ -38,7 +38,7 @@ def main():
     tmp = Path(tempfile.mkdtemp(prefix="takt-instshot-"))
     target = tmp / "app"
     subprocess.run([iscc, "/Q", f"/DAppGuid={str(uuid.uuid4()).upper()}", f"/DAppTitle={TITLE}", f"/DDirName={sl.APP_NAME}-shots", f"/DExe={Path(exe).resolve()}",
-                    f"/DOutDir={tmp}", "/DOutName=shots", f"/DExtraArgs=--data {tmp / 'data'}", str(HERE.parent / "installer" / "takt.iss")], check=True)
+                    f"/DOutDir={tmp}", "/DOutName=shots", f"/DExtraArgs=--data {tmp / 'data'}", str(HERE.parent / "installer" / "setup.iss")], check=True)
     inst = next(tmp.glob("shots-*.exe"))
     end = time.time() + float(sys.argv[4] if len(sys.argv) > 4 else 600)
     while mt.idle_seconds() < 60:

@@ -1,6 +1,6 @@
 [package]
 name = "takt-service"
-description = "Takt 타이머 서비스(프로세스에 하나): core 규칙 + store 저장을 묶는다. 화면과 무관."
+description = "타이머 서비스(프로세스에 하나): core 규칙 + store 저장을 묶는다. 화면과 무관."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

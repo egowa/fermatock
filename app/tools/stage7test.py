@@ -1,7 +1,7 @@
-"""7단계 실제 앱 시험: Takt 정보 화면과 포커스, 설치·제거 프로그램이 부르는 인자, 추가 단추 색, 강제 종료 뒤 복원.
-keytest.py·floattest.py와 같은 방법(Takt 창에만 메시지, 임시 데이터 폴더, 시험용 레지스트리 키, 띄운 Takt만 끝냄).
+"""7단계 실제 앱 시험: 앱 정보 화면과 포커스, 설치·제거 프로그램이 부르는 인자, 추가 단추 색, 강제 종료 뒤 복원.
+keytest.py·floattest.py와 같은 방법(앱 창에만 메시지, 임시 데이터 폴더, 시험용 레지스트리 키, 띄운 앱만 끝냄).
 
-    py -3 tools/stage7test.py <takt.exe> <결과.json>
+    py -3 tools/stage7test.py <fermatock.exe> <결과.json>
 """
 import json, os, sqlite3, subprocess, sys, time, winreg
 from pathlib import Path
@@ -30,7 +30,7 @@ def main():
 
     a = App(exe, extra=["--demo", "--theme", "light"], key=KEY)
     try:
-        # ---- Takt 정보 ----
+        # ---- 앱 정보 ----
         s = a.cmd("about")
         check("정보 화면이 열리고 포커스가 그 안에(트레이 메뉴와 같은 명령)", s["page"] == 3 and s["focus"].startswith("할 일 화면으로"), s["focus"])
         s = a.key("Esc", wait=0.5)
@@ -61,7 +61,7 @@ def main():
 
         # ---- 설치·제거 인자 ----
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, KEY + r"\Run") as k:
-            winreg.SetValueEx(k, APP_ID, 0, winreg.REG_SZ, r'"D:\other\takt.exe" --tray')
+            winreg.SetValueEx(k, APP_ID, 0, winreg.REG_SZ, r'"D:\other\fermatock.exe" --tray')
             code, _ = takt(a, "--forget-autostart")
             other = winreg.QueryValueEx(k, APP_ID)[0]
             check("--forget-autostart: 다른 위치의 등록은 그대로", code == 0 and "other" in other)
@@ -77,7 +77,7 @@ def main():
         time.sleep(1.2)
         code, secs = takt(a, "--quit-wait")
         st = db(a, "SELECT status, remaining_ms FROM timer_state")[0]
-        check("--quit-wait: 진행 중인 Takt가 일시정지로 저장하고 끝날 때까지 기다림", code == 0 and a.p.poll() == 0 and st[0] == "paused", f"{secs}초 {st}")
+        check("--quit-wait: 진행 중인 앱이 일시정지로 저장하고 끝날 때까지 기다림", code == 0 and a.p.poll() == 0 and st[0] == "paused", f"{secs}초 {st}")
         code, secs = takt(a, "--quit-wait")
         check("--quit-wait: 떠 있지 않으면 바로 끝", code == 0 and secs < 1, f"{secs}초")
         empty = a.data / "none"

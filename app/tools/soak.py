@@ -1,15 +1,15 @@
-"""8시간 연속 실행 시험(7-4). 실제 takt.exe(release 사본)를 별도 데이터 폴더에서 둘 띄워 두고 1분마다 상태를 적는다.
+"""8시간 연속 실행 시험(7-4). 실제 fermatock.exe(release 사본)를 별도 데이터 폴더에서 둘 띄워 두고 1분마다 상태를 적는다.
 
 - window: 메인 창을 띄운 채 집중 1분·휴식 1분을 자동으로 계속(완료를 많이 겪게). 창은 화면 오른쪽 아래, 맨 뒤.
 - tray:   창 없이 트레이로만, 기본 25분·5분 자동 시작.
 
-소리는 내지 않는다(TAKT_SILENT). 사용자의 실제 데이터·설정·자동 실행은 건드리지 않는다. 도중에 PC가 절전하면 Takt는 일시정지하고
+소리는 내지 않는다(TAKT_SILENT). 사용자의 실제 데이터·설정·자동 실행은 건드리지 않는다. 도중에 PC가 절전하면 앱은 일시정지하고
 (D-04), 이 도구가 그 사실을 적은 뒤 다시 시작시킨다. 절전했거나 누가 시험용 창을 눌러 멈췄으면(자동 시작이라 저절로는 "준비"가 되지 않는다)
 연속 실행이 아니므로 "통과"라고 하지 않는다. 밤에 돌리기: tools\\soak-night.cmd
 
-    py -3 tools/soak.py start  <takt.exe> <폴더> [시간=8]   # 시험을 돌린다(끝날 때까지 돌아오지 않음)
+    py -3 tools/soak.py start  <fermatock.exe> <폴더> [시간=8]   # 시험을 돌린다(끝날 때까지 돌아오지 않음)
     py -3 tools/soak.py report <폴더>                       # 지금까지의 결과(진행 중에도 됨). 끝났고 모두 맞으면 "통과"
-    py -3 tools/soak.py stop   <폴더>                       # 도중에 끝내기(이 도구가 띄운 Takt만)
+    py -3 tools/soak.py stop   <폴더>                       # 도중에 끝내기(이 도구가 띄운 앱만)
 """
 import ctypes, json, os, shutil, sqlite3, subprocess, sys, time
 from ctypes import wintypes as wt
@@ -53,7 +53,7 @@ def env_for(d):
 
 def start(exe, root, hours):
     root.mkdir(parents=True, exist_ok=False)
-    copy = root / "takt.exe"
+    copy = root / "fermatock.exe"
     shutil.copy2(exe, copy)
     procs = {}
     log = open(root / "soak.jsonl", "a", encoding="utf-8")

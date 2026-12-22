@@ -1,4 +1,4 @@
-# Takt 창의 접근성 트리(UI Automation)에서 이름·종류·화면 좌표를 읽는다(읽기만 한다).
+# 앱 창의 접근성 트리(UI Automation)에서 이름·종류·화면 좌표를 읽는다(읽기만 한다).
 #   powershell -NoProfile -File tools/uia.ps1 <pid>
 param([int]$ProcId)
 Add-Type -AssemblyName UIAutomationClient

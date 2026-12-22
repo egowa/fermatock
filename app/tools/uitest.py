@@ -1,14 +1,14 @@
 """4단계 화면 시험: release 빌드를 마우스만으로 한 번 통과시킨다(AC-14). 실제 마우스 입력(SendInput)을 쓴다.
 
-    py -3 tools/uitest.py <takt.exe> <결과.json> <그림 폴더> [최대 대기초]
+    py -3 tools/uitest.py <fermatock.exe> <결과.json> <그림 폴더> [최대 대기초]
 
 안전 장치
 - 사용자가 PC를 쓰고 있지 않을 때만 시작한다(마지막 입력 후 IDLE_NEED초 이상). 아니면 기다리다 포기한다.
-- 누르기 전마다: 맨 앞 창이 Takt인지, 누를 점 아래의 창이 Takt인지 확인한다. 아니면 즉시 중단한다.
+- 누르기 전마다: 맨 앞 창이 앱인지, 누를 점 아래의 창이 앱인지 확인한다. 아니면 즉시 중단한다.
 - 마우스가 시험이 둔 자리에서 움직였으면(사용자가 돌아옴) 즉시 중단한다.
-- Takt 창은 시험 동안만 '항상 위'로 두고 끝나면 푼다. 다른 프로그램 창은 건드리지 않는다.
+- 앱 창은 시험 동안만 '항상 위'로 두고 끝나면 푼다. 다른 프로그램 창은 건드리지 않는다.
 - 글자 입력(할 일 제목)만 키보드 대신 유니코드 문자 입력을 쓴다. 단축키는 쓰지 않는다.
-- 화면 요소 위치는 Takt 창의 접근성 트리(UI Automation, tools/uia-dump.ps1)에서 이름으로 찾는다.
+- 화면 요소 위치는 앱 창의 접근성 트리(UI Automation, tools/uia-dump.ps1)에서 이름으로 찾는다.
 """
 import ctypes
 import json
@@ -122,7 +122,7 @@ class Session:
                 if w["title"].endswith(sl.APP_NAME) and w["class"] != "#32768":
                     return w["hwnd"]
             time.sleep(0.1)
-        raise Abort("Takt 창을 찾지 못함")
+        raise Abort("앱 창을 찾지 못함")
 
     def probe(self):
         for _ in range(20):
@@ -199,7 +199,7 @@ class Session:
         self.check_user()
         fg = u32.GetForegroundWindow()
         if window_pid(fg) != self.proc.pid:
-            # 사용자 입력 없이 다른 프로그램 창이 앞으로 나온 경우(알림 등): 사용자가 쉬는 중일 때만, 3번까지 Takt 창의 빈 곳을 눌러 되찾는다.
+            # 사용자 입력 없이 다른 프로그램 창이 앞으로 나온 경우(알림 등): 사용자가 쉬는 중일 때만, 3번까지 앱 창의 빈 곳을 눌러 되찾는다.
             title = ctypes.create_unicode_buffer(256)
             cls = ctypes.create_unicode_buffer(128)
             u32.GetWindowTextW(fg, title, 256)
@@ -208,14 +208,14 @@ class Session:
                                     "step": len(self.steps), "probe_time": self.probe().get("time")})
             self.check_user()  # 사용자 입력이 있었으면 여기서 멈춘다
             if len(self.focus_lost) > 3:
-                raise Abort(f"맨 앞 창이 Takt가 아님({cls.value} '{title.value[:40]}')")
+                raise Abort(f"맨 앞 창이 앱이 아님({cls.value} '{title.value[:40]}')")
             time.sleep(1.0)
             self.check_user()
             self.activate()
             self.check_user()
         root = u32.GetAncestor(u32.WindowFromPoint(wt.POINT(int(x), int(y))), 2)
         if window_pid(root) != self.proc.pid:
-            raise Abort("누를 자리가 Takt 창이 아님")
+            raise Abort("누를 자리가 앱 창이 아님")
 
     def move(self, x, y):
         u32.SetCursorPos(int(x), int(y))
@@ -281,14 +281,14 @@ class Session:
         self.click_xy(x, y, after=0.6)
 
     def activate(self):
-        """Takt 창을 항상 위로 올리고, 누를 것이 없는 곳(남은 시간 숫자)을 실제로 눌러 활성화한다."""
+        """앱 창을 항상 위로 올리고, 누를 것이 없는 곳(남은 시간 숫자)을 실제로 눌러 활성화한다."""
         u32.SetWindowPos(self.hwnd, wt.HWND(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
         time.sleep(0.3)
         e = self.find("남은 시간", prefix=True)
         x, y = e["x"] + e["w"] / 2, e["y"] + e["h"] / 2
         root = u32.GetAncestor(u32.WindowFromPoint(wt.POINT(int(x), int(y))), 2)
         if window_pid(root) != self.proc.pid:
-            raise Abort("Takt 창이 가려져 있어 누르지 않음")
+            raise Abort("앱 창이 가려져 있어 누르지 않음")
         self.last_pos = None
         self.move(x, y)
         for flag in (0x0002, 0x0004):
@@ -300,7 +300,7 @@ class Session:
             time.sleep(0.04)
         time.sleep(0.4)
         if u32.GetForegroundWindow() != self.hwnd:
-            raise Abort("눌렀지만 Takt 창이 맨 앞으로 오지 않음")
+            raise Abort("눌렀지만 앱 창이 맨 앞으로 오지 않음")
         self.last_pos = cursor()
 
     def shot(self, name):

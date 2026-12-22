@@ -1,9 +1,9 @@
-"""움직임 확인: 실제 takt.exe의 창을 0.1~0.4초 동안 잇달아 찍어 움직임이 도는지 본다.
+"""움직임 확인: 실제 fermatock.exe의 창을 0.1~0.4초 동안 잇달아 찍어 움직임이 도는지 본다.
 
-keytest.py와 같은 방법(Takt 창에만 키 메시지, 입력 장치 안 씀, 임시 데이터 폴더, 띄운 Takt만 끝냄).
+keytest.py와 같은 방법(앱 창에만 키 메시지, 입력 장치 안 씀, 임시 데이터 폴더, 띄운 앱만 끝냄).
 장면마다 찍은 그림을 한 줄로 이어 붙여 <출력 폴더>/motion-<장면>.png로 쓰고, 숫자로도 확인한다.
 
-    py -3 tools/motion.py <takt.exe> <출력 폴더> [<결과.json>]
+    py -3 tools/motion.py <fermatock.exe> <출력 폴더> [<결과.json>]
 """
 import ctypes, json, sys, time
 from ctypes import wintypes as wt
@@ -17,7 +17,7 @@ u32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
 
 
 def grab(hwnd):
-    """PrintWindow로 Takt 창 하나만 찍어 PIL 그림으로(파일 없이). 보이지 않는 크기 조절 테두리는 잘라 낸다."""
+    """PrintWindow로 앱 창 하나만 찍어 PIL 그림으로(파일 없이). 보이지 않는 크기 조절 테두리는 잘라 낸다."""
     from PIL import Image
     r, f = wt.RECT(), wt.RECT()
     u32.GetWindowRect(hwnd, ctypes.byref(r))

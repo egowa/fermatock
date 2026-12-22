@@ -1,7 +1,7 @@
 """6단계 화면 그림: 플로팅 타이머, 명령어 팔레트, 색 설정을 라이트·다크로.
-자기 창만 찍는다(PrintWindow, motion.py의 grab). 임시 데이터 폴더, 띄운 Takt만 끝낸다.
+자기 창만 찍는다(PrintWindow, motion.py의 grab). 임시 데이터 폴더, 띄운 앱만 끝낸다.
 
-    py -3 tools/shots_float.py <takt.exe> <출력 폴더>
+    py -3 tools/shots_float.py <fermatock.exe> <출력 폴더>
 """
 import sys, time
 from pathlib import Path

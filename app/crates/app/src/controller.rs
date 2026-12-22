@@ -171,7 +171,7 @@ pub enum Page {
     Tasks,
     Records,
     Settings,
-    /// Takt 정보(7단계): 버전, 저장 폴더, 라이선스.
+    /// 앱 정보(7단계): 버전, 저장 폴더, 라이선스.
     About,
 }
 
@@ -1338,6 +1338,11 @@ impl<C: Clock + Clone> Controller<C> {
                 self.confirm = None;
             }
         }
+    }
+
+    /// 앱 이름이 바뀌기 전의 기록을 이어받았다고 알린다.
+    pub fn imported(&mut self, from: PathBuf) {
+        self.notify(Notice::Imported(from));
     }
 
     pub fn push_notice(&mut self, msg: String) {

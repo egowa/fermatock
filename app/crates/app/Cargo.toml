@@ -1,6 +1,6 @@
 [package]
 name = "takt-app"
-description = "Takt 화면(Slint 1.19, 소프트웨어 렌더러): 메인 창, 트레이, 할 일, 기록. 실행 파일 takt.exe."
+description = "앱 화면(Slint 1.19, 소프트웨어 렌더러): 메인 창, 트레이, 할 일, 기록. 실행 파일 fermatock.exe."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,7 +13,7 @@ name = "takt_app"
 path = "src/lib.rs"
 
 [[bin]]
-name = "takt"
+name = "fermatock"
 path = "src/main.rs"
 
 [features]

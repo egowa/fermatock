@@ -1,11 +1,11 @@
-"""5단계 키보드 시험(AC-15, 5-1·5-2). 시작·초기화 클릭음 횟수도 본다(TAKT_SILENT라 실제 소리는 안 냄): 실제 takt.exe에 키 메시지를 보내 마우스 없이 주요 흐름을 돌린다.
+"""5단계 키보드 시험(AC-15, 5-1·5-2). 시작·초기화 클릭음 횟수도 본다(TAKT_SILENT라 실제 소리는 안 냄): 실제 fermatock.exe에 키 메시지를 보내 마우스 없이 주요 흐름을 돌린다.
 
-입력 장치(SendInput)를 쓰지 않는다: Takt 자신의 창에 WM_KEYDOWN/WM_CHAR/WM_KEYUP을 PostMessage로 넣을 뿐이라
+입력 장치(SendInput)를 쓰지 않는다: 앱 자신의 창에 WM_KEYDOWN/WM_CHAR/WM_KEYUP을 PostMessage로 넣을 뿐이라
 사용자의 키보드·마우스·맨 앞 창을 건드리지 않는다. 그래서 Ctrl·Alt·Shift 조합은 여기서 보내지 못한다
 (Windows가 수식키 상태를 실제 입력에서만 읽는다). 조합 키는 자동 테스트(tests/keyboard.rs)가 같은 표로 확인한다.
-상태는 앱이 쓰는 probe 파일(TAKT_PROBE)로 읽는다. 시험용 임시 데이터 폴더를 쓰고, 띄운 Takt만 끝낸다.
+상태는 앱이 쓰는 probe 파일(TAKT_PROBE)로 읽는다. 시험용 임시 데이터 폴더를 쓰고, 띄운 앱만 끝낸다.
 
-    py -3 tools/keytest.py <takt.exe> <결과.json>
+    py -3 tools/keytest.py <fermatock.exe> <결과.json>
 """
 import ctypes, json, os, subprocess, sys, tempfile, time
 from ctypes import wintypes as wt

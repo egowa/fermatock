@@ -1,4 +1,4 @@
-//! Takt 저장 계층: SQLite 파일 하나(03 문서 1.3절, P-17, P-18).
+//! 저장 계층: SQLite 파일 하나(03 문서 1.3절, P-17, P-18).
 //!
 //! - WAL + `synchronous=FULL`. 상태 전이는 즉시, Running 중에는 checkpoint로 저장한다.
 //! - 완료 처리(기록 추가 + 카운터 + 다음 상태)는 [`Store::commit_completion`] 한 트랜잭션이다.

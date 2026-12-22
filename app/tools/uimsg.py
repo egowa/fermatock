@@ -1,10 +1,10 @@
 """AC-14: uitest.py의 "마우스만으로 한 바퀴" 시나리오를 실제 마우스 없이 돌린다(7단계).
 
-Takt 자신의 창에만 마우스 메시지(WM_MOUSEMOVE, WM_LBUTTONDOWN/UP)와 닫기(WM_CLOSE)를 넣는다. 사용자의 커서·키보드·맨 앞 창을
+앱 자신의 창에만 마우스 메시지(WM_MOUSEMOVE, WM_LBUTTONDOWN/UP)와 닫기(WM_CLOSE)를 넣는다. 사용자의 커서·키보드·맨 앞 창을
 건드리지 않으므로 사용자가 PC를 쓰는 중에도 끝까지 돌릴 수 있다. 할 일 제목만 글자 메시지로 넣는다.
 실제 손으로 누를 때와 다른 점(창 활성화, 커서 모양)은 이 시험이 보지 않는다.
 
-    py -3 tools/uimsg.py <takt.exe> <결과.json> <그림 폴더>
+    py -3 tools/uimsg.py <fermatock.exe> <결과.json> <그림 폴더>
 """
 import json, sys, time
 from ctypes import wintypes as wt
@@ -33,7 +33,7 @@ class Msg(ut.Session):
         pass
 
     def target(self, x, y):
-        """점을 품은 Takt 창. 팝업이 있으면 그것(가장 작은 창)."""
+        """점을 품은 앱 창. 팝업이 있으면 그것(가장 작은 창)."""
         hit = []
         for w in sl.windows([self.proc.pid]):
             r = wt.RECT()
@@ -41,7 +41,7 @@ class Msg(ut.Session):
             if r.left <= x < r.right and r.top <= y < r.bottom:
                 hit.append(((r.right - r.left) * (r.bottom - r.top), w["hwnd"]))
         if not hit:
-            raise ut.Abort("누를 자리에 Takt 창이 없음")
+            raise ut.Abort("누를 자리에 앱 창이 없음")
         return min(hit)[1]
 
     def post(self, x, y, *msgs):

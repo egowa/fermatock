@@ -1,4 +1,4 @@
-//! Takt core: 순수 규칙.
+//! core: 순수 규칙.
 //!
 //! `(상태, 동작, 현재 시각) → (새 상태, 해야 할 일 목록)` 형태다(03 문서 1.1절).
 //! 파일, 창, 소리, 실제 시계에 손대지 않는다. 시각은 호출하는 쪽이 [`Now`]로 넘긴다.
@@ -11,8 +11,13 @@ pub mod timer;
 
 /// 앱 이름. 바꿀 때는 `.cargo/config.toml`의 `APP_NAME` 한 곳만 고친다(문서까지 함께: `tools/set_name.py`).
 pub const APP_NAME: &str = env!("APP_NAME");
-/// 데이터 폴더(`%APPDATA%` 아래)와 자동 실행 등록에 쓰는 이름. 바꾸면 전에 저장한 기록을 새 폴더로 옮겨야 한다.
+/// 데이터 폴더(`%APPDATA%` 아래)와 자동 실행 등록에 쓰는 이름.
 pub const APP_ID: &str = env!("APP_ID");
+
+/// 전에 쓰던 [`APP_ID`]들, 최근 것부터. 이 이름의 기록과 자동 실행 등록을 이어받는다.
+pub fn old_app_ids() -> impl Iterator<Item = &'static str> {
+    env!("APP_OLD_IDS").split(',').filter(|s| !s.is_empty())
+}
 /// GitHub 저장소(`주인/이름`).
 pub const APP_REPO: &str = env!("APP_REPO");
 

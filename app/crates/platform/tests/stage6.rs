@@ -34,21 +34,21 @@ fn autostart_entry_is_per_user_and_starts_in_tray() {
     let a = Autostart::for_current_exe().unwrap();
     assert_eq!((a.run_key.as_str(), a.approved_key.as_str()), (RUN_KEY, APPROVED_KEY));
     assert!(a.command.starts_with('"') && a.command.ends_with("\" --tray"), "빈칸이 든 경로도 되게 따옴표: {}", a.command);
-    assert_eq!(command_for(Path::new(r"C:\a b\takt.exe")), r#""C:\a b\takt.exe" --tray"#);
+    assert_eq!(command_for(Path::new(r"C:\a b\fermatock.exe")), r#""C:\a b\fermatock.exe" --tray"#);
     assert!(!a.is_enabled(), "시험 실행 파일은 등록돼 있지 않다");
 }
 
 #[test]
 fn autostart_on_off_round_trip() {
     let k = TestKey::new("onoff");
-    let a = Autostart::under(&k.0, Path::new(r"C:\Program Files\Takt\takt.exe"));
+    let a = Autostart::under(&k.0, Path::new(r"C:\Program Files\Takt\fermatock.exe"));
     assert!(!a.is_enabled(), "기본은 꺼짐");
     a.set(false).unwrap(); // 없는 것을 꺼도 괜찮다
     a.set(true).unwrap();
     assert!(a.is_enabled());
     a.set(true).unwrap();
     // 다른 위치의 실행 파일에서 보면 꺼진 것(켜면 그 파일로 바뀐다)
-    let moved = Autostart::under(&k.0, Path::new(r"D:\new\takt.exe"));
+    let moved = Autostart::under(&k.0, Path::new(r"D:\new\fermatock.exe"));
     assert!(!moved.is_enabled());
     moved.set(true).unwrap();
     assert!(moved.is_enabled() && !a.is_enabled());
@@ -59,7 +59,7 @@ fn autostart_on_off_round_trip() {
 #[test]
 fn autostart_disabled_in_task_manager_shows_off_and_can_be_turned_on_again() {
     let k = TestKey::new("approved");
-    let a = Autostart::under(&k.0, Path::new(r"C:\t\takt.exe"));
+    let a = Autostart::under(&k.0, Path::new(r"C:\t\fermatock.exe"));
     a.set(true).unwrap();
     // 작업 관리자가 "사용 안 함"으로 남기는 모양(첫 바이트 3)과 "사용"(2)
     let mark = |b: u8| {
@@ -125,12 +125,12 @@ fn floating_style_survives_rewrites() {
 #[test]
 fn autostart_forget_removes_only_this_exe() {
     let k = TestKey::new("forget");
-    let a = Autostart::under(&k.0, Path::new(r"C:\Users\a\AppData\Local\Programs\Takt\takt.exe"));
-    let other = Autostart::under(&k.0, Path::new(r"D:\dev\takt.exe"));
+    let a = Autostart::under(&k.0, Path::new(r"C:\Users\a\AppData\Local\Programs\Takt\fermatock.exe"));
+    let other = Autostart::under(&k.0, Path::new(r"D:\dev\fermatock.exe"));
     assert_eq!(a.forget(), Ok(false), "없으면 아무 일도 없음");
     other.set(true).unwrap();
     assert_eq!(a.forget(), Ok(false));
-    assert!(other.is_enabled(), "다른 위치의 Takt 등록은 그대로");
+    assert!(other.is_enabled(), "다른 위치의 앱 등록은 그대로");
     a.set(true).unwrap();
     let off = [3u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     unsafe { RegSetKeyValueW(HKCU, wide(&a.approved_key).as_ptr(), wide(&a.value).as_ptr(), 3, off.as_ptr(), off.len() as u32) };
@@ -138,4 +138,31 @@ fn autostart_forget_removes_only_this_exe() {
     assert_eq!(a.forget(), Ok(true), "꺼 둔 등록도 지운다");
     a.set(true).unwrap();
     assert!(a.is_enabled(), "꺼 둔 흔적이 남지 않았다");
+}
+
+/// 앱 이름이 바뀐 뒤: 옛 이름의 등록을 새 실행 파일로 옮긴다. 꺼 둔 것은 켜지 않고, 이름만 같은 남의 것은 두고 온다.
+#[test]
+fn autostart_moves_from_the_old_name() {
+    let run = |tag: &str, command: &str, off: bool, already: bool| {
+        let k = TestKey::new(tag);
+        let new = Autostart::under(&k.0, Path::new(r"C:\new\brandnew.exe"));
+        let old = Autostart { value: "OldName".into(), command: command.into(), ..new.clone() };
+        old.set(true).unwrap();
+        if off {
+            let b = [3u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+            unsafe { RegSetKeyValueW(HKCU, wide(&old.approved_key).as_ptr(), wide(&old.value).as_ptr(), 3, b.as_ptr(), 12) };
+        }
+        let elsewhere = Autostart { command: r#""D:\x\brandnew.exe" --tray"#.into(), ..new.clone() };
+        if already {
+            elsewhere.set(true).unwrap();
+        }
+        new.take_over(["Older", "OldName"].into_iter()).unwrap();
+        let left = old.forget().unwrap();
+        (new.is_enabled(), left, elsewhere.is_enabled())
+    };
+    let ours = r#""C:\Programs\OldName\oldname.exe" --tray"#;
+    assert_eq!(run("move", ours, false, false), (true, false, false), "켜져 있던 것은 새것으로");
+    assert_eq!(run("moveoff", ours, true, false), (false, false, false), "꺼 둔 것은 켜지 않고 지운다");
+    assert_eq!(run("moveboth", ours, false, true), (false, false, true), "새 이름의 등록이 있으면 그대로");
+    assert_eq!(run("moveother", r#""C:\Other\OldName.exe""#, false, false), (false, true, false), "다른 프로그램의 것은 건드리지 않음");
 }

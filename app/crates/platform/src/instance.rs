@@ -18,6 +18,7 @@ pub fn instance_name(db_path: &Path) -> String {
         h ^= *b as u64;
         h = h.wrapping_mul(0x0100_0000_01b3);
     }
+    // 앞 글자는 앱 이름이 바뀌어도 그대로 둔다. 옛 이름의 앱을 이 이름으로 찾아 끝내고 막는다(docs/14-rename.md).
     format!("Takt.{:016x}", h)
 }
 
@@ -43,7 +44,7 @@ pub fn send_to_first(name: &str, cmd: &str) -> bool {
     imp::send(name, cmd)
 }
 
-/// 떠 있는 Takt에 "quit"을 보내고(진행 중이면 일시정지로 저장, AC-10) 끝날 때까지 기다린다. 끝났거나 처음부터 없으면 true.
+/// 떠 있는 앱에 "quit"을 보내고(진행 중이면 일시정지로 저장, AC-10) 끝날 때까지 기다린다. 끝났거나 처음부터 없으면 true.
 pub fn quit_and_wait(name: &str, limit: std::time::Duration) -> bool {
     if acquire_single_instance(name).is_some() {
         return true;

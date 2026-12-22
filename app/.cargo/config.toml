@@ -4,8 +4,10 @@ rustflags = ["-C", "target-feature=+crt-static"]
 
 # 앱 이름은 여기 한 곳에서 정한다(코드와 설치 프로그램이 모두 이 값을 쓴다). 문서까지 함께 바꾸려면: py -3 tools/set_name.py <새 이름>
 [env]
-APP_NAME = "Takt"
-# 데이터 폴더(%APPDATA% 아래)와 자동 실행 등록 이름. 바꾸면 전에 저장한 기록을 새 폴더로 옮겨야 한다.
-APP_ID = "Takt"
+APP_NAME = "Fermatock"
+# 데이터 폴더(%APPDATA% 아래)와 자동 실행 등록 이름.
+APP_ID = "Fermatock"
+# 전에 쓰던 APP_ID(최근 것부터, 쉼표로). 처음 켤 때 이 폴더의 기록과 자동 실행 등록을 이어받는다(docs/14-rename.md).
+APP_OLD_IDS = "Takt"
 # GitHub 저장소. 새 버전 확인과 릴리스 페이지 주소가 이 값을 쓴다(docs/13).
-APP_REPO = "egowa/takt"
+APP_REPO = "egowa/fermatock"

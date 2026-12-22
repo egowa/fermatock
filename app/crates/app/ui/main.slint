@@ -1,4 +1,4 @@
-// Takt 메인 창과 트레이(4단계, 5단계). 상태는 모두 전역 Ui에 들어 있고, 화면은 그리기만 한다.
+// 앱 메인 창과 트레이(4단계, 5단계). 상태는 모두 전역 Ui에 들어 있고, 화면은 그리기만 한다.
 // 동작은 Ui의 콜백 → Rust controller(Cmd) 하나로 간다. 남은 시간 계산은 화면에 없다.
 //
 // 5단계(키보드): 입력 칸 밖의 키는 모두 Ui.key로 Rust에 간다(keymap 표 하나가 키 처리와 키 도움말을 함께 만든다).
@@ -90,7 +90,7 @@ export global Ui {
     in property <bool> has-cursor;
     in-out property <int> focus-cursor-tick;
     // 기록(4-4)
-    in property <int> page;              // 0 할 일, 1 기록, 2 설정, 3 Takt 정보
+    in property <int> page;              // 0 할 일, 1 기록, 2 설정, 3 앱 정보
     in property <[RecordItem]> records;
     in property <bool> unassigned-only: true;
     in property <int> unassigned-count;
@@ -203,7 +203,7 @@ export global Ui {
     callback color-text(int, string);
     callback default-color(int);
     callback reset-colors();
-    // 7단계: Takt 정보
+    // 7단계: 앱 정보
     in property <string> version;
     in property <string> data-dir;
     in property <bool> has-guide;          // 설명 파일이 실행 파일 옆에 있음(설치본)
@@ -1219,7 +1219,7 @@ component SettingsPage inherits Rectangle {
     }
 }
 
-// ---------------- Takt 정보(창 전체, 7단계) ----------------
+// ---------------- 앱 정보(창 전체, 7단계) ----------------
 // Slint 무료 사용 조건(Royalty-free 2.0, 2조 (a)): "정보" 화면에 AboutSlint 위젯을 보이고, 맨 위 메뉴(트레이 메뉴)에서 갈 수 있게 한다.
 
 component AboutPage inherits Rectangle {
@@ -1264,6 +1264,7 @@ component AboutPage inherits Rectangle {
                     if Ui.has-licenses: Btn { text: Str.about-licenses; clicked => { Ui.open-licenses(); } }
                 }
                 Divider { }
+                Text { text: Str.about-license; font-size: Theme.fs-small; color: Theme.muted; wrap: word-wrap; accessible-role: text; }
                 Text { text: Str.about-slint; font-size: Theme.fs-small; color: Theme.muted; wrap: word-wrap; }
                 // Slint가 정한 표시. 고치지 않고 그대로 쓴다.
                 AboutSlint { height: self.min-height; }
@@ -1458,7 +1459,7 @@ export component MainWindow inherits Window {
 
     title: root.win-title;
     icon: @image-url("../assets/icon-64.png");
-    // AboutSlint(표준 위젯)가 Takt 테마를 따르게 한다.
+    // AboutSlint(표준 위젯)가 앱 테마를 따르게 한다.
     property <bool> dark: Theme.dark;
     changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
     init => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
@@ -1609,7 +1610,7 @@ export component MainWindow inherits Window {
 
 // ---------------- 플로팅 타이머(6-1) ----------------
 
-// 남은 시간만 보이는 작은 창. 테두리 없음, 항상 위, 바탕은 지금 모드 색. 끌어서 옮기고, 두 번 누르면 Takt 창을 연다.
+// 남은 시간만 보이는 작은 창. 테두리 없음, 항상 위, 바탕은 지금 모드 색. 끌어서 옮기고, 두 번 누르면 앱 창을 연다.
 // 포커스를 뺏지 않고 작업 표시줄에 안 나오는 것은 Rust(takt-platform floating)가 맡는다.
 // 크기는 src/float.rs의 WIDTH·HEIGHT와 같아야 한다. 시험 도구가 메인 창과 구분하도록 제목에 앱 이름을 넣지 않는다.
 // (전역 Theme은 창마다 따로라서 Rust가 이 창에도 색을 넣는다.)

@@ -2,7 +2,7 @@
 실제 키보드를 쓰므로 안전장치는 mousetest.py와 같다(사용자가 90초 이상 쓰지 않을 때만 시작, 입력이 감지되면 멈춤,
 맨 앞 창이 자기 창일 때만 누름). 임시 데이터 폴더를 쓰고, 언어마다 20초쯤 걸린다.
 
-    py -3 tools/imetest.py <takt.exe> <결과.json> <그림 폴더> [최대 대기 초=600] [ko|en ...]
+    py -3 tools/imetest.py <fermatock.exe> <결과.json> <그림 폴더> [최대 대기 초=600] [ko|en ...]
 """
 import json, os, sys, tempfile, time, tkinter
 from pathlib import Path
@@ -11,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import mousetest as mt  # noqa: E402
 from motion import grab  # noqa: E402
-from systest import Takt  # noqa: E402
+from systest import Running  # noqa: E402
 
 NAMES = {
     "ko": {"anchor": "집중 · 준비", "field": "할 일 추가 (Enter)", "add": "추가"},
@@ -24,7 +24,7 @@ def run(exe, lang, out, step):
     n = NAMES[lang]
     cursor = mt.wt.POINT()
     mt.u32.GetCursorPos(mt.ctypes.byref(cursor))
-    a = Takt(exe, Path(tempfile.mkdtemp(prefix="takt-ime-"))).start()
+    a = Running(exe, Path(tempfile.mkdtemp(prefix="takt-ime-"))).start()
     m = mt.Mouse(a)
     helper = None
     try:

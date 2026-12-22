@@ -993,7 +993,7 @@ fn autostart_setting_only_when_available_and_reads_the_registry() {
     assert!(t.c.last_ok);
     // 시험용 키(진짜 Run 키가 아님). 값은 마지막에 지운다.
     let base = format!(r"Software\TaktTest-ctl-{}", std::process::id());
-    let a = Autostart::under(&base, std::path::Path::new(r"C:\t\takt.exe"));
+    let a = Autostart::under(&base, std::path::Path::new(r"C:\t\fermatock.exe"));
     t.c.set_autostart_entry(Some(a.clone()));
     assert_eq!(t.c.view().autostart, Some(false), "기본은 꺼짐");
     t.cmd(Cmd::SetAutostart(true));
@@ -1016,7 +1016,7 @@ fn delete_test_key(base: &str) {
     unsafe { RegDeleteTreeW(0x8000_0001u32 as i32 as isize, w.as_ptr()) };
 }
 
-/// 7단계: Takt 정보 화면은 진행 중인 세션을 건드리지 않고, 자동 실행 같은 설정 값도 읽지 않는다.
+/// 7단계: 앱 정보 화면은 진행 중인 세션을 건드리지 않고, 자동 실행 같은 설정 값도 읽지 않는다.
 #[test]
 fn about_page_keeps_the_timer_running() {
     let mut t = T::new();

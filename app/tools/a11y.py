@@ -1,10 +1,10 @@
 """5단계 접근성 점검: 화면 낭독기(내레이터 등)가 읽는 UI Automation 트리를 화면마다 뽑아 이름·역할을 확인한다.
 
 내레이터를 실제로 켜지는 않는다(소리를 내고 키보드를 가로채 사용자의 다른 작업을 방해한다). 대신 내레이터가
-읽는 것과 같은 자료(UIA 이름·역할·사용 가능 여부)를 Takt 창 하나에서만 읽는다. 시험용 임시 데이터 폴더를 쓰고,
-띄운 Takt만 끝낸다.
+읽는 것과 같은 자료(UIA 이름·역할·사용 가능 여부)를 앱 창 하나에서만 읽는다. 시험용 임시 데이터 폴더를 쓰고,
+띄운 앱만 끝낸다.
 
-    py -3 tools/a11y.py <takt.exe> <결과.json>
+    py -3 tools/a11y.py <fermatock.exe> <결과.json>
 """
 import json, os, subprocess, sys, tempfile, time
 from pathlib import Path

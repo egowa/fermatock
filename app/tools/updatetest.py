@@ -1,10 +1,10 @@
-"""새 버전 알림 시험: 이 PC 안의 가짜 GitHub에 실제 takt.exe가 무엇을 묻고, 답에 따라 무엇을 보이는지 본다. 약 1분.
+"""새 버전 알림 시험: 이 PC 안의 가짜 GitHub에 실제 fermatock.exe가 무엇을 묻고, 답에 따라 무엇을 보이는지 본다. 약 1분.
 진짜 GitHub에는 묻지 않고, 브라우저도 열지 않는다(열 주소를 파일에 적게 한다). 창 메시지는 자기가 띄운 창에만 보낸다.
 
 배포판에는 다른 서버로 돌리는 길이 없으므로, 시험용으로 따로 빌드한 실행 파일을 쓴다:
 
     cargo build --release -p takt-app --features update-test --target-dir target\\update-test
-    py -3 tools/updatetest.py target\\update-test\\release\\takt.exe <결과.json> [그림 폴더]
+    py -3 tools/updatetest.py target\\update-test\\release\\fermatock.exe <결과.json> [그림 폴더]
 
 그림 폴더를 주면 알림이 뜬 화면을 찍는다.
 """

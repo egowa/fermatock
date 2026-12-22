@@ -1,6 +1,6 @@
 # 새 버전 알림
 
-Takt가 새 버전이 나온 것을 조용히 알려 준다. 내려받기와 설치는 사용자가 직접 한다. **앱이 네트워크에 접속하는 것은 이 확인뿐이고, 설정에서 끄면 접속이 전혀 없다.** 기본은 켜짐.
+앱이 새 버전이 나온 것을 조용히 알려 준다. 내려받기와 설치는 사용자가 직접 한다. **앱이 네트워크에 접속하는 것은 이 확인뿐이고, 설정에서 끄면 접속이 전혀 없다.** 기본은 켜짐.
 
 - 결정: D-26, P-87~P-91([decisions.md](decisions.md)). 새 크레이트 없음.
 - 코드: 언제 묻고 무엇을 보이는지 `crates/app/src/update.rs`, HTTPS 요청 하나 `crates/platform/src/https.rs`. 저장소 주소는 `app/.cargo/config.toml`의 `APP_REPO` 한 곳.
@@ -10,15 +10,15 @@ Takt가 새 버전이 나온 것을 조용히 알려 준다. 내려받기와 설
 하루에 한 번 이 요청 하나만 보낸다.
 
 ```
-GET /repos/egowa/takt/releases/latest HTTP/1.1
+GET /repos/egowa/fermatock/releases/latest HTTP/1.1
 Host: api.github.com
-User-Agent: Takt
+User-Agent: Fermatock
 Accept: application/vnd.github+json
 Connection: Close
 ```
 
 - 할 일, 기록, 사용자나 PC를 알아볼 값, 토큰, 쿠키를 보내지 않는다. 지금 쓰는 버전 번호도 보내지 않는다.
-- **GitHub에는 IP 주소가 보인다.** 어느 웹사이트에 접속해도 마찬가지지만, 그 IP에서 Takt를 쓴다는 것과 물은 때를 GitHub이 알 수 있다. 설정 화면의 안내와 소개 글에도 적었다. 이름을 찾느라 DNS 서버에도 `api.github.com`이 보인다.
+- **GitHub에는 IP 주소가 보인다.** 어느 웹사이트에 접속해도 마찬가지지만, 그 IP에서 이 앱을 쓴다는 것과 물은 때를 GitHub이 알 수 있다. 설정 화면의 안내와 소개 글에도 적었다. 이름을 찾느라 DNS 서버에도 `api.github.com`이 보인다.
 - 프록시를 쓰는 PC에서는 Windows 설정대로 프록시를 거친다. 자동 프록시 찾기가 켜져 있으면 Windows가 그 설정 파일을 받으러 같은 네트워크에 따로 접속할 수 있다. 인증서를 확인하느라 Windows가 인증 기관에 접속할 수도 있다.
 
 답에서는 태그, 미리보기판 여부, 초안 여부만 읽는다. 읽은 번호는 저장 파일에 남겨(`update.latest`) 다시 켰을 때 묻지 않고도 보인다.
@@ -64,6 +64,7 @@ Connection: Close
 - **옛 이름으로 새 저장소를 만들면 넘기기가 끊긴다.** 옛 버전은 그 새 저장소에 묻게 된다.
 - 계정 이름을 바꾸고 그 이름을 남이 가져가 같은 이름의 저장소를 만들면, 옛 버전이 남의 저장소를 묻고 그 페이지를 열게 된다. 배포한 뒤에는 계정 이름을 버리지 않는다.
 - 저장소를 다른 서버로 옮기면 옛 버전은 알리지 못한다.
+
 
 ## 6. 시험
 

@@ -1,7 +1,7 @@
 """언어별 화면 그림: 같은 화면을 언어마다 찍어, 글자가 잘리거나 겹치지 않는지 견준다.
 자기 창만 찍는다(PrintWindow). 임시 데이터 폴더의 지어낸 할 일만 나오고, 띄운 창만 끝낸다.
 
-    py -3 tools/shots_lang.py <takt.exe> <출력 폴더> [언어 ...=ko en]
+    py -3 tools/shots_lang.py <fermatock.exe> <출력 폴더> [언어 ...=ko en]
 
 그림 이름은 <언어>-<화면>.png. narrow-는 창을 가장 좁게 줄인 것, tall-은 스크롤하는 화면을 다 보이게 늘린 것.
 """

@@ -1,5 +1,5 @@
-﻿Third-party libraries in Takt and their licenses
-Takt에 들어 있는 외부 라이브러리와 라이선스
+﻿Third-party libraries in Fermatock and their licenses
+Fermatock에 들어 있는 외부 라이브러리와 라이선스
 ============================================================
 
 The user interface is made with Slint (https://slint.dev/), used under the Slint Royalty-free Desktop, Mobile,

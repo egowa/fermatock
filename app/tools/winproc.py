@@ -15,8 +15,15 @@ from pathlib import Path
 os.environ.setdefault("TAKT_LANG", "ko")
 
 _env = (Path(__file__).resolve().parents[1] / ".cargo" / "config.toml").read_text(encoding="utf-8")
-# 앱 이름과 데이터 폴더·자동 실행 등록 이름(.cargo/config.toml의 [env])
-APP_NAME, APP_ID = (re.search(rf'^{k} = "([^"]+)"', _env, re.M)[1] for k in ("APP_NAME", "APP_ID"))
+
+
+def env(key):
+    """.cargo/config.toml의 [env]에 적은 값."""
+    return re.search(rf'^{key} = "([^"]*)"', _env, re.M)[1]
+
+
+# 앱 이름과 데이터 폴더·자동 실행 등록 이름
+APP_NAME, APP_ID = env("APP_NAME"), env("APP_ID")
 
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 u32 = ctypes.WinDLL("user32", use_last_error=True)

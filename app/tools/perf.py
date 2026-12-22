@@ -3,7 +3,7 @@
 메모리 = private(커밋 전용), working set. CPU = 구간 동안의 CPU 사이클 ÷ 초당 사이클(코어 1개 대비).
 입력 장치는 쓰지 않는다. 앱 조작은 두 번째 실행(--cmd)으로만 한다.
 
-    py -3 tools/perf.py <takt.exe> <결과.json> [상태당 초]
+    py -3 tools/perf.py <fermatock.exe> <결과.json> [상태당 초]
 """
 import json, os, statistics, subprocess, sys, tempfile, time
 from pathlib import Path

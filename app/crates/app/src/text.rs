@@ -152,7 +152,7 @@ pub fn session_target(mode: Mode, task_title: Option<&str>) -> String {
     }
 }
 
-/// 창 제목(P-12): "12:34 · 집중 — Takt". 준비 상태에서는 시간 없이.
+/// 창 제목(P-12): "12:34 · 집중 — 앱". 준비 상태에서는 시간 없이.
 pub fn window_title(m: Mode, s: Status, remaining_ms: i64) -> String {
     match s {
         Status::Ready => APP_NAME.into(),
@@ -266,6 +266,8 @@ pub enum Notice {
     /// 백업에서 되살렸다(백업 날짜, 되살리기 전 파일).
     Restored(String, std::path::PathBuf),
     Recovered,
+    /// 앱 이름이 바뀌기 전의 기록을 이어받았다(옛 폴더).
+    Imported(std::path::PathBuf),
     SleepDetected,
     /// `:timer`로 정한 다음 집중 길이와 기본 길이.
     NextFocus(Option<i64>, i64),
@@ -299,6 +301,11 @@ impl Notice {
                 "The app didn't close properly last time. Your session is paused where it was last saved.",
             )
             .into(),
+            Notice::Imported(from) => tr!(
+                "쓰던 할 일과 기록을 이어받았습니다. 전에 쓰던 폴더는 그대로 두었습니다: {}",
+                "Your tasks and history were carried over. The old folder was left as it is: {}",
+                from.display()
+            ),
             Notice::SleepDetected => pick(
                 "절전이 감지돼 일시정지했습니다. 절전한 시간은 세지 않았습니다.",
                 "Paused because the PC went to sleep. Sleep time wasn't counted.",
@@ -349,6 +356,23 @@ pub fn watcher_failed(e: &str) -> String {
         "절전·종료 통지를 받지 못합니다({}). 절전 뒤에는 직접 확인하세요.",
         "Sleep and shutdown notices aren't available ({}). Check the timer after your PC sleeps.",
         e
+    )
+}
+
+/// 옛 이름의 앱이 끝나지 않아 켜지 않는다. 함께 켜 두면 기록이 두 곳으로 갈라진다.
+pub fn old_app_running() -> &'static str {
+    pick(
+        "이름이 바뀌기 전의 앱이 켜져 있는데 끝내지 못했습니다.\n트레이 아이콘을 오른쪽 클릭해 \"종료\"를 누른 뒤 다시 켜 주세요.",
+        "The version of this app with the earlier name is still running and couldn't be closed.\nRight-click its tray icon, choose Quit, and open this app again.",
+    )
+}
+
+pub fn import_failed(from: &std::path::Path, why: &str) -> String {
+    tr!(
+        "전에 쓰던 할 일과 기록을 옮기지 못해 앱을 켜지 않았습니다. 전에 쓰던 폴더는 그대로 있습니다.\n{}\n\n{}\n\n문제를 풀고 다시 켜면 처음부터 다시 옮깁니다.",
+        "The app didn't start because your earlier tasks and history couldn't be copied. The old folder is unchanged.\n{}\n\n{}\n\nFix the problem and open the app again to retry.",
+        from.display(),
+        why
     )
 }
 
