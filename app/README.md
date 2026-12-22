@@ -17,6 +17,7 @@ Windows용 집중 타이머의 코드다. 설계와 검증 기록: [코어](../d
 ```
 cargo test                                   # 전체 테스트 197개
 cargo build --release                        # target\release\takt.exe (약 13 MiB, 처음 빌드 5분 안팎)
+py -3 tools\release.py                       # 배포용: 같은 빌드에 PC 경로를 지우고 남은 것이 없는지 검사
 .\target\release\takt.exe                    # 실제 앱(데이터 %APPDATA%\Takt)
 .\target\release\takt.exe --data $env:TEMP\takt-try --demo   # 시험용 폴더 + 예시 할 일·기록
 .\target\release\takt.exe --cmd quit         # 떠 있는 Takt 끝내기(트레이 메뉴 "종료"와 같음). show/hide/toggle/float/about도 됨
@@ -47,3 +48,5 @@ py -3 tools\installtest.py <ISCC.exe> <takt.exe> <결과.json>      # 설치·�
 - 시험 도구가 함께 쓰는 프로세스·창·측정 함수는 `tools/winproc.py`에 있다.
 - `takt-cli`와 시험 도구는 실제 앱 데이터(`%APPDATA%\Takt`)를 건드리지 않도록 임시 폴더를 쓴다. 단일 실행은 저장 파일 경로마다 따로라 시험용 실행은 실제 앱과 서로 막지 않는다.
 - `.cargo/config.toml`: VC++ 런타임을 실행 파일에 넣는다(`crt-static`).
+- 설치 파일에 넣을 실행 파일은 `tools\release.py`로 만든다. 그냥 빌드하면 사용자 폴더 이름이 든 소스 경로가 실행 파일에 남는다.
+- 자동 빌드(`.github/workflows`): `windows.yml`은 앱이 바뀔 때마다 clippy·테스트·배포용 빌드를 돌린다. `portability.yml`은 리눅스·맥에서 어디까지 빌드되는지 보는 용도로, 무료 실행 시간을 아끼려고 손으로 실행한다.

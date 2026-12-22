@@ -1,0 +1,80 @@
+name: 리눅스·맥 확인
+
+# 지금은 Windows만 지원한다. 다른 OS에서 어디까지 빌드되는지 보는 용도라 손으로 실행한다.
+# 맥은 1분 요금이 리눅스의 약 10배여서 코드가 바뀔 때마다 돌리지 않는다. 리눅스만 이 파일을 고친 가지에서 자동으로 돈다.
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - ".github/workflows/portability.yml"
+  workflow_dispatch:
+    inputs:
+      os:
+        description: 확인할 OS
+        type: choice
+        options: [linux, macos, both]
+        default: linux
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portability-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_VERSION: "1.100.1"
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+jobs:
+  linux:
+    if: github.event_name == 'push' || inputs.os != 'macos'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults: &defaults
+      run:
+        shell: bash
+        working-directory: app
+    steps: &steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rust 준비
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+
+      # 화면 글꼴을 찾는 크레이트가 리눅스에서 이 개발 파일을 요구한다.
+      - name: 리눅스 라이브러리
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends libfontconfig1-dev
+
+      # OS와 무관한 크레이트는 통과해야 한다.
+      - name: 코어·저장·서비스 테스트
+        run: cargo test --locked -p takt-core -p takt-store -p takt-service
+
+      # 아래는 아직 지원하지 않는 부분이라 실패해도 전체를 실패로 하지 않는다. 결과는 실행 요약에 남긴다.
+      - name: 플랫폼·명령줄·화면 컴파일
+        if: ${{ !cancelled() }}
+        run: |
+          echo "| 대상 | 컴파일 |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          check() {
+            if cargo build --locked --keep-going "${@:2}"; then result="됨"; else result="안 됨"; fi
+            echo "| $1 | $result |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=$1::$1 컴파일 $result"
+          }
+          check "플랫폼" -p takt-platform --all-targets
+          check "명령줄" -p takt-cli --all-targets
+          check "화면 실행 파일" -p takt-app --bins
+          check "화면 테스트" -p takt-app --tests
+
+  macos:
+    if: github.event_name == 'workflow_dispatch' && inputs.os != 'linux'
+    runs-on: macos-15
+    timeout-minutes: 15
+    defaults: *defaults
+    steps: *steps
