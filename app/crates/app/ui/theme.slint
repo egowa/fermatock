@@ -70,8 +70,8 @@ export global Theme {
     out property <color> focus-on-page: #ffffff;
     out property <color> scrim: dark ? #000000b0 : #1d222780;
 
-    // 영어 화면의 한글(할 일 제목 등)은 Segoe UI에 없어 시스템이 맑은 고딕으로 이어 그린다.
-    out property <string> font: Str.en ? "Segoe UI" : "Malgun Gothic";
+    // 언어마다 다르다(takt_core::lang). 글꼴에 없는 글자(영어 화면의 한글 제목 등)는 시스템이 다른 글꼴로 이어 그린다.
+    out property <string> font: Str.font;
     out property <string> digits: "Segoe UI";
     out property <length> fs-small: 12px;
     out property <length> fs: 13px;

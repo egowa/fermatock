@@ -104,7 +104,7 @@ export global Ui {
     in property <bool> s-auto-focus;
     // 화면 설정·알림음(5단계)
     in property <int> theme-pref;        // 0 시스템, 1 라이트, 2 다크
-    in property <int> lang-pref;         // 0 시스템, 1 한국어, 2 영어
+    in property <string> lang-name;      // 고른 언어의 이름 또는 "시스템"
     in property <bool> vim: true;
     in property <bool> close-quits;
     in property <bool> sound-on: true;
@@ -170,7 +170,7 @@ export global Ui {
     callback set-cursor(int);
     callback set-help(bool);
     callback set-theme(int);
-    callback set-lang(int);
+    callback lang-by(int);
     callback set-vim(bool);
     callback set-close-quits(bool);
     callback set-sound-on(bool);
@@ -1126,13 +1126,19 @@ component SettingsPage inherits Rectangle {
                         Tab { text: Str.theme-dark; tip: Str.s-theme + " " + Str.theme-dark; active: Ui.theme-pref == 2; clicked => { Ui.set-theme(2); } }
                     }
                 }
+                // 언어가 늘어도 좁은 창에서 한 줄에 들어가게 하나씩 넘긴다
                 SettingRow {
                     label: Str.s-lang;
-                    HorizontalLayout {
-                        spacing: 2px;
-                        Tab { text: Str.theme-system; tip: Str.s-lang + " " + Str.theme-system; active: Ui.lang-pref == 0; clicked => { Ui.set-lang(0); } }
-                        Tab { text: Str.lang-ko; tip: Str.s-lang + " " + Str.lang-ko; active: Ui.lang-pref == 1; clicked => { Ui.set-lang(1); } }
-                        Tab { text: Str.lang-en; tip: Str.s-lang + " " + Str.lang-en; active: Ui.lang-pref == 2; clicked => { Ui.set-lang(2); } }
+                    Stepper {
+                        label: Str.s-lang;
+                        value: Ui.lang-name;
+                        value-width: 84px;
+                        dec-text: "‹";
+                        inc-text: "›";
+                        dec-tip: Str.s-lang + ": " + Str.lang-prev;
+                        inc-tip: Str.s-lang + ": " + Str.lang-next;
+                        dec => { Ui.lang-by(-1); }
+                        inc => { Ui.lang-by(1); }
                     }
                 }
                 SettingRow { label: Str.s-vim; VerticalLayout { alignment: center; Check { tip: Str.s-vim; checked: Ui.vim; toggled => { Ui.set-vim(!Ui.vim); } } } }

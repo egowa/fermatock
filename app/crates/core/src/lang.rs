@@ -1,50 +1,93 @@
-//! 화면 언어(한국어·영어). 두 언어의 문구를 쓰는 자리에 나란히 적어 한쪽만 빠지는 일이 없게 한다.
+//! 화면 언어. 한국어와 영어는 문구를 쓰는 자리에 나란히 적고, 그 밖의 언어는 언어마다 번역 표 하나([`Row`])로 더한다.
+//! 언어를 더하는 순서는 `docs/11-languages.md` 5절.
 //!
 //! 지금 언어는 프로세스에 하나다. 앱이 시작할 때와 설정이 바뀔 때 [`set`]으로 정하고, 문구를 만드는 쪽은 [`tr!`]·
 //! [`pick`]·[`Msg`]로 읽는다. 타이머 규칙은 언어를 보지 않는다. 고정 화면 문구는 `ui/strings.slint`에 같은 방식으로 있다.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::fmt::Display;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
+/// 한국어와 영어의 자리(0, 1)는 `ui/strings.slint`도 쓰므로 바꾸지 않는다. 새 언어는 뒤에 더한다.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Lang {
     Ko,
     En,
 }
 
-static ENGLISH: AtomicBool = AtomicBool::new(false);
+/// 번역 표의 한 줄: 코드에 적힌 한국어, 영어, 번역. 영어가 같아도 한국어가 다르면(뜻이 다르면) 다른 줄이다.
+/// 값이 들어갈 자리(`{}`, `{0}`)는 그대로 둔다. 번역의 말 순서가 다르면 `{}`를 `{0}`, `{1}`로 바꿔 적어도 된다.
+pub type Row = (&'static str, &'static str, &'static str);
 
-pub fn set(l: Lang) {
-    ENGLISH.store(l == Lang::En, Ordering::Relaxed);
-}
-
-pub fn current() -> Lang {
-    if ENGLISH.load(Ordering::Relaxed) {
-        Lang::En
-    } else {
-        Lang::Ko
-    }
+struct Info {
+    /// 설정에 저장하는 이름이자 설명 파일 이름(`guide.<id>.html`)
+    id: &'static str,
+    /// 언어 고르는 자리에 보이는 이름. 그 언어로 적는다.
+    name: &'static str,
+    /// 시스템의 언어 이름 앞부분(소문자). `zh-hant`처럼 더 긴 쪽이 먼저 맞는다.
+    tags: &'static [&'static str],
+    /// Windows 글꼴. 이 글꼴에 없는 글자는 시스템이 다른 글꼴로 이어 그린다.
+    font: &'static str,
+    /// 번역 표. 한국어와 영어는 코드에 있으므로 비어 있다.
+    rows: &'static [Row],
 }
 
 impl Lang {
-    pub const ALL: [Lang; 2] = [Lang::Ko, Lang::En];
+    pub const ALL: &'static [Lang] = &[Lang::Ko, Lang::En];
 
-    pub fn id(self) -> &'static str {
+    fn info(self) -> &'static Info {
         match self {
-            Lang::Ko => "ko",
-            Lang::En => "en",
+            Lang::Ko => &Info { id: "ko", name: "한국어", tags: &["ko"], font: "Malgun Gothic", rows: &[] },
+            Lang::En => &Info { id: "en", name: "English", tags: &["en"], font: "Segoe UI", rows: &[] },
         }
     }
 
+    pub fn id(self) -> &'static str {
+        self.info().id
+    }
+
+    pub fn name(self) -> &'static str {
+        self.info().name
+    }
+
+    pub fn font(self) -> &'static str {
+        self.info().font
+    }
+
+    pub fn rows(self) -> &'static [Row] {
+        self.info().rows
+    }
+
+    /// [`Lang::ALL`]에서의 자리.
+    pub fn index(self) -> usize {
+        Lang::ALL.iter().position(|l| *l == self).unwrap_or(0)
+    }
+
     pub fn from_id(s: &str) -> Option<Lang> {
-        Lang::ALL.into_iter().find(|l| l.id() == s)
+        Lang::ALL.iter().copied().find(|l| l.id() == s)
     }
 
     /// 사용자가 좋아하는 순서로 적힌 언어 이름("ko", "en-US", "ko_KR.UTF-8")에서 우리가 가진 첫 언어. 없으면 영어.
     pub fn from_preferred<S: AsRef<str>>(tags: impl IntoIterator<Item = S>) -> Lang {
-        tags.into_iter()
-            .find_map(|t| Lang::from_id(&t.as_ref().split(['-', '_', '.']).next().unwrap_or("").to_ascii_lowercase()))
-            .unwrap_or(Lang::En)
+        let known: Vec<_> = Lang::ALL.iter().map(|l| (*l, l.info().tags)).collect();
+        tags.into_iter().find_map(|t| match_tag(t.as_ref(), &known)).unwrap_or(Lang::En)
     }
+}
+
+/// 언어 이름 하나에 맞는 언어. 앞부분이 가장 길게 맞는 것을 고른다.
+fn match_tag<T: Copy>(tag: &str, known: &[(T, &[&str])]) -> Option<T> {
+    let tag = tag.split(['.', '@']).next().unwrap_or("").replace('_', "-").to_ascii_lowercase();
+    let fits = |p: &str| tag.strip_prefix(p).is_some_and(|rest| rest.is_empty() || rest.starts_with('-'));
+    known.iter().flat_map(|(l, ps)| ps.iter().map(move |p| (*l, *p))).filter(|(_, p)| fits(p)).max_by_key(|(_, p)| p.len()).map(|(l, _)| l)
+}
+
+static CURRENT: AtomicUsize = AtomicUsize::new(0);
+
+pub fn set(l: Lang) {
+    CURRENT.store(l.index(), Ordering::Relaxed);
+}
+
+pub fn current() -> Lang {
+    Lang::ALL[CURRENT.load(Ordering::Relaxed)]
 }
 
 /// 두 언어로 적은 문구 하나. 표(키맵, 명령어, 색 이름)에 상수로 둔다.
@@ -60,25 +103,54 @@ pub const fn msg(ko: &'static str, en: &'static str) -> Msg {
 
 impl Msg {
     pub fn get(self) -> &'static str {
-        match current() {
-            Lang::Ko => self.ko,
-            Lang::En => self.en,
-        }
+        pick(self.ko, self.en)
     }
 }
 
 pub fn pick(ko: &'static str, en: &'static str) -> &'static str {
-    msg(ko, en).get()
+    find(current(), ko, en)
+}
+
+/// 언어 `l`의 문구. 번역 표에 없으면 영어.
+pub fn find<'a>(l: Lang, ko: &'a str, en: &'a str) -> &'a str {
+    match l {
+        Lang::Ko => ko,
+        Lang::En => en,
+        #[allow(unreachable_patterns)] // 번역 표를 쓰는 언어가 아직 없을 때
+        _ => find_row(l.rows(), ko, en).unwrap_or(en),
+    }
+}
+
+fn find_row(rows: &[Row], ko: &str, en: &str) -> Option<&'static str> {
+    rows.iter().find(|r| r.0 == ko && r.1 == en).map(|r| r.2)
+}
+
+/// 실행 중에 고른 문구의 `{}`(차례대로)나 `{0}`(번호) 자리에 값을 넣는다.
+pub fn fill(template: &str, args: &[&dyn Display]) -> String {
+    let mut out = String::with_capacity(template.len() + 16);
+    let (mut rest, mut next) = (template, 0);
+    while let Some((before, after)) = rest.split_once('{') {
+        let Some((slot, tail)) = after.split_once('}') else { break };
+        out.push_str(before);
+        let i = slot.parse().unwrap_or_else(|_| {
+            next += 1;
+            next - 1
+        });
+        if let Some(a) = args.get(i) {
+            out.push_str(&a.to_string());
+        }
+        rest = tail;
+    }
+    out.push_str(rest);
+    out
 }
 
 /// 값이 들어가는 문구: `tr!("{}분", "{} min", n)`. 두 언어의 순서가 다르면 `{0}`, `{1}`로 적는다.
+/// `{:02}` 같은 모양 지정은 번역 표에서 쓸 수 없으므로, 모양을 맞춘 글자를 값으로 넣는다.
 #[macro_export]
 macro_rules! tr {
     ($ko:literal, $en:literal $(, $a:expr)* $(,)?) => {
-        match $crate::lang::current() {
-            $crate::Lang::Ko => format!($ko $(, $a)*),
-            $crate::Lang::En => format!($en $(, $a)*),
-        }
+        $crate::lang::fill($crate::lang::pick($ko, $en), &[$(&$a),*])
     };
 }
 
@@ -91,10 +163,32 @@ mod tests {
         assert_eq!(Lang::from_preferred(["ko"]), Lang::Ko);
         assert_eq!(Lang::from_preferred(["ko-KR", "en-US"]), Lang::Ko);
         assert_eq!(Lang::from_preferred(["en-US", "ko"]), Lang::En);
-        assert_eq!(Lang::from_preferred(["ja", "zh-Hans-CN", "ko"]), Lang::Ko, "없는 언어는 건너뛴다");
+        assert_eq!(Lang::from_preferred(["fr", "de-DE", "ko"]), Lang::Ko, "없는 언어는 건너뛴다");
         assert_eq!(Lang::from_preferred(["ko_KR.UTF-8"]), Lang::Ko, "리눅스 LANG");
         assert_eq!(Lang::from_preferred(["C.UTF-8"]), Lang::En);
         assert_eq!(Lang::from_preferred(["kok-IN"]), Lang::En, "앞 두 글자만 같은 다른 언어(콘칸어)");
         assert_eq!(Lang::from_preferred(Vec::<String>::new()), Lang::En);
+    }
+
+    /// 같은 언어라도 글자가 다른 것(중국어 간체·번체)을 가려낼 수 있어야 한다.
+    #[test]
+    fn longer_tag_wins() {
+        let known: &[(&str, &[&str])] = &[("간체", &["zh"]), ("번체", &["zh-hant", "zh-tw", "zh-hk", "zh-mo"])];
+        for (tag, want) in [("zh-Hans-CN", "간체"), ("zh-CN", "간체"), ("zh", "간체"), ("zh-Hant-TW", "번체"), ("zh_TW.UTF-8", "번체"), ("zh-HK", "번체")] {
+            assert_eq!(match_tag(tag, known), Some(want), "{}", tag);
+        }
+        assert_eq!(match_tag("ja", known), None);
+    }
+
+    #[test]
+    fn rows_and_slots() {
+        const ROWS: &[Row] = &[("집중 길이", "Focus", "A"), ("집중", "Focus", "B")];
+        assert_eq!(find_row(ROWS, "집중", "Focus"), Some("B"), "영어가 같아도 뜻으로 가린다");
+        assert_eq!(find_row(ROWS, "휴식", "Break"), None);
+        assert_eq!(fill("{} / {}", &[&1, &"둘"]), "1 / 둘");
+        assert_eq!(fill("{1}: {0}", &[&1, &"둘"]), "둘: 1");
+        assert_eq!(fill("그대로", &[]), "그대로");
+        assert_eq!(fill("{0}{", &[&"가"]), "가{", "짝이 없는 괄호는 그대로");
+        assert_eq!(fill("‘{}’", &[&"{0} {}"]), "‘{0} {}’", "값 안의 괄호는 건드리지 않는다");
     }
 }

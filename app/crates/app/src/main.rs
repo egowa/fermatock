@@ -165,8 +165,10 @@ fn preset_items() -> Vec<PresetItem> {
 
 /// 이 창의 고정 문구(`ui/strings.slint`)에 언어와 앱 이름을 넣는다.
 fn set_strings(st: Str, l: Lang) {
-    st.set_en(l == Lang::En);
+    st.on_translate(|_, ko, en, a, b| lang::fill(lang::find(lang::current(), &ko, &en), &[&a, &b]).into());
+    st.set_font(l.font().into());
     st.set_app(APP_NAME.into());
+    st.set_lang(l.index() as i32);
 }
 
 fn voice_step(v: Voice, delta: i32) -> Voice {
@@ -757,11 +759,7 @@ impl App {
         // 5단계: 화면 설정, 키 도움말
         let p = &v.prefs;
         ui.set_theme_pref(theme_index(p.theme));
-        ui.set_lang_pref(match p.lang {
-            None => 0,
-            Some(Lang::Ko) => 1,
-            Some(Lang::En) => 2,
-        });
+        ui.set_lang_name(s(p.lang.map(Lang::name).unwrap_or_else(|| pick("시스템", "System"))));
         ui.set_vim(p.vim);
         ui.set_close_quits(p.close == CloseAction::Quit);
         ui.set_sound_on(p.sound_on);
@@ -1242,8 +1240,8 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     ui.set_data_dir(data_dir.display().to_string().into());
     let beside = |name: &str| std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(name))).filter(|p| p.is_file());
-    let (guides, licenses) = ([beside("guide.ko.html"), beside("guide.en.html")], beside("licenses.txt"));
-    ui.set_has_guide(guides.iter().all(Option::is_some));
+    let (guides, licenses) = (Lang::ALL.iter().map(|l| beside(&format!("guide.{}.html", l.id()))).collect::<Vec<_>>(), beside("licenses.txt"));
+    ui.set_has_guide(guides[Lang::En.index()].is_some());
     ui.set_has_licenses(licenses.is_some());
     fn open(p: Option<&PathBuf>) {
         if let Some(Err(e)) = p.map(|p| takt_platform::open_path(p)) {
@@ -1255,7 +1253,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     let dir = data_dir.clone();
     ui.on_open_data_dir(move || open(Some(&dir)));
-    ui.on_open_guide(move || open(guides[if lang::current() == Lang::En { 1 } else { 0 }].as_ref()));
+    ui.on_open_guide(move || open(guides[lang::current().index()].as_ref().or(guides[Lang::En.index()].as_ref())));
     ui.on_open_licenses(move || open(licenses.as_ref()));
     ui.on_record_filter(|u| do_cmd(Cmd::RecordFilter { unassigned_only: u }));
     ui.on_assign_record(|rec, task| do_cmd(Cmd::AssignRecord { record: rec as i64, task: if task < 0 { None } else { Some(task as i64) } }));
@@ -1283,13 +1281,7 @@ fn main() -> Result<(), slint::PlatformError> {
             _ => ThemePref::System,
         }))
     });
-    ui.on_set_lang(|l| {
-        do_cmd(Cmd::SetLang(match l {
-            1 => Some(Lang::Ko),
-            2 => Some(Lang::En),
-            _ => None,
-        }))
-    });
+    ui.on_lang_by(|d| do_cmd(Cmd::LangBy(d)));
     ui.on_set_vim(|on| do_cmd(Cmd::SetVim(on)));
     ui.on_set_close_quits(|on| do_cmd(Cmd::SetCloseAction(if on { CloseAction::Quit } else { CloseAction::Tray })));
     ui.on_set_sound_on(|on| do_cmd(Cmd::SetSoundOn(on)));

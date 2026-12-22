@@ -39,7 +39,7 @@ def edit(path, *subs):
 
 exe = (rf"(?<![A-Za-z]){old_exe}\.exe(?![A-Za-z])", f"{new_exe}.exe")  # \b는 "takt.exe를"처럼 조사가 붙으면 안 맞는다
 data = (rf"%APPDATA%\\{old_id}\b", "%APPDATA%\\\0")  # 이름을 바꾸는 동안 데이터 폴더 자리를 지켜 둔다
-for f in ("app/installer/guide.en.html", "app/installer/guide.ko.html", "README.md", "README.ko.md"):
+for f in [*root.glob("app/installer/guide.*.html"), *root.glob("README*.md")]:
     edit(root / f, data, exe, (rf"\b{old}(?![A-Za-z])", new), ("\0", new_id))
 tracked = subprocess.run(["git", "ls-files", "app", ".github"], cwd=root, capture_output=True, text=True, check=True).stdout.split()
 for f in tracked:

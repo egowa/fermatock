@@ -182,12 +182,10 @@ fn slint_strings_have_both_languages() {
     let mut pairs = 0;
     for line in src.lines().map(str::trim).filter(|l| l.starts_with("out property <string>")) {
         let (name, value) = line["out property <string>".len()..].split_once(':').unwrap();
-        let Some((en, ko)) = value.split_once(" : ") else {
-            assert!(["lang-ko", "lang-en", "minus", "plus"].contains(&name.trim()), "한 언어뿐: {}", line);
-            continue;
-        };
-        english(name, en);
-        assert!(en.contains("en ? ") && hangul(ko), "한국어가 없음: {}", line);
+        let q: Vec<&str> = value.split('"').collect();
+        assert!(["t(", "f("].contains(&q[0].trim()) && q.len() >= 5 && q[2].trim() == ",", "t(\"한국어\", \"영어\") 꼴이 아님: {}", line);
+        assert!(hangul(q[1]), "한국어가 없음: {}", line);
+        english(name, q[3]);
         pairs += 1;
     }
     assert!(pairs > 90, "{}", pairs);

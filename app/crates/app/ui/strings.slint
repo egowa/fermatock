@@ -1,161 +1,172 @@
 // 고정 화면 문구(한국어·영어). 값이 들어가는 문구는 src/text.rs.
 // 두 언어를 한 줄에 나란히 적는다: 한쪽만 빠지는 일이 없고, 언어를 바꾸면 열린 화면이 바로 따라 바뀐다.
-// 전역은 창마다 따로 있어, Rust가 en과 app을 창마다 넣는다.
+// 그 밖의 언어는 Rust의 번역 표에서 찾는다(translate, takt_core::lang). 언어를 더해도 이 파일은 고치지 않는다.
+// 전역은 창마다 따로 있어, Rust가 translate, font, app, lang을 창마다 넣는다(lang을 마지막에: 넣으면 모든 문구가 다시 계산된다).
 
 export global Str {
-    // 영어로 보일지, 앱 이름(APP_NAME)
-    in property <bool> en;
+    // Lang::ALL에서의 자리. 0 한국어, 1 영어, 그 뒤는 번역 표를 쓰는 언어. -1은 아직 정하기 전.
+    in property <int> lang: -1;
+    in property <string> font: "Malgun Gothic";
+    // 앱 이름(APP_NAME)
     in property <string> app;
-    out property <string> focus: en ? "Focus" : "집중";
-    out property <string> short-break: en ? "Short break" : "짧은 휴식";
-    out property <string> long-break: en ? "Long break" : "긴 휴식";
-    out property <string> start: en ? "Start" : "시작";
-    out property <string> reset: en ? "Reset" : "초기화";
-    out property <string> tasks: en ? "Tasks" : "할 일";
-    out property <string> records: en ? "History" : "기록";
-    out property <string> settings: en ? "Settings" : "설정";
-    out property <string> add-placeholder: en ? "Add a task (Enter)" : "할 일 추가 (Enter)";
-    out property <string> add: en ? "Add" : "추가";
-    out property <string> edit: en ? "Edit" : "수정";
-    out property <string> delete: en ? "Delete" : "삭제";
-    out property <string> save: en ? "Save" : "저장";
-    out property <string> cancel: en ? "Cancel" : "취소";
-    out property <string> undo: en ? "Undo" : "실행 취소";
-    out property <string> estimate: en ? "Estimated sessions" : "예상 세션";
-    out property <string> up: en ? "Move up" : "위로";
-    out property <string> down: en ? "Move down" : "아래로";
-    out property <string> empty-tasks: en ? "You can start without a task. Finished sessions can be assigned to a task later in History." : "할 일이 없어도 바로 시작할 수 있습니다. 끝난 세션은 나중에 기록 화면에서 할 일에 붙일 수 있습니다.";
-    out property <string> unassigned-only: en ? "Unassigned" : "미할당만";
-    out property <string> all: en ? "All" : "전체";
-    out property <string> assign: en ? "Assign" : "할당";
-    out property <string> unassign: en ? "Unassign" : "할당 해제";
-    out property <string> empty-records: en ? "Nothing to show yet." : "표시할 기록이 없습니다.";
-    out property <string> cycle-hint: en ? "press to go back to 0" : "누르면 순환을 0으로";
-    out property <string> length-default: en ? "Use default" : "기본으로";
-    out property <string> s-focus: en ? "Focus" : "집중 길이";
-    out property <string> s-short: en ? "Short break" : "짧은 휴식 길이";
-    out property <string> s-long: en ? "Long break" : "긴 휴식 길이";
-    out property <string> s-interval: en ? "Focus sessions per long break" : "긴 휴식 간격";
-    out property <string> s-auto-breaks: en ? "Start breaks automatically" : "집중이 끝나면 휴식을 자동으로 시작";
-    out property <string> s-auto-focus: en ? "Start the next focus automatically" : "휴식이 끝나면 집중을 자동으로 시작";
-    out property <string> s-note: en ? "Changes apply to sessions that haven't started yet. A session in progress stays as it is." : "바꾼 값은 준비 상태의 세션과 다음 세션부터 적용됩니다. 진행 중인 세션은 그대로입니다.";
-    out property <string> minutes: en ? " min" : "분";
-    out property <string> ok: en ? "OK" : "확인";
-    out property <string> tray-open: en ? "Open window" : "창 열기";
-    out property <string> tray-quit: en ? "Quit" : "종료";
-    out property <string> hide-to-tray: en ? "Hide to tray" : "트레이로 숨기기";
-    // 5단계: 키 도움말, 화면 설정, 알림음
-    out property <string> help: en ? "Keyboard shortcuts" : "키 도움말";
-    out property <string> help-tip: en ? "Keyboard shortcuts (F1, Vim ?)" : "키 도움말 (F1, Vim ?)";
-    out property <string> help-col-action: en ? "Action" : "동작";
-    out property <string> help-col-standard: en ? "Standard" : "표준 키";
-    out property <string> help-col-vim: en ? "Vim" : "Vim 키";
-    out property <string> help-vim-on: en ? "Vim keys are on. The standard keys work too." : "Vim 키가 켜져 있습니다. 표준 키도 함께 동작합니다.";
-    out property <string> help-vim-off: en ? "Vim keys are off (turn them on in Settings). Only the standard keys work." : "Vim 키가 꺼져 있습니다(설정에서 켤 수 있음). 지금은 표준 키만 동작합니다.";
-    out property <string> help-note: en ? "Shortcuts work outside text fields. In Korean input mode, the same key positions work." : "입력 칸 밖에서 동작합니다. 한글 입력 상태에서도 같은 자리의 키로 동작합니다.";
-    out property <string> close: en ? "Close" : "닫기";
-    out property <string> back: en ? "← Back" : "← 돌아가기";
-    out property <string> sec-timer: en ? "Timer" : "타이머";
-    out property <string> sec-screen: en ? "Window and keys" : "화면과 키";
-    out property <string> sec-sound: en ? "Sound" : "알림음";
-    out property <string> s-theme: en ? "Theme" : "테마";
-    out property <string> theme-system: en ? "System" : "시스템";
-    out property <string> theme-light: en ? "Light" : "라이트";
-    out property <string> theme-dark: en ? "Dark" : "다크";
-    out property <string> s-vim: en ? "Vim keys (j/k to move, dd to delete)" : "Vim 키 사용 (j k로 이동, dd 삭제 등)";
-    out property <string> s-close-quits: en ? "Closing the window quits the app" : "창을 닫으면 종료 (끄면 트레이에서 계속 실행)";
-    out property <string> s-sound-on: en ? "Play a sound when a session ends" : "완료하면 알림음 울리기";
-    out property <string> s-volume: en ? "Volume" : "음량";
-    out property <string> s-focus-voice: en ? "After a focus" : "집중 완료 소리";
-    out property <string> s-break-voice: en ? "After a break" : "휴식 완료 소리";
-    out property <string> preview: en ? "Play" : "들어 보기";
-    out property <string> voice-prev: en ? "previous sound" : "이전 소리";
-    out property <string> voice-next: en ? "next sound" : "다음 소리";
-    // 단추 클릭음
-    out property <string> s-click: en ? "Click sound on Start and Reset" : "시작·초기화 단추 클릭음";
-    // 6단계: 플로팅 타이머, 명령어 팔레트, 색, 자동 실행
-    out property <string> float: en ? "Floating timer" : "플로팅 타이머";
-    out property <string> s-float: en ? "Show the floating timer (time only, on top)" : "플로팅 타이머 보이기 (남은 시간만, 항상 위)";
-    out property <string> s-float-auto: en ? "Show it when minimized or closed" : "최소화하거나 닫으면 플로팅 타이머 띄우기";
-    out property <string> s-autostart: en ? "Start when I sign in to Windows (in the tray)" : "Windows에 로그인하면 자동 실행 (트레이로)";
-    out property <string> palette: en ? "Commands" : "명령어";
-    out property <string> palette-placeholder: en ? "Command (e.g. :timer 5)" : "명령어 (예: :timer 5)";
-    out property <string> palette-note: en ? "↑↓ select · Tab fill in · Enter run · Esc close" : "↑↓ 고르기 · Tab 채우기 · Enter 실행 · Esc 닫기";
-    out property <string> sec-color: en ? "Colors" : "색";
-    out property <string> color-focus: en ? "Focus" : "집중";
-    out property <string> color-short: en ? "Short break" : "짧은 휴식";
-    out property <string> color-long: en ? "Long break" : "긴 휴식";
-    out property <string> color-short-tab: en ? "Short" : "짧은 휴식";
-    out property <string> color-long-tab: en ? "Long" : "긴 휴식";
-    out property <string> color-accent: en ? "Accent" : "강조색";
-    out property <string> color-value: en ? "Color code" : "색 값";
-    out property <string> color-apply: en ? "Apply" : "적용";
-    out property <string> color-default: en ? "Default" : "기본으로";
-    out property <string> color-reset: en ? "Reset all colors" : "모든 색을 기본으로";
-    out property <string> color-note: en ? "The first three set the window color for each mode. The accent is used for check marks and the picked task. The dark theme uses a darker shade." : "앞의 셋은 그 모드일 때의 창 바탕이고, 강조색은 체크와 고른 할 일에 쓰입니다. 다크에서는 같은 색조로 어둡게 그립니다.";
-    out property <string> color-adjusted: en ? "Shown a little darker than your color so the text stays readable." : "글자가 잘 읽히도록 고른 색보다 조금 어둡게 그립니다.";
-    // 7단계: Takt 정보
-    out property <string> about-line: en ? "A focus timer that makes it easy to start" : "할 일을 시작하기 쉽게 돕는 집중 타이머";
-    out property <string> about-local: en ? "Tasks and history are stored only on this PC. The app never connects to the internet." : "할 일과 기록은 이 PC에만 저장합니다. 인터넷에 연결하지 않습니다.";
-    out property <string> about-data: en ? "Data folder" : "저장 폴더";
-    out property <string> about-open-data: en ? "Open data folder" : "저장 폴더 열기";
-    out property <string> about-guide: en ? "User guide" : "사용 설명";
-    out property <string> about-licenses: en ? "Third-party licenses" : "외부 라이브러리 라이선스";
-    out property <string> about-slint: en ? "The interface is made with Slint (click to open slint.dev)." : "화면은 Slint로 만들었습니다(누르면 slint.dev를 엽니다).";
-    out property <string> about: en ? "About " + app : app + " 정보";
+    // 언어, 한국어, 영어, 값 둘 → 지금 언어의 문구
+    pure callback translate(int, string, string, string, string) -> string;
 
-    // 언어 설정. 언어 이름은 그 언어로 적는다.
-    out property <string> s-lang: en ? "Language" : "언어";
-    out property <string> lang-ko: "한국어";
-    out property <string> lang-en: "English";
+    // 고정 문구
+    pure function t(ko: string, en: string) -> string {
+        return lang <= 0 ? ko : lang == 1 ? en : translate(lang, ko, en, "", "");
+    }
+    // 값이 들어가는 문구: {0}, {1}
+    pure function f(ko: string, en: string, a: string, b: string) -> string {
+        return lang < 0 ? "" : translate(lang, ko, en, a, b);
+    }
+
+    out property <string> focus: t("집중", "Focus");
+    out property <string> short-break: t("짧은 휴식", "Short break");
+    out property <string> long-break: t("긴 휴식", "Long break");
+    out property <string> start: t("시작", "Start");
+    out property <string> reset: t("초기화", "Reset");
+    out property <string> tasks: t("할 일", "Tasks");
+    out property <string> records: t("기록", "History");
+    out property <string> settings: t("설정", "Settings");
+    out property <string> add-placeholder: t("할 일 추가 (Enter)", "Add a task (Enter)");
+    out property <string> add: t("추가", "Add");
+    out property <string> edit: t("수정", "Edit");
+    out property <string> delete: t("삭제", "Delete");
+    out property <string> save: t("저장", "Save");
+    out property <string> cancel: t("취소", "Cancel");
+    out property <string> undo: t("실행 취소", "Undo");
+    out property <string> estimate: t("예상 세션", "Estimated sessions");
+    out property <string> up: t("위로", "Move up");
+    out property <string> down: t("아래로", "Move down");
+    out property <string> empty-tasks: t("할 일이 없어도 바로 시작할 수 있습니다. 끝난 세션은 나중에 기록 화면에서 할 일에 붙일 수 있습니다.", "You can start without a task. Finished sessions can be assigned to a task later in History.");
+    out property <string> unassigned-only: t("미할당만", "Unassigned");
+    out property <string> all: t("전체", "All");
+    out property <string> assign: t("할당", "Assign");
+    out property <string> unassign: t("할당 해제", "Unassign");
+    out property <string> empty-records: t("표시할 기록이 없습니다.", "Nothing to show yet.");
+    out property <string> cycle-hint: t("누르면 순환을 0으로", "press to go back to 0");
+    out property <string> length-default: t("기본으로", "Use default");
+    out property <string> s-focus: t("집중 길이", "Focus");
+    out property <string> s-short: t("짧은 휴식 길이", "Short break");
+    out property <string> s-long: t("긴 휴식 길이", "Long break");
+    out property <string> s-interval: t("긴 휴식 간격", "Focus sessions per long break");
+    out property <string> s-auto-breaks: t("집중이 끝나면 휴식을 자동으로 시작", "Start breaks automatically");
+    out property <string> s-auto-focus: t("휴식이 끝나면 집중을 자동으로 시작", "Start the next focus automatically");
+    out property <string> s-note: t("바꾼 값은 준비 상태의 세션과 다음 세션부터 적용됩니다. 진행 중인 세션은 그대로입니다.", "Changes apply to sessions that haven't started yet. A session in progress stays as it is.");
+    out property <string> minutes: t("분", " min");
+    out property <string> ok: t("확인", "OK");
+    out property <string> tray-open: t("창 열기", "Open window");
+    out property <string> tray-quit: t("종료", "Quit");
+    out property <string> hide-to-tray: t("트레이로 숨기기", "Hide to tray");
+    // 5단계: 키 도움말, 화면 설정, 알림음
+    out property <string> help: t("키 도움말", "Keyboard shortcuts");
+    out property <string> help-tip: t("키 도움말 (F1, Vim ?)", "Keyboard shortcuts (F1, Vim ?)");
+    out property <string> help-col-action: t("동작", "Action");
+    out property <string> help-col-standard: t("표준 키", "Standard");
+    out property <string> help-col-vim: t("Vim 키", "Vim");
+    out property <string> help-vim-on: t("Vim 키가 켜져 있습니다. 표준 키도 함께 동작합니다.", "Vim keys are on. The standard keys work too.");
+    out property <string> help-vim-off: t("Vim 키가 꺼져 있습니다(설정에서 켤 수 있음). 지금은 표준 키만 동작합니다.", "Vim keys are off (turn them on in Settings). Only the standard keys work.");
+    out property <string> help-note: t("입력 칸 밖에서 동작합니다. 한글 입력 상태에서도 같은 자리의 키로 동작합니다.", "Shortcuts work outside text fields. In Korean input mode, the same key positions work.");
+    out property <string> close: t("닫기", "Close");
+    out property <string> back: t("← 돌아가기", "← Back");
+    out property <string> sec-timer: t("타이머", "Timer");
+    out property <string> sec-screen: t("화면과 키", "Window and keys");
+    out property <string> sec-sound: t("알림음", "Sound");
+    out property <string> s-theme: t("테마", "Theme");
+    out property <string> theme-system: t("시스템", "System");
+    out property <string> theme-light: t("라이트", "Light");
+    out property <string> theme-dark: t("다크", "Dark");
+    out property <string> s-vim: t("Vim 키 사용 (j k로 이동, dd 삭제 등)", "Vim keys (j/k to move, dd to delete)");
+    out property <string> s-close-quits: t("창을 닫으면 종료 (끄면 트레이에서 계속 실행)", "Closing the window quits the app");
+    out property <string> s-sound-on: t("완료하면 알림음 울리기", "Play a sound when a session ends");
+    out property <string> s-volume: t("음량", "Volume");
+    out property <string> s-focus-voice: t("집중 완료 소리", "After a focus");
+    out property <string> s-break-voice: t("휴식 완료 소리", "After a break");
+    out property <string> preview: t("들어 보기", "Play");
+    out property <string> voice-prev: t("이전 소리", "previous sound");
+    out property <string> voice-next: t("다음 소리", "next sound");
+    // 단추 클릭음
+    out property <string> s-click: t("시작·초기화 단추 클릭음", "Click sound on Start and Reset");
+    // 6단계: 플로팅 타이머, 명령어 팔레트, 색, 자동 실행
+    out property <string> float: t("플로팅 타이머", "Floating timer");
+    out property <string> s-float: t("플로팅 타이머 보이기 (남은 시간만, 항상 위)", "Show the floating timer (time only, on top)");
+    out property <string> s-float-auto: t("최소화하거나 닫으면 플로팅 타이머 띄우기", "Show it when minimized or closed");
+    out property <string> s-autostart: t("Windows에 로그인하면 자동 실행 (트레이로)", "Start when I sign in to Windows (in the tray)");
+    out property <string> palette: t("명령어", "Commands");
+    out property <string> palette-placeholder: t("명령어 (예: :timer 5)", "Command (e.g. :timer 5)");
+    out property <string> palette-note: t("↑↓ 고르기 · Tab 채우기 · Enter 실행 · Esc 닫기", "↑↓ select · Tab fill in · Enter run · Esc close");
+    out property <string> sec-color: t("색", "Colors");
+    out property <string> color-focus: t("집중", "Focus");
+    out property <string> color-short: t("짧은 휴식", "Short break");
+    out property <string> color-long: t("긴 휴식", "Long break");
+    out property <string> color-short-tab: t("짧은 휴식", "Short");
+    out property <string> color-long-tab: t("긴 휴식", "Long");
+    out property <string> color-accent: t("강조색", "Accent");
+    out property <string> color-value: t("색 값", "Color code");
+    out property <string> color-apply: t("적용", "Apply");
+    out property <string> color-default: t("기본으로", "Default");
+    out property <string> color-reset: t("모든 색을 기본으로", "Reset all colors");
+    out property <string> color-note: t("앞의 셋은 그 모드일 때의 창 바탕이고, 강조색은 체크와 고른 할 일에 쓰입니다. 다크에서는 같은 색조로 어둡게 그립니다.", "The first three set the window color for each mode. The accent is used for check marks and the picked task. The dark theme uses a darker shade.");
+    out property <string> color-adjusted: t("글자가 잘 읽히도록 고른 색보다 조금 어둡게 그립니다.", "Shown a little darker than your color so the text stays readable.");
+    // 7단계: Takt 정보
+    out property <string> about-line: t("할 일을 시작하기 쉽게 돕는 집중 타이머", "A focus timer that makes it easy to start");
+    out property <string> about-local: t("할 일과 기록은 이 PC에만 저장합니다. 인터넷에 연결하지 않습니다.", "Tasks and history are stored only on this PC. The app never connects to the internet.");
+    out property <string> about-data: t("저장 폴더", "Data folder");
+    out property <string> about-open-data: t("저장 폴더 열기", "Open data folder");
+    out property <string> about-guide: t("사용 설명", "User guide");
+    out property <string> about-licenses: t("외부 라이브러리 라이선스", "Third-party licenses");
+    out property <string> about-slint: t("화면은 Slint로 만들었습니다(누르면 slint.dev를 엽니다).", "The interface is made with Slint (click to open slint.dev).");
+    out property <string> about: f("{0} 정보", "About {0}", app, "");
+
+    out property <string> s-lang: t("언어", "Language");
+    out property <string> lang-prev: t("이전 언어", "previous language");
+    out property <string> lang-next: t("다음 언어", "next language");
 
     // 화면 전체의 이름, 화면 낭독기가 읽는 이름
-    out property <string> page-tasks: en ? "Tasks" : "할 일 화면";
-    out property <string> page-records: en ? "History" : "기록 화면";
-    out property <string> page-settings: en ? "Settings" : "설정 화면";
-    out property <string> back-tip: en ? "Back to tasks (Esc)" : "할 일 화면으로 돌아가기 (Esc)";
-    out property <string> length-down: en ? "Make this session 1 min shorter" : "이번 세션 1분 줄이기";
-    out property <string> length-up: en ? "Make this session 1 min longer" : "이번 세션 1분 늘리기";
-    out property <string> title: en ? "Title" : "제목";
-    out property <string> change: en ? "Change" : "변경";
-    out property <string> no-tasks: en ? "No tasks yet" : "할 일이 없습니다";
-    out property <string> discard: en ? "Discard" : "버리기";
-    out property <string> keep-going: en ? "Keep going" : "계속하기";
-    out property <string> selected: en ? ", selected" : ", 선택됨";
+    out property <string> page-tasks: t("할 일 화면", "Tasks");
+    out property <string> page-records: t("기록 화면", "History");
+    out property <string> page-settings: t("설정 화면", "Settings");
+    out property <string> back-tip: t("할 일 화면으로 돌아가기 (Esc)", "Back to tasks (Esc)");
+    out property <string> length-down: t("이번 세션 1분 줄이기", "Make this session 1 min shorter");
+    out property <string> length-up: t("이번 세션 1분 늘리기", "Make this session 1 min longer");
+    out property <string> title: t("제목", "Title");
+    out property <string> change: t("변경", "Change");
+    out property <string> no-tasks: t("할 일이 없습니다", "No tasks yet");
+    out property <string> discard: t("버리기", "Discard");
+    out property <string> keep-going: t("계속하기", "Keep going");
+    out property <string> selected: t(", 선택됨", ", selected");
 
-    public pure function time-left(time: string) -> string { return (en ? "Time left " : "남은 시간 ") + time; }
-    public pure function cycle(count: int, interval: int) -> string { return (en ? "Cycle " : "순환 ") + count + " / " + interval + ", " + cycle-hint; }
-    public pure function sessions(n: int) -> string { return en ? "" + n : n + "회"; }
+    public pure function time-left(time: string) -> string { return f("남은 시간 {0}", "Time left {0}", time, ""); }
+    public pure function cycle(count: int, interval: int) -> string { return f("순환 {0} / {1}", "Cycle {0} / {1}", count, interval) + ", " + cycle-hint; }
+    public pure function sessions(n: int) -> string { return f("{0}회", "{0}", n, ""); }
     public pure function task-label(name: string, picked: bool, done: bool, progress: string, time: string) -> string {
-        return name + (picked ? (en ? ", picked for this session" : ", 이번 세션 대상") : "") + (done ? (en ? ", done" : ", 완료") : "")
-            + (progress != "" ? (en ? ", sessions " + progress : ", " + progress + "회") : "") + (time != "" ? ", " + time : "");
+        return name + (picked ? ", " + t("이번 세션 대상", "picked for this session") : "") + (done ? ", " + t("완료", "done") : "")
+            + (progress != "" ? ", " + f("{0}회", "sessions {0}", progress, "") : "") + (time != "" ? ", " + time : "");
     }
     public pure function check-tip(done: bool, name: string) -> string {
-        return (done ? (en ? "Mark not done: " : "완료 취소: ") : (en ? "Mark done: " : "완료: ")) + name;
+        return done ? f("완료 취소: {0}", "Mark not done: {0}", name, "") : f("완료: {0}", "Mark done: {0}", name, "");
     }
     public pure function assign-tip(assigned: bool, when: string) -> string {
-        return (assigned ? (en ? "Change task: " : "할당 변경: ") : (en ? "Assign: " : "할당: ")) + when;
+        return assigned ? f("할당 변경: {0}", "Change task: {0}", when, "") : f("할당: {0}", "Assign: {0}", when, "");
     }
-    public pure function delete-record(when: string) -> string { return (en ? "Delete record: " : "기록 삭제: ") + when; }
+    public pure function delete-record(when: string) -> string { return f("기록 삭제: {0}", "Delete record: {0}", when, ""); }
     public pure function records-tab(unassigned: int, narrow: bool) -> string {
-        return records + (unassigned > 0 ? (en ? " · " + unassigned + (narrow ? "" : " unassigned") : " · 미할당 " + unassigned) : "");
+        return unassigned == 0 ? records : records + " · "
+            + (narrow ? f("미할당 {0}", "{0}", unassigned, "") : f("미할당 {0}", "{0} unassigned", unassigned, ""));
     }
     public pure function records-tip(unassigned: int) -> string {
-        return page-records + (unassigned > 0 ? (en ? ", " + unassigned + " unassigned" : ", 미할당 " + unassigned + "건") : "");
+        return unassigned == 0 ? page-records : page-records + ", " + f("미할당 {0}건", "{0} unassigned", unassigned, "");
     }
     public pure function done-toggle(n: int, open: bool) -> string {
-        return en ? (open ? "Hide" : "Show") + " completed tasks (" + n + ")" : "완료한 할 일 " + n + "개 " + (open ? "숨기기" : "보기");
+        return open ? f("완료한 할 일 {0}개 숨기기", "Hide completed tasks ({0})", n, "") : f("완료한 할 일 {0}개 보기", "Show completed tasks ({0})", n, "");
     }
     public pure function float-toggle(on: bool) -> string {
-        return en ? (on ? "Hide floating timer" : "Show floating timer") : float + (on ? " 끄기" : " 켜기");
+        return on ? t("플로팅 타이머 끄기", "Hide floating timer") : t("플로팅 타이머 켜기", "Show floating timer");
     }
-    public pure function less(label: string) -> string { return en ? "Decrease: " + label : label + " 줄이기"; }
-    public pure function more(label: string) -> string { return en ? "Increase: " + label : label + " 늘리기"; }
-    public pure function color-of(target: string, value: string) -> string { return target + (en ? " color " : " 색 ") + value; }
-    public pure function color-to(target: string, name: string) -> string {
-        return en ? target + " color: " + name : target + " 색을 " + name + "(으)로";
-    }
-    public pure function color-to-default(target: string) -> string {
-        return en ? target + " color: default" : target + " 색을 기본으로";
-    }
+    public pure function less(label: string) -> string { return f("{0} 줄이기", "Decrease: {0}", label, ""); }
+    public pure function more(label: string) -> string { return f("{0} 늘리기", "Increase: {0}", label, ""); }
+    public pure function color-of(target: string, value: string) -> string { return f("{0} 색 {1}", "{0} color {1}", target, value); }
+    public pure function color-to(target: string, name: string) -> string { return f("{0} 색을 {1}(으)로", "{0} color: {1}", target, name); }
+    public pure function color-to-default(target: string) -> string { return f("{0} 색을 기본으로", "{0} color: default", target, ""); }
 }

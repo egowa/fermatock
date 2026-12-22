@@ -2,7 +2,7 @@
 //! 두 언어를 한 자리에 나란히 적는다([`takt_core::lang`]). 앱 이름은 [`APP_NAME`]만 쓴다.
 
 use takt_core::lang::pick;
-use takt_core::{tr, Mode, Status, APP_NAME};
+use takt_core::{tr, Lang, Mode, Status, APP_NAME};
 
 /// 남은 시간 표시. 초는 올림(시작 직후 25:00, 끝나기 직전 00:01). 한 시간이 넘으면 h:mm:ss.
 pub fn clock(ms: i64) -> String {
@@ -186,21 +186,25 @@ pub fn estimate(n: Option<u32>) -> String {
     }
 }
 
-/// 기록 시각. 한국어: "오늘 14:05", "12/20 09:30", "2025/12/20 09:30". 영어는 월·일 순서가 나라마다 달라
+/// 기록 시각: "오늘 14:05", "12/20 09:30", "2025/12/20 09:30". 영어는 월·일 순서가 나라마다 달라
 /// "Today 14:05", "Dec 20 09:30", "2025-12-20 09:30"으로 쓴다.
 pub fn record_when(t: takt_platform::LocalTime, today: takt_platform::LocalTime) -> String {
     const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let hm = format!("{:02}:{:02}", t.hour, t.minute);
+    let en = takt_core::lang::current() == Lang::En;
     if (t.year, t.month, t.day) == (today.year, today.month, today.day) {
         tr!("오늘 {}", "Today {}", hm)
     } else if t.year == today.year {
-        let month = MONTHS.get((t.month as usize).wrapping_sub(1)).copied().unwrap_or("?");
-        match takt_core::lang::current() {
-            takt_core::Lang::Ko => format!("{}/{} {}", t.month, t.day, hm),
-            takt_core::Lang::En => format!("{} {} {}", month, t.day, hm),
+        if en {
+            let month = MONTHS.get((t.month as usize).wrapping_sub(1)).copied().unwrap_or("?");
+            format!("{} {} {}", month, t.day, hm)
+        } else {
+            format!("{}/{} {}", t.month, t.day, hm)
         }
+    } else if en {
+        format!("{}-{:02}-{:02} {}", t.year, t.month, t.day, hm)
     } else {
-        tr!("{}/{}/{} {}", "{}-{:02}-{:02} {}", t.year, t.month, t.day, hm)
+        format!("{}/{}/{} {}", t.year, t.month, t.day, hm)
     }
 }
 

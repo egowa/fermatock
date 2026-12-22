@@ -2,7 +2,7 @@
 실제 키보드를 쓰므로 안전장치는 mousetest.py와 같다(사용자가 90초 이상 쓰지 않을 때만 시작, 입력이 감지되면 멈춤,
 맨 앞 창이 자기 창일 때만 누름). 임시 데이터 폴더를 쓰고, 언어마다 20초쯤 걸린다.
 
-    py -3 tools/imetest.py <takt.exe> <결과.json> <그림 폴더> [최대 대기 초=600]
+    py -3 tools/imetest.py <takt.exe> <결과.json> <그림 폴더> [최대 대기 초=600] [ko|en ...]
 """
 import json, os, sys, tempfile, time, tkinter
 from pathlib import Path
@@ -50,11 +50,12 @@ def run(exe, lang, out, step):
         m.click(hx + 150, hy + 80, guard=False)  # 이 스크립트가 띄운 도움 창만 누른다
         helper.update()
         time.sleep(0.6)
-        step(f"{lang}: 조합 중 다른 창으로 → 마지막 글자 유지", a.last().get("add_text") == "한글", a.last().get("add_text"))
         mt.activate(a, m, anchor=n["anchor"])
         x, y, _ = mt.find(a.pid, n["add"], typ="Button")
         m.click(x, y)
-        step(f"{lang}: 한글 제목 저장", a.probe(lambda d: any(t["title"] == "한글" for t in d["tasks"])))
+        a.probe(lambda d: d["tasks"])
+        titles = [t["title"] for t in a.last()["tasks"]]
+        step(f"{lang}: 조합 중 다른 창에 다녀와 저장 → 마지막 글자까지 그대로", titles == ["한글"], titles)
         grab(a.main_window()["hwnd"]).save(Path(out) / f"{lang}-ime-saved.png")
         mt.ime_set_hangul(False)
     except mt.Abort as e:
@@ -83,7 +84,7 @@ def main():
         r.append({"name": name, "ok": bool(ok), "detail": detail})
         print("통과" if ok else "실패", name, detail, flush=True)
 
-    for lang in NAMES:
+    for lang in sys.argv[5:] or NAMES:
         run(exe, lang, out, step)
         if not all(s["ok"] for s in r):
             break

@@ -42,6 +42,14 @@ fn language_setting_is_saved_and_applies_at_once() {
     c.handle(Cmd::SetLang(Some(Lang::Ko)));
     assert_eq!(c.view().primary, "시작");
     c.handle(Cmd::SetLang(None));
+    // 한 칸씩 넘기면 시스템과 가진 언어를 모두 한 번씩 지나 제자리로 온다.
+    for l in Lang::ALL.iter().copied().map(Some).chain([None]) {
+        c.handle(Cmd::LangBy(1));
+        assert_eq!(c.prefs().lang, l);
+    }
+    c.handle(Cmd::LangBy(-1));
+    assert_eq!(c.prefs().lang, Lang::ALL.last().copied());
+    c.handle(Cmd::LangBy(1));
     drop(c);
     assert_eq!(open().prefs().lang, None);
     let _ = std::fs::remove_dir_all(&dir);

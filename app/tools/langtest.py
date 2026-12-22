@@ -36,7 +36,7 @@ def main():
         print("통과" if ok else "실패", name, detail)
 
     sys_lang = expected()
-    word = {"ko": ("집중", "언어 "), "en": ("Focus", "Language ")}
+    word = {"ko": ("집중", "언어: 다음 언어"), "en": ("Focus", "Language: next language")}
     r = App(exe, extra=["--demo", "--theme", "light"])
     r2 = None
     try:
@@ -47,11 +47,11 @@ def main():
         r.text("timer 5")
         r.key("Enter")                      # 안내 줄이 떠 있는 동안 언어를 바꾼다
         r.key(",", wait=0.6)
-        tab_to(r, word[sys_lang][1] + "한국어")
+        tab_to(r, word[sys_lang][1])       # 시스템 → 한국어
         s = r.key("Enter", wait=0.5)
         check("한국어로: 트레이·안내·제목", all("집중" in s[k] for k in ("tray_tip", "notice", "title")), s["notice"])
         r.key("Esc", ",", wait=0.4)
-        tab_to(r, "언어 English")
+        tab_to(r, word["ko"][1])            # 한국어 → English
         s = r.key("Enter", wait=0.5)
         check("영어로: 트레이·안내·제목", all("ocus" in s[k] for k in ("tray_tip", "notice", "title")), s["notice"])
         grab(r.hwnd).save(Path(out) / "switched-settings.png")

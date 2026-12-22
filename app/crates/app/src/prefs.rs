@@ -7,7 +7,7 @@ use takt_platform::sound::Voice;
 use takt_store::Store;
 
 pub const K_THEME: &str = "ui.theme";
-/// 화면 언어: `system`(기본), `ko`, `en`.
+/// 화면 언어: `system`(기본) 또는 언어 이름(`ko`, `en`).
 pub const K_LANG: &str = "ui.lang";
 pub const K_VIM: &str = "ui.vim";
 pub const K_CLOSE: &str = "ui.close";

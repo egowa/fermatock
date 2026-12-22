@@ -86,6 +86,8 @@ pub enum Cmd {
     SetTheme(ThemePref),
     /// 화면 언어. `None`이면 시스템 언어를 따른다.
     SetLang(Option<Lang>),
+    /// 언어 고르기를 한 칸씩: 시스템 → 가진 언어들 → 다시 시스템.
+    LangBy(i32),
     SetVim(bool),
     SetCloseAction(CloseAction),
     SetSoundOn(bool),
@@ -860,6 +862,11 @@ impl<C: Clock + Clone> Controller<C> {
                 self.set_prefs(|p| p.lang = l)?;
                 self.apply_lang();
                 Ok(())
+            }
+            Cmd::LangBy(d) => {
+                let choices: Vec<Option<Lang>> = std::iter::once(None).chain(Lang::ALL.iter().copied().map(Some)).collect();
+                let now = choices.iter().position(|l| *l == self.prefs.lang).unwrap_or(0) as i32;
+                self.apply(Cmd::SetLang(choices[(now + d).rem_euclid(choices.len() as i32) as usize]), events)
             }
             Cmd::SetVim(on) => {
                 self.keys.clear();
