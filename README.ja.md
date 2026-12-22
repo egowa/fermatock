@@ -6,9 +6,9 @@
 
 すぐに始められる、Windows用の集中タイマーです。開いて <kbd>Space</kbd> を押すだけ。先にタスクを選ぶ必要はありません。
 
-<img src="docs/images/en-tasks.png" width="300" alt="メイン画面: 25分の集中タイマーと、その下の短いタスク一覧"> <img src="docs/images/en-records.png" width="300" alt="記録画面: 終えた集中と、それぞれのタスク"> <img src="docs/images/en-settings.png" width="300" alt="設定画面: セッションの長さと自動開始">
+<img src="docs/images/ja-tasks.png" width="300" alt="メイン画面: 25分の集中タイマーと、その下の短いタスク一覧"> <img src="docs/images/ja-records.png" width="300" alt="記録画面: 終えた集中と、それぞれのタスク"> <img src="docs/images/ja-settings.png" width="300" alt="設定画面: セッションの長さと自動開始">
 
-画像は英語表示の画面です。写っているタスクは架空のものです。
+画像に写っているタスクは架空のものです。
 
 ## できること
 

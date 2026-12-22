@@ -1,19 +1,23 @@
 """언어별 화면 그림: 같은 화면을 언어마다 찍어, 글자가 잘리거나 겹치지 않는지 견준다.
 자기 창만 찍는다(PrintWindow). 임시 데이터 폴더의 지어낸 할 일만 나오고, 띄운 창만 끝낸다.
 
-    py -3 tools/shots_lang.py <fermatock.exe> <출력 폴더> [언어 ...=모든 언어] [--only 그림 이름,...] [--scale 1.5]
+    py -3 tools/shots_lang.py <fermatock.exe> <출력 폴더> [언어 ...=모든 언어] [--only 그림 이름,...] [--scale 1.5] [--width 600] [--at 15:20]
 
 --scale은 화면 배율을 Windows 설정과 상관없이 정한다(100%는 1). mixed는 여러 언어의 할 일 이름을 섞은 것(글꼴 확인).
+--width는 그 너비로 줄이고 256색으로 저장한다(소개 글 그림. docs/11-languages.md).
+--at은 예시 기록의 가장 최근 시각을 오늘 그 시각으로 옮긴다(언제 찍어도 같은 시각. 기록 화면에만).
 그림 이름은 <언어>-<화면>.png(배율을 주면 끝에 @배율). narrow-는 창을 가장 좁게 줄인 것, tall-은 스크롤하는 화면을 다 보이게 늘린 것.
 """
 import ctypes, os, sqlite3, sys, time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import keytest as kt  # noqa: E402
 import winproc as sl  # noqa: E402
+from floattest import App  # noqa: E402
 from motion import grab  # noqa: E402
 
 DEMO = ["--demo", "--theme", "light"]
@@ -65,18 +69,37 @@ def mixed_data(exe):
     return r.data
 
 
+def records_data(exe, args, at):
+    """예시 기록을 통째로 옮겨 가장 최근 것이 오늘 at(시:분)에 끝난 데이터 폴더."""
+    r = kt.Run(exe, args, vim=False)
+    subprocess_quit(exe, r)
+    hour, minute = map(int, at.split(":"))
+    newest = int(datetime.now().replace(hour=hour, minute=minute, second=0, microsecond=0).timestamp() * 1000)
+    with sqlite3.connect(r.data / "takt.db") as db:
+        db.execute("UPDATE focus_records SET completed_at_utc = completed_at_utc + ? - (SELECT MAX(completed_at_utc) FROM focus_records)", (newest,))
+    db.close()
+    return r.data
+
+
 def subprocess_quit(exe, r):
     import subprocess
     subprocess.run([exe, "--data", str(r.data), "--cmd", "quit"], check=True)
     r.p.wait(10)
 
 
-def shot(exe, out, lang, name, tag=""):
+def save(img, path, width=None):
+    if width:
+        from PIL import Image
+        # 기본 방식(MEDIANCUT)은 넓은 색부터 챙겨, 지우기 ×의 빨강과 아이콘의 주황처럼 작은 색이 회색이 된다.
+        img = img.resize((width, round(img.height * width / img.width)), Image.Resampling.LANCZOS).quantize(256, Image.Quantize.MAXCOVERAGE)
+    img.save(path, optimize=True)
+
+
+def shot(exe, out, lang, name, tag="", width=None, at=None):
     args, keys, size = SHOTS[name]
     extra = [*args, "--lang", lang]
-    if "mixed" in name:
-        from floattest import App
-        r = App(exe, mixed_data(exe), extra)
+    if "mixed" in name or (at and "records" in name):
+        r = App(exe, mixed_data(exe) if "mixed" in name else records_data(exe, extra, at), extra)
     else:
         r = kt.Run(exe, extra, vim=bool(keys))
     try:
@@ -101,7 +124,7 @@ def shot(exe, out, lang, name, tag=""):
             else:
                 r.key(k, wait=0.4)
         time.sleep(1.2)
-        grab(r.hwnd).save(Path(out) / f"{lang}-{name}{tag}.png")
+        save(grab(r.hwnd), Path(out) / f"{lang}-{name}{tag}.png", width)
         return f"{lang}-{name}{tag}"
     finally:
         r.close()
@@ -110,14 +133,14 @@ def shot(exe, out, lang, name, tag=""):
 def main():
     args = sys.argv[1:]
     opt = lambda name: args.pop(args.index(name) + 1) if name in args else None
-    only, scale = opt("--only"), opt("--scale")
+    only, scale, width, at = (opt(o) for o in ("--only", "--scale", "--width", "--at"))
     exe, out, *langs = [a for a in args if not a.startswith("--")]
     if scale:
         os.environ["SLINT_SCALE_FACTOR"] = scale
     tag = f"@{scale}" if scale else ""
     Path(out).mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(4) as pool:
-        for done in pool.map(lambda a: shot(exe, out, *a, tag), [(l, n) for l in langs or sl.LANGS for n in (only.split(",") if only else SHOTS)]):
+        for done in pool.map(lambda a: shot(exe, out, *a, tag, int(width) if width else None, at), [(l, n) for l in langs or sl.LANGS for n in (only.split(",") if only else SHOTS)]):
             print(done)
 
 

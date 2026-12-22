@@ -49,7 +49,20 @@ Discord 활동에 보이는 이름은 앱이 보내지 않고 Discord 개발자 
 5. 사용 설명 `app/installer/guide.<저장 이름>.html`을 만들고 `setup.iss`의 `[Files]`에 더한다. 없으면 앱은 영어 설명을 연다. 설치 화면은 `setup.iss`의 `[Languages]`와 `[CustomMessages]`에 더한다.
 6. `py -3 tools\shots_lang.py <fermatock.exe> <폴더> <저장 이름>`으로 가장 좁은 창까지 잘리는 글자가 없는지 본다. 설정에서 한 줄이라도 창보다 넓으면 그 화면의 오른쪽 전체가 밀려 잘리므로, 그 줄의 번역을 줄인다.
 7. `tests/languages.rs`의 용어 표와 글자 검사, `tools/winproc.py`의 `LANGS`에 더하고, 아래 용어표에 칸을 더한다.
-8. 다 된 뒤에 `README.<언어>.md`를 만들고, 모든 `README*.md` 맨 위의 언어 링크와 "다섯 언어" 안내, 사용 설명의 언어 안내를 고친다.
+8. 다 된 뒤에 소개 글 그림(아래)을 찍고 `README.<언어>.md`를 만들고, 모든 `README*.md` 맨 위의 언어 링크와 "다섯 언어" 안내, 사용 설명의 언어 안내를 고친다.
+
+### 소개 글(README) 그림
+
+언어마다 `docs/images/<언어>-tasks.png`, `-records.png`, `-settings.png` 세 장을 쓴다. `app`에서 다섯 언어를 한 번에 찍는다. 보기를 하나만 다시 찍을 때는 `--only settings`처럼 준다.
+
+```
+py -3 tools\hidden.py tools\shots_lang.py <fermatock.exe> ..\docs\images --only tasks,records,settings --width 600 --at 15:20
+```
+
+- `hidden.py`가 보이지 않는 데스크톱에서 돌려서 쓰던 화면을 가리지 않는다. 할 일과 기록은 `--demo`의 예시이고 임시 데이터 폴더에 만든다.
+- 설정 그림은 새로 설치한 기본값이다. 기본값이나 설정 항목을 바꾸면 다시 찍는다.
+- 지금 있는 그림은 화면 배율 200%에서 찍어 너비 600으로 줄인 것이다. `--at`이 기록의 가장 최근 시각을 15:20으로 맞춘다. 날짜는 찍은 날을 따르므로 다섯 언어를 같은 날 찍는다.
+- 256색으로 줄여도 지우기 ×는 빨간색, 제목 줄 아이콘의 점은 주황색이어야 한다. 회색이면 색을 줄이는 방법이 잘못된 것이다.
 
 ## 6. 용어표
 

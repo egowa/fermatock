@@ -6,9 +6,9 @@
 
 让你轻松开始的 Windows 专注计时器。打开后按 <kbd>Space</kbd> 就行，不必先选任务。
 
-<img src="docs/images/en-tasks.png" width="300" alt="主窗口：25 分钟专注计时器，下方是简短的任务列表"> <img src="docs/images/en-records.png" width="300" alt="记录页面：已完成的专注及其关联的任务"> <img src="docs/images/en-settings.png" width="300" alt="设置页面：计时时长和自动开始">
+<img src="docs/images/zh-CN-tasks.png" width="300" alt="主窗口：25 分钟专注计时器，下方是简短的任务列表"> <img src="docs/images/zh-CN-records.png" width="300" alt="记录页面：已完成的专注及其关联的任务"> <img src="docs/images/zh-CN-settings.png" width="300" alt="设置页面：计时时长和自动开始">
 
-图片为英文界面，其中的任务都是虚构的。
+图片中的任务都是虚构的。
 
 ## 功能
 

@@ -6,9 +6,9 @@
 
 讓你輕鬆開始的 Windows 專注計時器。開啟後按 <kbd>Space</kbd> 就好，不必先選任務。
 
-<img src="docs/images/en-tasks.png" width="300" alt="主視窗：25 分鐘專注計時器，下方是簡短的任務清單"> <img src="docs/images/en-records.png" width="300" alt="紀錄頁面：已完成的專注及其所屬任務"> <img src="docs/images/en-settings.png" width="300" alt="設定頁面：計時時間和自動開始">
+<img src="docs/images/zh-TW-tasks.png" width="300" alt="主視窗：25 分鐘專注計時器，下方是簡短的任務清單"> <img src="docs/images/zh-TW-records.png" width="300" alt="紀錄頁面：已完成的專注及其所屬任務"> <img src="docs/images/zh-TW-settings.png" width="300" alt="設定頁面：計時時間和自動開始">
 
-圖片為英文介面，其中的任務都是虛構的。
+圖片中的任務都是虛構的。
 
 ## 功能
 
