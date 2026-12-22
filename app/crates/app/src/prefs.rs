@@ -1,12 +1,14 @@
-//! 화면 설정(5단계, 6단계): 플로팅 타이머, 사용자 정의 색, 테마, Vim 키, 닫기 동작, 알림음, 단추 클릭음. 저장 파일의 settings 표에 글자로 둔다(스키마 변경 없음).
+//! 화면 설정(5단계, 6단계): 플로팅 타이머, 사용자 정의 색, 테마, 언어, Vim 키, 닫기 동작, 알림음, 단추 클릭음. 저장 파일의 settings 표에 글자로 둔다(스키마 변경 없음).
 //! 타이머 설정(`takt_core::Settings`)과 달리 타이머 규칙에 영향이 없어 controller가 직접 읽고 쓴다.
 
 use crate::colors::{CustomColors, Rgb, Target};
-use takt_core::SoundCue;
+use takt_core::{Lang, SoundCue};
 use takt_platform::sound::Voice;
 use takt_store::Store;
 
 pub const K_THEME: &str = "ui.theme";
+/// 화면 언어: `system`(기본), `ko`, `en`.
+pub const K_LANG: &str = "ui.lang";
 pub const K_VIM: &str = "ui.vim";
 pub const K_CLOSE: &str = "ui.close";
 pub const K_SOUND_ON: &str = "sound.on";
@@ -72,6 +74,8 @@ pub enum CloseAction {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Prefs {
     pub theme: ThemePref,
+    /// 화면 언어. `None`이면 시스템 언어를 따른다(기본).
+    pub lang: Option<Lang>,
     /// Vim 키(D-05: 지금은 기본 ON).
     pub vim: bool,
     pub close: CloseAction,
@@ -91,6 +95,7 @@ impl Default for Prefs {
     fn default() -> Prefs {
         Prefs {
             theme: ThemePref::System,
+            lang: None,
             vim: true,
             close: CloseAction::Tray,
             sound_on: true,
@@ -121,6 +126,7 @@ impl Prefs {
         }
         Prefs {
             theme: get(K_THEME).and_then(|v| ThemePref::from_id(&v)).unwrap_or(d.theme),
+            lang: get(K_LANG).and_then(|v| Lang::from_id(&v)),
             vim: flag(K_VIM, d.vim),
             close: match get(K_CLOSE).as_deref() {
                 Some("quit") => CloseAction::Quit,
@@ -143,6 +149,7 @@ impl Prefs {
         let b = |v: bool| if v { "1" } else { "0" };
         let pairs = [
             (K_THEME, self.theme.id().to_string()),
+            (K_LANG, self.lang.map(Lang::id).unwrap_or("system").to_string()),
             (K_VIM, b(self.vim).to_string()),
             (
                 K_CLOSE,

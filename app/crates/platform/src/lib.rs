@@ -16,6 +16,7 @@
 //! Win32 함수는 필요한 몇 개만 직접 선언한다(외부 크레이트 없음).
 
 use std::path::PathBuf;
+use takt_core::lang::Lang;
 use takt_core::{Action, Clock, Now};
 
 pub mod autostart;
@@ -92,7 +93,7 @@ pub fn event_from_message(message: u32, wparam: usize) -> Option<PlatformEvent> 
 
 /// 데이터 폴더 `%APPDATA%\Takt`(P-17).
 pub fn data_dir() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("Takt"))
+    std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join(takt_core::APP_ID))
 }
 
 fn wall_now_ms() -> i64 {
@@ -132,6 +133,14 @@ pub fn to_local(utc_ms: i64) -> LocalTime {
 /// Windows "앱 모드"가 다크인지(설정 → 개인 설정 → 색 → 기본 앱 모드). 읽을 수 없으면 라이트로 본다.
 pub fn system_prefers_dark() -> bool {
     win::system_prefers_dark()
+}
+
+/// 사용자의 언어 설정에 맞는 화면 언어.
+///
+/// Windows는 설정 → 시간 및 언어 → 언어의 "기본 설정 언어" 목록을 먼저 본다("앱은 이 목록에서 지원하는 첫 언어로
+/// 표시됩니다"). Windows 표시 언어와 다를 수 있다. 목록을 못 읽으면 표시 언어. 다른 OS는 `LC_ALL`·`LC_MESSAGES`·`LANG`.
+pub fn system_language() -> Lang {
+    Lang::from_preferred(win::preferred_languages())
 }
 
 /// 창 제목 표시줄을 다크로 그릴지 정한다(`DWMWA_USE_IMMERSIVE_DARK_MODE`, Windows 11). 창 핸들은 앱이 준다.
@@ -176,6 +185,8 @@ mod win {
     use super::{event_from_message, Handler, PlatformEvent};
     use std::ffi::c_void;
     use std::sync::{Mutex, OnceLock};
+    use takt_core::lang::pick;
+    use takt_core::tr;
 
     type HWND = isize;
     type BOOL = i32;
@@ -233,6 +244,7 @@ mod win {
     extern "system" {
         fn QueryUnbiasedInterruptTime(t: *mut u64) -> BOOL;
         fn GetTickCount64() -> u64;
+        fn GetUserDefaultUILanguage() -> u16;
         fn GetLocalTime(t: *mut SYSTEMTIME);
         fn FileTimeToSystemTime(ft: *const u64, st: *mut SYSTEMTIME) -> BOOL;
         fn SystemTimeToTzSpecificLocalTime(tz: *const c_void, utc: *const SYSTEMTIME, local: *mut SYSTEMTIME) -> BOOL;
@@ -321,6 +333,27 @@ mod win {
         r == 0 && v == 0
     }
 
+    pub fn preferred_languages() -> Vec<String> {
+        const HKEY_CURRENT_USER: isize = 0x8000_0001u32 as i32 as isize;
+        const RRF_RT_REG_MULTI_SZ: u32 = 0x20;
+        const LANG_KOREAN: u16 = 0x12;
+        let (sub, name) = (wide("Control Panel\\International\\User Profile"), wide("Languages"));
+        let mut buf = [0u16; 1024];
+        let mut len = std::mem::size_of_val(&buf) as u32;
+        let r = unsafe {
+            RegGetValueW(HKEY_CURRENT_USER, sub.as_ptr(), name.as_ptr(), RRF_RT_REG_MULTI_SZ, std::ptr::null_mut(), buf.as_mut_ptr() as *mut c_void, &mut len)
+        };
+        if r == 0 {
+            let list: Vec<String> = buf.split(|c| *c == 0).take_while(|s| !s.is_empty()).map(String::from_utf16_lossy).collect();
+            if !list.is_empty() {
+                return list;
+            }
+        }
+        // 낮은 10비트가 언어, 나머지는 지역
+        let display = unsafe { GetUserDefaultUILanguage() } & 0x3ff;
+        vec![if display == LANG_KOREAN { "ko" } else { "en" }.into()]
+    }
+
     pub fn unbiased_ms() -> i64 {
         let mut t = 0u64;
         unsafe { QueryUnbiasedInterruptTime(&mut t) };
@@ -380,7 +413,7 @@ mod win {
     }
 
     pub fn start_watcher(handler: Handler) -> Result<(), String> {
-        HANDLER.set(handler).map_err(|_| "통지 받기는 프로세스에 한 번만 시작한다".to_string())?;
+        HANDLER.set(handler).map_err(|_| pick("통지 받기는 프로세스에 한 번만 시작한다", "the watcher can only start once").to_string())?;
         let (tx, rx) = std::sync::mpsc::channel::<Result<(), String>>();
         std::thread::Builder::new()
             .name("takt-platform".into())
@@ -402,21 +435,21 @@ mod win {
                     hIconSm: 0,
                 };
                 if RegisterClassExW(&wc) == 0 {
-                    let _ = tx.send(Err("창 클래스 등록 실패".into()));
+                    let _ = tx.send(Err(pick("창 클래스 등록 실패", "window class registration failed").into()));
                     return;
                 }
                 // 메시지 전용 창은 WM_ENDSESSION 같은 방송 메시지를 받지 못하므로 보이지 않는 최상위 창을 만든다.
                 let title = wide(&super::watcher_window_title(std::process::id()));
                 let hwnd = CreateWindowExW(0, class.as_ptr(), title.as_ptr(), 0, 0, 0, 0, 0, 0, 0, inst, std::ptr::null_mut());
                 if hwnd == 0 {
-                    let _ = tx.send(Err("통지 창 만들기 실패".into()));
+                    let _ = tx.send(Err(pick("통지 창 만들기 실패", "watcher window failed").into()));
                     return;
                 }
                 let params =
                     Box::leak(Box::new(DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS { callback: power_callback, context: std::ptr::null_mut() }));
                 let mut reg = std::ptr::null_mut();
                 let rc = PowerRegisterSuspendResumeNotification(2 /* DEVICE_NOTIFY_CALLBACK */, params, &mut reg);
-                let _ = tx.send(if rc == 0 { Ok(()) } else { Err(format!("전원 통지 등록 실패({})", rc)) });
+                let _ = tx.send(if rc == 0 { Ok(()) } else { Err(tr!("전원 통지 등록 실패({})", "power notification registration failed ({})", rc)) });
                 let mut m: MSG = std::mem::zeroed();
                 while GetMessageW(&mut m, 0, 0, 0) > 0 {
                     TranslateMessage(&m);
@@ -440,7 +473,7 @@ mod win {
             return Ok(());
         }
         if unsafe { SetConsoleCtrlHandler(Some(console_handler), 1) } == 0 {
-            return Err("콘솔 신호 등록 실패".into());
+            return Err(pick("콘솔 신호 등록 실패", "console signal registration failed").into());
         }
         *once = true;
         Ok(())
@@ -451,14 +484,14 @@ mod win {
         let title = wide(&super::watcher_window_title(pid));
         let hwnd = unsafe { FindWindowW(class.as_ptr(), title.as_ptr()) };
         if hwnd == 0 {
-            return Err(format!("프로세스 {}의 통지 창이 없습니다", pid));
+            return Err(tr!("프로세스 {}의 통지 창이 없습니다", "process {} has no watcher window", pid));
         }
         let mut result = 0usize;
         let ok = unsafe {
             SendMessageTimeoutW(hwnd, message, wparam, 0, 0x0002 /* SMTO_ABORTIFHUNG */, 10_000, &mut result)
         };
         if ok == 0 {
-            return Err("메시지 전달 실패(시간 초과)".into());
+            return Err(pick("메시지 전달 실패(시간 초과)", "message timed out").into());
         }
         Ok(result as isize)
     }
@@ -468,6 +501,8 @@ mod win {
 mod win {
     //! Windows 밖에서는 컴파일만 되게 한다(Linux 지원은 범위 밖, NFR-04).
     use super::Handler;
+    use takt_core::lang::pick;
+
     pub fn unbiased_ms() -> i64 {
         0
     }
@@ -481,13 +516,16 @@ mod win {
         super::LocalTime::default()
     }
     pub fn start_watcher(_: Handler) -> Result<(), String> {
-        Err("Windows 전용".into())
+        Err(pick("Windows 전용", "Windows only").into())
     }
     pub fn watch_console() -> Result<(), String> {
-        Err("Windows 전용".into())
+        Err(pick("Windows 전용", "Windows only").into())
     }
     pub fn send_to_watcher(_: u32, _: u32, _: usize) -> Result<isize, String> {
-        Err("Windows 전용".into())
+        Err(pick("Windows 전용", "Windows only").into())
+    }
+    pub fn preferred_languages() -> Vec<String> {
+        ["LC_ALL", "LC_MESSAGES", "LANG"].iter().filter_map(|k| std::env::var(k).ok()).filter(|v| !v.is_empty()).take(1).collect()
     }
     pub fn system_prefers_dark() -> bool {
         false

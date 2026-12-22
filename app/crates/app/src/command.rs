@@ -4,6 +4,8 @@
 //! - 한글 입력 상태로 명령을 쳐도 같은 자리의 영문 키로 읽는다(P-08과 같은 규칙). `:add` 뒤의 제목은 그대로 둔다.
 
 use crate::keymap::jamo_to_latin;
+use takt_core::lang::{msg, pick, Msg};
+use takt_core::tr;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -22,26 +24,29 @@ pub enum Command {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Spec {
     pub name: &'static str,
-    /// 뒤에 적을 것("분", "제목"). 없으면 빈 글자.
-    pub arg: &'static str,
-    pub help: &'static str,
+    /// 뒤에 적을 것("분", "제목").
+    pub arg: Option<Msg>,
+    pub help: Msg,
 }
 
 impl Spec {
     /// 목록에 보일 모양: ":timer 분".
     pub fn usage(&self) -> String {
-        format!(":{} {}", self.name, self.arg).trim_end().to_string()
+        match self.arg {
+            Some(a) => format!(":{} {}", self.name, a.get()),
+            None => format!(":{}", self.name),
+        }
     }
 }
 
 pub const COMMANDS: &[Spec] = &[
-    Spec { name: "timer", arg: "분", help: "다음 집중 한 번만 이 길이로 (1~180)" },
-    Spec { name: "add", arg: "제목", help: "할 일 추가" },
-    Spec { name: "start", arg: "", help: "시작 · 재개" },
-    Spec { name: "stop", arg: "", help: "일시정지 (남은 시간 유지)" },
-    Spec { name: "reset", arg: "", help: "초기화 (진행 중 집중이면 확인)" },
-    Spec { name: "settings", arg: "", help: "설정 화면" },
-    Spec { name: "quit", arg: "", help: "Takt 종료 (진행 중이면 일시정지로 저장)" },
+    Spec { name: "timer", arg: Some(msg("분", "min")), help: msg("다음 집중만 이 길이로 (1~180)", "Next focus only (1–180)") },
+    Spec { name: "add", arg: Some(msg("제목", "title")), help: msg("할 일 추가", "Add a task") },
+    Spec { name: "start", arg: None, help: msg("시작 · 재개", "Start or resume") },
+    Spec { name: "stop", arg: None, help: msg("일시정지 (남은 시간 유지)", "Pause (keeps the time left)") },
+    Spec { name: "reset", arg: None, help: msg("초기화 (집중 중이면 확인)", "Reset (asks first during a focus)") },
+    Spec { name: "settings", arg: None, help: msg("설정 화면", "Open settings") },
+    Spec { name: "quit", arg: None, help: msg("앱 종료 (일시정지로 저장)", "Quit (saves your session)") },
 ];
 
 /// 한글을 두벌식 자판에서 친 영문 키로 되돌린다("샤ㅡㄷㄱ" → "timer"). 한글이 아닌 글자는 그대로.
@@ -107,7 +112,7 @@ pub fn suggestions(line: &str) -> Vec<&'static Spec> {
 /// 고른 명령을 입력 칸에 채울 글자. 이미 적은 뒷부분은 남긴다. 뒤에 적을 것이 남았으면 빈칸으로 끝난다.
 pub fn fill(spec: &Spec, line: &str) -> String {
     let (_, rest) = split(line);
-    if spec.arg.is_empty() {
+    if spec.arg.is_none() {
         format!(":{}", spec.name)
     } else {
         format!(":{} {}", spec.name, rest)
@@ -123,22 +128,23 @@ pub fn parse(line: &str) -> Result<Option<Command>, String> {
     let found = suggestions(line);
     let spec = match found.iter().find(|c| c.name == word).or(if found.len() == 1 { found.first() } else { None }) {
         Some(s) => *s,
-        None if found.is_empty() => return Err(format!("모르는 명령입니다: :{}", word)),
+        None if found.is_empty() => return Err(tr!("모르는 명령입니다: :{}", "Unknown command: :{}", word)),
         None => {
             let names: Vec<String> = found.iter().map(|c| format!(":{}", c.name)).collect();
-            return Err(format!("어느 명령인지 더 적어 주세요: {}", names.join(", ")));
+            return Err(tr!("어느 명령인지 더 적어 주세요: {}", "Which one? {}", names.join(", ")));
         }
     };
-    if spec.arg.is_empty() && !rest.is_empty() {
-        return Err(format!(":{} 뒤에는 아무것도 적지 않습니다", spec.name));
+    if spec.arg.is_none() && !rest.is_empty() {
+        return Err(tr!(":{} 뒤에는 아무것도 적지 않습니다", ":{} takes nothing after it", spec.name));
     }
     Ok(Some(match spec.name {
         "timer" => {
-            let min = rest.strip_suffix('분').unwrap_or(rest).trim().parse::<i64>().ok();
+            let number = ["분", "min", "m"].iter().find_map(|unit| rest.strip_suffix(unit)).unwrap_or(rest);
+            let min = number.trim().parse::<i64>().ok();
             let ok = min.filter(|m| (takt_core::settings::MIN_MINUTES..=takt_core::settings::MAX_MINUTES).contains(m));
-            Command::Timer(ok.ok_or("분을 1~180 사이로 적으세요. 예: :timer 5")?)
+            Command::Timer(ok.ok_or(pick("분을 1~180 사이로 적으세요. 예: :timer 5", "Enter 1 to 180 minutes, like :timer 5"))?)
         }
-        "add" if rest.is_empty() => return Err("할 일 제목을 적으세요. 예: :add 메일 답장".into()),
+        "add" if rest.is_empty() => return Err(pick("할 일 제목을 적으세요. 예: :add 메일 답장", "Enter a title, like :add Reply to emails").into()),
         "add" => Command::Add(rest.to_string()),
         "start" => Command::Start,
         "stop" => Command::Stop,

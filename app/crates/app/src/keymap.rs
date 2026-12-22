@@ -8,6 +8,8 @@
 //! - 두 글자 키(`dd`, `gg`)는 1초 안에 이어 눌러야 한다(01 문서 1.5절).
 //! - 결정과 바꾼 이유: decisions.md P-10, docs/07-stage5-keyboard-sound-theme.md 2절.
 
+use takt_core::lang::{msg, pick, Msg};
+
 /// 키로 하는 동작. 화면 동작(Cmd)으로 바꾸는 일은 controller가 한다.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum KeyAction {
@@ -52,10 +54,10 @@ pub enum Group {
 impl Group {
     pub fn label(self) -> &'static str {
         match self {
-            Group::Timer => "타이머",
-            Group::Tasks => "할 일",
-            Group::Screen => "화면",
-            Group::Typing => "입력 칸 · 단추",
+            Group::Timer => pick("타이머", "Timer"),
+            Group::Tasks => pick("할 일", "Tasks"),
+            Group::Screen => pick("화면", "Window"),
+            Group::Typing => pick("입력 칸 · 단추", "Text fields and buttons"),
         }
     }
 }
@@ -65,9 +67,9 @@ impl Group {
 pub struct Binding {
     pub action: Option<KeyAction>,
     /// 도움말에서 다음 줄과 한 줄로 합칠 때의 이름("이전 / 다음 모드"). 키는 " / "로 잇는다.
-    pub pair: Option<&'static str>,
+    pub pair: Option<Msg>,
     pub group: Group,
-    pub label: &'static str,
+    pub label: Msg,
     pub standard: &'static [&'static str],
     pub vim: &'static [&'static str],
 }
@@ -75,51 +77,51 @@ pub struct Binding {
 const fn b(
     action: KeyAction,
     group: Group,
-    label: &'static str,
+    label: Msg,
     standard: &'static [&'static str],
     vim: &'static [&'static str],
 ) -> Binding {
     Binding { action: Some(action), pair: None, group, label, standard, vim }
 }
 
-const fn pair(first: Binding, label: &'static str) -> Binding {
+const fn pair(first: Binding, label: Msg) -> Binding {
     Binding { pair: Some(label), ..first }
 }
 
-const fn info(group: Group, label: &'static str, standard: &'static [&'static str], vim: &'static [&'static str]) -> Binding {
+const fn info(group: Group, label: Msg, standard: &'static [&'static str], vim: &'static [&'static str]) -> Binding {
     Binding { action: None, pair: None, group, label, standard, vim }
 }
 
 /// 키맵 표(P-10 확정안). 표준 키는 Vim을 켜도 그대로 동작한다(D-05).
 pub const BINDINGS: &[Binding] = &[
-    b(KeyAction::Toggle, Group::Timer, "시작 · 일시정지 · 재개", &["Space"], &["Space"]),
-    b(KeyAction::Reset, Group::Timer, "초기화 (진행 중 집중이면 확인)", &["Ctrl+R"], &["r"]),
-    pair(b(KeyAction::PrevMode, Group::Timer, "이전 모드", &["←"], &["h"]), "모드 바꾸기 (이전 / 다음)"),
-    b(KeyAction::NextMode, Group::Timer, "다음 모드", &["→"], &["l"]),
-    pair(b(KeyAction::LengthDown, Group::Timer, "이번 세션 1분 줄이기 (준비 상태)", &["-"], &["-"]), "이번 세션 1분 줄이기 / 늘리기"),
-    b(KeyAction::LengthUp, Group::Timer, "이번 세션 1분 늘리기 (준비 상태)", &["+"], &["+"]),
-    pair(b(KeyAction::CursorDown, Group::Tasks, "아래 할 일로", &["↓"], &["j"]), "할 일 이동 (아래 / 위)"),
-    b(KeyAction::CursorUp, Group::Tasks, "위 할 일로", &["↑"], &["k"]),
-    pair(b(KeyAction::CursorFirst, Group::Tasks, "처음 할 일", &["Home"], &["gg"]), "처음 / 마지막 할 일"),
-    b(KeyAction::CursorLast, Group::Tasks, "마지막 할 일", &["End"], &["Shift+G"]),
-    b(KeyAction::Select, Group::Tasks, "이번 세션 대상으로 고르기 · 풀기", &["Enter"], &["Enter"]),
-    b(KeyAction::AddTask, Group::Tasks, "할 일 추가", &["Ctrl+N"], &["o"]),
-    b(KeyAction::EditTask, Group::Tasks, "할 일 수정", &["F2"], &["i"]),
-    b(KeyAction::DeleteTask, Group::Tasks, "할 일 삭제 (실행 취소 가능)", &["Delete"], &["dd"]),
-    b(KeyAction::ToggleDone, Group::Tasks, "완료 · 완료 취소", &["Ctrl+Enter"], &["x"]),
-    pair(b(KeyAction::MoveUp, Group::Tasks, "순서 위로", &["Alt+↑"], &["Shift+K"]), "순서 바꾸기 (위 / 아래)"),
-    b(KeyAction::MoveDown, Group::Tasks, "순서 아래로", &["Alt+↓"], &["Shift+J"]),
-    b(KeyAction::Undo, Group::Tasks, "삭제 실행 취소", &["Ctrl+Z"], &["u"]),
-    pair(b(KeyAction::Records, Group::Screen, "기록 화면", &["Ctrl+U"], &["Shift+U"]), "기록 / 설정 화면"),
-    b(KeyAction::Settings, Group::Screen, "설정 화면", &["Ctrl+,"], &[","]),
-    b(KeyAction::Float, Group::Screen, "플로팅 타이머 켜기 · 끄기", &["Ctrl+Shift+F"], &["f"]),
-    b(KeyAction::Palette, Group::Screen, "명령어 입력 (:timer 5 등)", &["Ctrl+Shift+P"], &[":"]),
-    b(KeyAction::Help, Group::Screen, "키 도움말 열기 · 닫기", &["F1"], &["?"]),
-    b(KeyAction::Escape, Group::Screen, "닫기 → 할 일 화면 → 선택 풀기", &["Esc"], &["Esc"]),
-    info(Group::Screen, "다음 · 이전 단추로", &["Tab", "Shift+Tab"], &[]),
-    info(Group::Typing, "포커스 있는 단추 누르기", &["Space", "Enter"], &[]),
-    info(Group::Typing, "입력 칸에서 추가 · 저장", &["Enter"], &["Enter"]),
-    info(Group::Typing, "입력 칸 나가기 (Vim은 저장)", &["Esc"], &["Esc"]),
+    b(KeyAction::Toggle, Group::Timer, msg("시작 · 일시정지 · 재개", "Start, pause, resume"), &["Space"], &["Space"]),
+    b(KeyAction::Reset, Group::Timer, msg("초기화 (집중 중이면 확인)", "Reset (asks first during a focus)"), &["Ctrl+R"], &["r"]),
+    pair(b(KeyAction::PrevMode, Group::Timer, msg("이전 모드", "Previous mode"), &["←"], &["h"]), msg("모드 바꾸기 (이전 / 다음)", "Switch mode (back / next)")),
+    b(KeyAction::NextMode, Group::Timer, msg("다음 모드", "Next mode"), &["→"], &["l"]),
+    pair(b(KeyAction::LengthDown, Group::Timer, msg("이번 세션 1분 줄이기 (준비 상태)", "This session −1 min (before start)"), &["-"], &["-"]), msg("이번 세션 1분 줄이기/늘리기", "This session −1 / +1 min")),
+    b(KeyAction::LengthUp, Group::Timer, msg("이번 세션 1분 늘리기 (준비 상태)", "This session +1 min (before start)"), &["+"], &["+"]),
+    pair(b(KeyAction::CursorDown, Group::Tasks, msg("아래 할 일로", "Next task"), &["↓"], &["j"]), msg("할 일 이동 (아래 / 위)", "Move between tasks")),
+    b(KeyAction::CursorUp, Group::Tasks, msg("위 할 일로", "Previous task"), &["↑"], &["k"]),
+    pair(b(KeyAction::CursorFirst, Group::Tasks, msg("처음 할 일", "First task"), &["Home"], &["gg"]), msg("처음 / 마지막 할 일", "First / last task")),
+    b(KeyAction::CursorLast, Group::Tasks, msg("마지막 할 일", "Last task"), &["End"], &["Shift+G"]),
+    b(KeyAction::Select, Group::Tasks, msg("세션 대상 고르기 · 풀기", "Pick or unpick a task"), &["Enter"], &["Enter"]),
+    b(KeyAction::AddTask, Group::Tasks, msg("할 일 추가", "Add a task"), &["Ctrl+N"], &["o"]),
+    b(KeyAction::EditTask, Group::Tasks, msg("할 일 수정", "Edit a task"), &["F2"], &["i"]),
+    b(KeyAction::DeleteTask, Group::Tasks, msg("할 일 삭제 (실행 취소 가능)", "Delete a task (can undo)"), &["Delete"], &["dd"]),
+    b(KeyAction::ToggleDone, Group::Tasks, msg("완료 · 완료 취소", "Mark done / not done"), &["Ctrl+Enter"], &["x"]),
+    pair(b(KeyAction::MoveUp, Group::Tasks, msg("순서 위로", "Move up"), &["Alt+↑"], &["Shift+K"]), msg("순서 바꾸기 (위 / 아래)", "Reorder (up / down)")),
+    b(KeyAction::MoveDown, Group::Tasks, msg("순서 아래로", "Move down"), &["Alt+↓"], &["Shift+J"]),
+    b(KeyAction::Undo, Group::Tasks, msg("삭제 실행 취소", "Undo delete"), &["Ctrl+Z"], &["u"]),
+    pair(b(KeyAction::Records, Group::Screen, msg("기록 화면", "History"), &["Ctrl+U"], &["Shift+U"]), msg("기록 / 설정 화면", "History / settings")),
+    b(KeyAction::Settings, Group::Screen, msg("설정 화면", "Settings"), &["Ctrl+,"], &[","]),
+    b(KeyAction::Float, Group::Screen, msg("플로팅 타이머 켜기 · 끄기", "Floating timer on / off"), &["Ctrl+Shift+F"], &["f"]),
+    b(KeyAction::Palette, Group::Screen, msg("명령어 입력 (:timer 5 등)", "Commands (:timer 5 etc.)"), &["Ctrl+Shift+P"], &[":"]),
+    b(KeyAction::Help, Group::Screen, msg("키 도움말 열기 · 닫기", "Show or hide this list"), &["F1"], &["?"]),
+    b(KeyAction::Escape, Group::Screen, msg("닫기 · 할 일 화면 · 풀기", "Close, go back, unpick"), &["Esc"], &["Esc"]),
+    info(Group::Screen, msg("다음 · 이전 단추로", "Next / previous button"), &["Tab", "Shift+Tab"], &[]),
+    info(Group::Typing, msg("포커스 있는 단추 누르기", "Press the focused button"), &["Space", "Enter"], &[]),
+    info(Group::Typing, msg("입력 칸에서 추가 · 저장", "Add or save the text"), &["Enter"], &["Enter"]),
+    info(Group::Typing, msg("입력 칸 나가기 (Vim은 저장)", "Leave the field (Vim: save)"), &["Esc"], &["Esc"]),
 ];
 
 /// 화면이 준 키 하나.
@@ -338,11 +340,11 @@ pub fn help_rows() -> Vec<HelpRow> {
         };
         match (b.pair, BINDINGS.get(i + 1)) {
             (Some(label), Some(n)) => {
-                rows.push(HelpRow { group, label: label.to_string(), standard: join(b.standard, n.standard), vim: join(b.vim, n.vim) });
+                rows.push(HelpRow { group, label: label.get().to_string(), standard: join(b.standard, n.standard), vim: join(b.vim, n.vim) });
                 i += 2;
             }
             _ => {
-                rows.push(HelpRow { group, label: b.label.to_string(), standard: b.standard.join(" / "), vim: b.vim.join(" / ") });
+                rows.push(HelpRow { group, label: b.label.get().to_string(), standard: b.standard.join(" / "), vim: b.vim.join(" / ") });
                 i += 1;
             }
         }

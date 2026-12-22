@@ -1,3 +1,9 @@
 # VC++ 런타임(vcruntime140.dll)을 실행 파일 안에 넣어, 실행할 PC에 재배포 패키지가 없어도 되게 한다.
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
+
+# 앱 이름은 여기 한 곳에서 정한다(코드와 설치 프로그램이 모두 이 값을 쓴다). 문서까지 함께 바꾸려면: py -3 tools/set_name.py <새 이름>
+[env]
+APP_NAME = "Takt"
+# 데이터 폴더(%APPDATA% 아래)와 자동 실행 등록 이름. 바꾸면 전에 저장한 기록을 새 폴더로 옮겨야 한다.
+APP_ID = "Takt"

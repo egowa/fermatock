@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Takt user guide</title>
+<style>
+  :root { --bg:#f5f4f0; --card:#fff; --ink:#1d2227; --muted:#4b545e; --line:#dddbd4; --accent:#2f6b5b; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16191c; --card:#1f2327; --ink:#e6e8ea; --muted:#a7b0b9; --line:#2f343a; --accent:#7fc3a9; } }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.65 "Segoe UI", system-ui, sans-serif; }
+  main { max-width:660px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:1.5rem; margin:0 0 4px; } h2 { font-size:1.1rem; margin:32px 0 8px; color:var(--accent); }
+  table { width:100%; border-collapse:collapse; background:var(--card); border-radius:8px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align:top; } th { color:var(--muted); font-weight:400; }
+  code, kbd { font:.9em Consolas, monospace; background:var(--card); border:1px solid var(--line); border-radius:4px; padding:1px 5px; overflow-wrap:anywhere; }
+  li { margin:.35em 0; } .muted { color:var(--muted); }
+</style>
+<main>
+<h1>Takt user guide</h1>
+<p class="muted">You don't have to pick a task. Open the app and press <kbd>Space</kbd> to start a 25-minute focus session.</p>
+
+<h2>Basics</h2>
+<ul>
+  <li><b>Start, pause and resume</b> with the big button or <kbd>Space</kbd>. <b>Reset</b> with <kbd>Ctrl+R</kbd>. Only focus sessions you finish are recorded. A session you reset is not.</li>
+  <li>Use − and + next to the time to change the length of <b>this session only</b>. Change the default lengths in Settings.</li>
+  <li>Click a task to record the current focus session under it. Sessions you finish without a task can be assigned later in <b>History</b>.</li>
+  <li>After four focus sessions it's time for a long break. You start each session yourself, unless you turn on automatic start in Settings.</li>
+  <li>The app follows your Windows preferred language. You can pick English or Korean in Settings.</li>
+  <li>Closing the window (X) keeps the timer running in the tray, at the bottom right of the screen. To <b>quit completely</b>, right-click the tray icon and choose Quit.</li>
+</ul>
+
+<h2>Common keys</h2>
+<table>
+  <tr><th>Action</th><th>Standard</th><th>Vim</th></tr>
+  <tr><td>Start or pause</td><td><kbd>Space</kbd></td><td><kbd>Space</kbd></td></tr>
+  <tr><td>Reset</td><td><kbd>Ctrl+R</kbd></td><td><kbd>r</kbd></td></tr>
+  <tr><td>Add a task</td><td><kbd>Ctrl+N</kbd></td><td><kbd>o</kbd></td></tr>
+  <tr><td>Floating timer</td><td><kbd>Ctrl+Shift+F</kbd></td><td><kbd>f</kbd></td></tr>
+  <tr><td>Commands</td><td><kbd>Ctrl+Shift+P</kbd></td><td><kbd>:</kbd></td></tr>
+  <tr><td>Show all keys</td><td><kbd>F1</kbd></td><td><kbd>?</kbd></td></tr>
+</table>
+<p class="muted">You can turn off Vim keys in Settings. Hard to focus today? Open Commands, type <code>timer 5</code>, and try just five minutes.</p>
+
+<h2>Sleep and restart</h2>
+<ul>
+  <li>If your PC sleeps or shuts down, the current session is <b>paused</b>. Time spent off doesn't count as focus time.</li>
+  <li>If the app stops unexpectedly, you lose 30 seconds of progress at most. Finished sessions stay recorded.</li>
+</ul>
+
+<h2>Where your data is stored</h2>
+<p><code>%APPDATA%\Takt</code> <span class="muted">(Paste this into the File Explorer address bar, or open it from "About Takt" at the bottom of Settings.)</span></p>
+<ul>
+  <li><code>takt.db</code> holds your tasks, history and settings. <code>backups</code> has copies from the last three days.</li>
+  <li>Everything stays on this PC. The app never connects to the internet.</li>
+  <li>To move to another PC, quit the app and copy the whole folder.</li>
+</ul>
+
+<h2>Install, update, uninstall</h2>
+<ul>
+  <li>The app is installed for your account only, without administrator rights (<code>%LOCALAPPDATA%\Programs\Takt</code>).</li>
+  <li>The app isn't code-signed, so Windows may show <b>"Windows protected your PC"</b> the first time you run the installer. If you trust where you got the file, choose "More info", then "Run anyway".</li>
+  <li>To update, install the new version over the old one. If the app is running, the current session is saved first.</li>
+  <li>To uninstall, go to Windows Settings → Apps → Installed apps → Takt. This also removes the sign-in startup entry. <b>Your tasks and history are kept.</b> To delete them too, delete the <code>%APPDATA%\Takt</code> folder after uninstalling.</li>
+</ul>
+</main>
+</html>

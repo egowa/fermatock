@@ -69,7 +69,7 @@ def main():
             p = perf.launch(exe, data, "--demo", *args, env_probe=pr)
             apps[name] = (p, exe, data, pr)
             perf.probe(pr, lambda x: x.get("startup_ms", -1) > 0, timeout=2)
-            ws = [w for w in sl.windows([p.pid]) if "Takt" in w["title"]]
+            ws = [w for w in sl.windows([p.pid]) if sl.APP_NAME in w["title"]]
             if ws:
                 sl.park(ws[0]["hwnd"], 0)
             for c in cmds:

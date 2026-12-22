@@ -82,7 +82,7 @@ def start(exe, root, hours):
         p = subprocess.Popen([str(copy), "--data", str(d), *a["args"]], env=env_for(d))
         procs[n] = p
         time.sleep(1.5)
-        ws = [w for w in sl.windows([p.pid]) if "Takt" in w["title"]]
+        ws = [w for w in sl.windows([p.pid]) if sl.APP_NAME in w["title"]]
         if ws:
             sl.park(ws[0]["hwnd"], 0)
             u32.SetWindowPos(ws[0]["hwnd"], wt.HWND(1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)  # 맨 뒤로

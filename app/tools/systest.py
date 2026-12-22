@@ -75,7 +75,7 @@ class Takt:
             return {}
 
     def main_window(self, visible_only=True):
-        ws = [w for w in sl.windows([self.pid], visible_only) if w["title"].endswith("Takt") or w["title"].startswith("Takt")]
+        ws = [w for w in sl.windows([self.pid], visible_only) if w["title"].endswith(sl.APP_NAME) or w["title"].startswith(sl.APP_NAME)]
         ws = [w for w in ws if w["class"] != "SlintSystemTrayWindow"]
         return ws[0] if ws else None
 

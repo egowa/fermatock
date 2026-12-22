@@ -49,10 +49,25 @@ impl std::fmt::Display for SettingsError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             SettingsError::Length(m, ms) => {
-                write!(f, "{} 길이는 {}~{}분 사이의 정수여야 합니다(받은 값 {} ms)", m.label(), MIN_MINUTES, MAX_MINUTES, ms)
+                let s = crate::tr!(
+                    "{} 길이는 {}~{}분 사이의 정수여야 합니다(받은 값 {} ms)",
+                    "{} must be a whole number from {} to {} minutes (got {} ms)",
+                    m.label(),
+                    MIN_MINUTES,
+                    MAX_MINUTES,
+                    ms
+                );
+                f.write_str(&s)
             }
             SettingsError::Interval(n) => {
-                write!(f, "긴 휴식 간격은 {}~{}회여야 합니다(받은 값 {})", MIN_INTERVAL, MAX_INTERVAL, n)
+                let s = crate::tr!(
+                    "긴 휴식 간격은 {}~{}회여야 합니다(받은 값 {})",
+                    "The long break interval must be {} to {} (got {})",
+                    MIN_INTERVAL,
+                    MAX_INTERVAL,
+                    n
+                );
+                f.write_str(&s)
             }
         }
     }

@@ -81,7 +81,7 @@ class App(kt.Run):
         while time.time() - t0 < 15 and not self.probe.exists():
             time.sleep(0.05)
         while "--tray" not in extra and time.time() - t0 < 15:
-            ws = [w for w in kt.sl.windows([self.p.pid]) if "Takt" in w["title"]]
+            ws = [w for w in kt.sl.windows([self.p.pid]) if kt.sl.APP_NAME in w["title"]]
             if ws:
                 self.hwnd = ws[0]["hwnd"]
                 kt.sl.park(self.hwnd)
@@ -372,7 +372,7 @@ def main():
         s = r.key("Enter")
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, testkey + r"\Run") as k:
-                v = winreg.QueryValueEx(k, "Takt")[0]
+                v = winreg.QueryValueEx(k, kt.sl.APP_ID)[0]
         except OSError:
             v = ""
         check("켜면 (시험용) Run 키에 한 줄", s["autostart"] and v.lower() == f'"{os.path.abspath(exe)}" --tray'.lower(), v)
@@ -417,7 +417,7 @@ def main():
     check("시험용 레지스트리 키 지움", gone)
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as k:
         names = [winreg.EnumValue(k, i)[0] for i in range(winreg.QueryInfoKey(k)[1])]
-    check("진짜 자동 실행 목록에 Takt가 없음", "Takt" not in names)
+    check("진짜 자동 실행 목록에 Takt가 없음", kt.sl.APP_ID not in names)
 
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     Path(out).write_text(json.dumps({"exe": exe, "when": time.strftime("%Y-%m-%d %H:%M:%S"), "results": results}, ensure_ascii=False, indent=1), encoding="utf-8")

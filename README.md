@@ -1,19 +1,69 @@
 # Takt
 
-Windows용 집중 타이머. 할 일을 고르지 않아도 바로 시작할 수 있고, 기록은 이 PC에만 저장하며 인터넷에 연결하지 않는다.
-Rust와 [Slint](https://slint.dev/)로 만들었다. 지금은 Windows 11만 지원한다.
+[한국어](README.ko.md)
 
-| 폴더 | 내용 |
-|---|---|
-| [`app/`](app/README.md) | 앱 코드(Rust 작업공간), 설치 스크립트, 시험 도구 |
-| `docs/` | 기획([PRD](docs/PRD.md)), 동작 규칙과 설계·검증 문서, [결정 목록](docs/decisions.md) |
+A focus timer for Windows that makes it easy to start. Open it and press <kbd>Space</kbd>. You don't have to pick a task first.
 
-## 빌드 (Windows)
+<img src="docs/images/en-tasks.png" width="300" alt="The main window: a 25-minute focus timer above a short task list"> <img src="docs/images/en-records.png" width="300" alt="The history screen: finished focus sessions and the task each one belongs to"> <img src="docs/images/en-settings.png" width="300" alt="The settings screen: session lengths and automatic start">
 
-Rust(MSVC)와 Visual Studio Build Tools의 C++ 구성 요소가 필요하다.
+The tasks in these pictures are made up.
+
+## What it does
+
+- **Focus, short break, long break.** The defaults are 25, 5 and 15 minutes, with a long break after four focus sessions. You can change all of them, or change just the current session with − and +.
+- **Tasks are optional.** Click a task to record a session under it, or start without one and assign it later in History.
+- **Only finished sessions count.** A session you reset isn't recorded.
+- **Sleep doesn't count.** If your PC sleeps or shuts down, the session is paused where it was.
+- **Stays out of the way.** The timer keeps running in the tray after you close the window. A small floating timer can stay on top of other windows.
+- **Works from the keyboard,** with standard keys and Vim-style keys.
+- **Light and dark themes,** and your own color for each mode.
+- **English and Korean.** It follows your Windows preferred languages, and you can choose one in Settings.
+
+## Supported systems
+
+Windows 11 (64-bit). It isn't tested on Windows 10, and there are no Linux or macOS versions.
+
+## Install
+
+There is no public download yet. For now, [build it from source](#build-from-source).
+
+The installer adds the app for your account only and doesn't need administrator rights. It isn't code-signed, so Windows may show "Windows protected your PC" the first time you run it.
+
+## Keyboard shortcuts
+
+| Action | Standard | Vim |
+|---|---|---|
+| Start, pause, resume | <kbd>Space</kbd> | <kbd>Space</kbd> |
+| Reset | <kbd>Ctrl</kbd>+<kbd>R</kbd> | <kbd>r</kbd> |
+| Add a task | <kbd>Ctrl</kbd>+<kbd>N</kbd> | <kbd>o</kbd> |
+| Floating timer on or off | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | <kbd>f</kbd> |
+| Commands, such as `:timer 5` | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> | <kbd>:</kbd> |
+| Show all shortcuts | <kbd>F1</kbd> | <kbd>?</kbd> |
+
+You can turn off the Vim keys in Settings. The standard keys always work.
+
+## Your data
+
+Tasks, history and settings are stored only on your PC, in `%APPDATA%\Takt`. The app has no account, no analytics and no update check, and it never connects to the internet.
+
+- `takt.db` is an SQLite file with everything in it. `backups` keeps copies from the last three days.
+- To move to another PC, quit the app and copy the folder.
+- Uninstalling keeps this folder. Delete it yourself if you don't want it.
+
+## Build from source
+
+You need Rust (the MSVC toolchain) and the C++ components of Visual Studio Build Tools.
 
 ```
 cd app
 cargo test
 cargo build --release
 ```
+
+The result is `app\target\release\takt.exe`. To make the installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run `ISCC.exe installer\takt.iss` in the `app` folder.
+
+The app is written in Rust, and the interface is made with [Slint](https://slint.dev/). Code comments and the design notes in `docs/` are in Korean.
+
+## License
+
+Not decided yet. Until a license is added, all rights are reserved. The licenses of the libraries it uses are listed in [`app/installer/licenses.txt`](app/installer/licenses.txt).

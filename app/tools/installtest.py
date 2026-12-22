@@ -9,6 +9,9 @@ import ctypes, hashlib, json, os, shutil, sqlite3, subprocess, sys, tempfile, ti
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(APP / "tools"))
+from winproc import APP_ID  # noqa: E402
+
 TITLE, DIRNAME, KEY = "Takt 시험", "Takt-installtest", r"Software\TaktTest-installtest"
 UNINST = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
 RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -50,7 +53,7 @@ def main():
     lnk = Path(os.environ["APPDATA"]) / r"Microsoft\Windows\Start Menu\Programs" / f"{TITLE}.lnk"
     if target.exists() or lnk.exists():
         sys.exit(f"이전 시험의 흔적이 있어 멈춤: {target} / {lnk}")
-    real = {"data": Path(os.environ["APPDATA"]) / "Takt", "run": reg(winreg.HKEY_CURRENT_USER, RUN, "Takt")}
+    real = {"data": Path(os.environ["APPDATA"]) / APP_ID, "run": reg(winreg.HKEY_CURRENT_USER, RUN, APP_ID)}
     real_before = tree(real["data"])
     env = dict(os.environ, TAKT_AUTOSTART_KEY=KEY, TAKT_SILENT="1", TAKT_PROBE=str(tmp / "probe.json"))
     r = {"steps": [], "elevated": bool(ctypes.windll.shell32.IsUserAnAdmin())}
@@ -80,11 +83,11 @@ def main():
             return
         code, s = setup("install")
         files = sorted(p.name for p in target.iterdir())
-        step("설치(관리자 권한 없이)", code == 0 and sha(target / "takt.exe") == sha(exe) and {"guide.html", "licenses.txt"} <= set(files), code=code, secs=s, files=files)
+        step("설치(관리자 권한 없이)", code == 0 and sha(target / "takt.exe") == sha(exe) and {"guide.en.html", "guide.ko.html", "licenses.txt"} <= set(files), code=code, secs=s, files=files)
         step("시작 메뉴에 등록", lnk.is_file())
         step("설정의 설치된 앱에 등록(이 계정에만)", reg(winreg.HKEY_CURRENT_USER, uninst_key, "DisplayName") == TITLE and not reg(winreg.HKEY_LOCAL_MACHINE, uninst_key),
              version=reg(winreg.HKEY_CURRENT_USER, uninst_key, "DisplayVersion"))
-        step("설치만으로는 데이터 폴더도 자동 실행도 만들지 않음", not data.exists() and reg(winreg.HKEY_CURRENT_USER, KEY + r"\Run", "Takt") is None)
+        step("설치만으로는 데이터 폴더도 자동 실행도 만들지 않음", not data.exists() and reg(winreg.HKEY_CURRENT_USER, KEY + r"\Run", APP_ID) is None)
 
         old = os.environ.copy()
         os.environ.update(env)
@@ -96,14 +99,14 @@ def main():
         takt("--cmd", "toggle")
         step("시작 → 진행 중", until(lambda: state()[0] == "running"))
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, KEY + r"\Run") as k:  # 설정에서 자동 실행을 켠 상태(같은 값은 stage6 시험이 확인)
-            winreg.SetValueEx(k, "Takt", 0, winreg.REG_SZ, f'"{target / "takt.exe"}" --tray')
+            winreg.SetValueEx(k, APP_ID, 0, winreg.REG_SZ, f'"{target / "takt.exe"}" --tray')
 
         time.sleep(1.5)
         pid = p and p["pid"]
         code, s = setup("upgrade")
         st = state()
         step("진행 중에 다시 설치 → 세션을 일시정지로 저장하고 바꿔 설치", code == 0 and st[0] == "paused" and 0 < st[1] < 1_500_000 and not alive(pid), code=code, secs=s, db=st)
-        step("다시 설치해도 자동 실행 설정은 그대로", reg(winreg.HKEY_CURRENT_USER, KEY + r"\Run", "Takt"))
+        step("다시 설치해도 자동 실행 설정은 그대로", reg(winreg.HKEY_CURRENT_USER, KEY + r"\Run", APP_ID))
         (tmp / "probe.json").unlink()
         subprocess.Popen([str(target / "takt.exe"), "--data", str(data)], env=env)
         p = until(lambda: (lambda x: x if x["startup_ms"] > 0 else None)(probe()))
@@ -120,7 +123,7 @@ def main():
         step("진행 중에 제거 → 저장하고 끝낸 뒤 프로그램 폴더가 사라짐", code == 0 and gone and not alive(p["pid"]) and st[0] == "paused", secs=round(time.time() - t, 1), db=st,
              left=None if gone else sorted(x.name for x in target.iterdir()))
         step("시작 메뉴·설치된 앱 목록에서 사라짐", not lnk.exists() and not reg(winreg.HKEY_CURRENT_USER, uninst_key))
-        step("자동 실행 등록도 정리됨", reg(winreg.HKEY_CURRENT_USER, KEY + r"\Run", "Takt") is None)
+        step("자동 실행 등록도 정리됨", reg(winreg.HKEY_CURRENT_USER, KEY + r"\Run", APP_ID) is None)
         integ = sqlite3.connect(f"file:{(data / 'takt.db').as_posix()}?mode=ro", uri=True).execute("PRAGMA integrity_check").fetchone()[0]
         step("할 일·기록 파일은 그대로 남음", integ == "ok" and before and set(tree(data)) >= {k for k in before if not k.endswith(("-wal", "-shm"))}, files=sorted(tree(data)))
 
@@ -142,7 +145,7 @@ def main():
                 winreg.DeleteKey(winreg.HKEY_CURRENT_USER, k)
             except OSError:
                 pass
-        step("사용자의 실제 데이터 폴더와 자동 실행 값은 그대로", tree(real["data"]) == real_before and reg(winreg.HKEY_CURRENT_USER, RUN, "Takt") == real["run"])
+        step("사용자의 실제 데이터 폴더와 자동 실행 값은 그대로", tree(real["data"]) == real_before and reg(winreg.HKEY_CURRENT_USER, RUN, APP_ID) == real["run"])
         r["passed"] = all(s["ok"] for s in r["steps"])
         print("전체:", "통과" if r["passed"] else "실패", f'{sum(s["ok"] for s in r["steps"])}/{len(r["steps"])}')
         Path(dest).write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")

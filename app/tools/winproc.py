@@ -5,8 +5,18 @@
 """
 import ctypes
 import ctypes.wintypes as wt
+import os
+import re
+from pathlib import Path
 import time
 from pathlib import Path
+
+# 시험 도구는 화면 글자를 한국어로 견준다. 시스템 언어와 상관없이 한국어로 띄운다(영어로 보려면 TAKT_LANG=en).
+os.environ.setdefault("TAKT_LANG", "ko")
+
+_env = (Path(__file__).resolve().parents[1] / ".cargo" / "config.toml").read_text(encoding="utf-8")
+# 앱 이름과 데이터 폴더·자동 실행 등록 이름(.cargo/config.toml의 [env])
+APP_NAME, APP_ID = (re.search(rf'^{k} = "([^"]+)"', _env, re.M)[1] for k in ("APP_NAME", "APP_ID"))
 
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 u32 = ctypes.WinDLL("user32", use_last_error=True)

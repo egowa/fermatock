@@ -12,9 +12,9 @@ use crate::command::{self, Command};
 use crate::float::FloatPlace;
 use crate::keymap::{self, KeyAction, KeyInput, Keymap, Press};
 use crate::prefs::{CloseAction, Prefs, ThemePref, VOLUME_STEP};
-use crate::text;
+use crate::text::{self, Notice};
 use std::path::{Path, PathBuf};
-use takt_core::{Action, Mode, Settings, SoundCue, Status};
+use takt_core::{Action, Lang, Mode, Settings, SoundCue, Status};
 use takt_platform::autostart::Autostart;
 use takt_platform::sound::{ClickKey, Voice};
 use takt_service::{Clock, Event, OpenInfo, Service, ServiceError};
@@ -84,6 +84,8 @@ pub enum Cmd {
     /// 입력 칸에서 Esc. Vim이면 확정하고 나가고(빈 칸이면 취소), 아니면 수정을 취소한다(01 문서 3.4절).
     EscapeInput { editing: bool, text: String },
     SetTheme(ThemePref),
+    /// 화면 언어. `None`이면 시스템 언어를 따른다.
+    SetLang(Option<Lang>),
     SetVim(bool),
     SetCloseAction(CloseAction),
     SetSoundOn(bool),
@@ -205,14 +207,13 @@ struct PendingConfirm {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum UndoKind {
-    Task { id: i64, was_selected: bool },
+    Task { id: i64, was_selected: bool, title: String },
     Record { id: i64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct UndoSlot {
     kind: UndoKind,
-    label: String,
     expires_mono: i64,
 }
 
@@ -322,7 +323,7 @@ pub struct Controller<C: Clock + Clone> {
     confirm: Option<PendingConfirm>,
     undo: Option<UndoSlot>,
     edit: Option<Edit>,
-    notices: Vec<String>,
+    notices: Vec<Notice>,
     /// 마지막 동작이 오류 없이 끝났는지(입력 칸 비우기 등에 쓴다).
     pub last_ok: bool,
     /// 화면 밖에서 완료가 일어났다(트레이 아이콘 모양 바꾸기, D-08). 창을 보이거나 시작하면 지운다.
@@ -380,6 +381,7 @@ impl<C: Clock + Clone> Controller<C> {
             autostart: None,
         };
         c.prefs = Prefs::load(c.svc.store());
+        c.apply_lang();
         let info = c.svc.open_info().clone();
         c.notices.extend(open_notices(&info));
         if info.report.quarantined.is_some() {
@@ -418,7 +420,7 @@ impl<C: Clock + Clone> Controller<C> {
         remove_db_files(&check);
         if !ok {
             self.restore_offer = None;
-            return Err(text::restore_failed("백업 파일도 열 수 없습니다"));
+            return Err(text::restore_failed(text::bad_backup()));
         }
         // 2) 지금 파일을 닫는다(잠깐 빈 임시 파일로 바꿔 끼움).
         let scratch = dir.join(format!("takt.scratch-{}.db", wall));
@@ -461,13 +463,21 @@ impl<C: Clock + Clone> Controller<C> {
             self.confirm = None;
             self.undo = None;
             self.edit = None;
-            self.notices.retain(|n| !n.starts_with(text::QUARANTINED_PREFIX));
+            self.notices.retain(|n| !matches!(n, Notice::Quarantined(_)));
             self.prefs = Prefs::load(self.svc.store());
+            self.apply_lang();
             self.cursor = None;
             let date = backup_date(&backup).unwrap_or_default();
-            self.notices.insert(0, text::restored(&date, &kept));
+            self.notices.insert(0, Notice::Restored(date, kept.clone()));
         }
         result
+    }
+
+    /// 고른 언어로 문구를 만든다. "시스템"이면 실행 파일이 정한다(여기서는 시스템 설정을 읽지 않는다).
+    fn apply_lang(&self) {
+        if let Some(l) = self.prefs.lang {
+            takt_core::lang::set(l);
+        }
     }
 
     /// 자동 실행 항목을 정한다(실행 파일이 시작할 때 한 번). 정하지 않으면 설정이 보이지 않는다.
@@ -494,7 +504,7 @@ impl<C: Clock + Clone> Controller<C> {
 
     pub fn save_float_place(&mut self, p: FloatPlace) {
         if let Err(e) = self.svc.store().set_setting(K_FLOAT_PLACE, &p.to_setting()) {
-            self.push_notice(text::store_error(&e.to_string()));
+            self.notify(Notice::StoreError(e.to_string()));
         }
     }
 
@@ -579,8 +589,8 @@ impl<C: Clock + Clone> Controller<C> {
             return CloseOutcome::Hide;
         }
         let _ = self.svc.store().set_setting(K_CLOSE_HINT_SHOWN, "1");
-        self.notices.retain(|n| n != text::CLOSE_HINT);
-        self.notices.insert(0, text::CLOSE_HINT.to_string());
+        self.notices.retain(|n| *n != Notice::CloseHint);
+        self.notices.insert(0, Notice::CloseHint);
         CloseOutcome::ShowHint
     }
 
@@ -672,7 +682,7 @@ impl<C: Clock + Clone> Controller<C> {
                 self.svc.store_mut().add_task(&title, None, wall).map(|_| ()).map_err(|e| e.to_string())
             }
             Cmd::BeginEdit(id) => {
-                let task = self.find_task(id).ok_or_else(|| "할 일을 찾을 수 없습니다".to_string())?;
+                let task = self.find_task(id).ok_or_else(|| text::no_such_task().to_string())?;
                 self.edit = Some(Edit { id, estimate: task.estimate });
                 Ok(())
             }
@@ -704,20 +714,20 @@ impl<C: Clock + Clone> Controller<C> {
                 self.svc.set_task_done(id, done).map(|ev| events.extend(ev)).map_err(service_msg)
             }
             Cmd::DeleteTask(id) => {
-                let task = self.find_task(id).ok_or_else(|| "할 일을 찾을 수 없습니다".to_string())?;
+                let task = self.find_task(id).ok_or_else(|| text::no_such_task().to_string())?;
                 let was_selected = self.svc.snapshot().selected_task == Some(id);
                 if self.edit.as_ref().is_some_and(|e| e.id == id) {
                     self.edit = None;
                 }
                 self.finalize_undo();
                 self.svc.delete_task(id).map(|ev| events.extend(ev)).map_err(service_msg)?;
-                self.set_undo(UndoKind::Task { id, was_selected }, text::undo_task(&task.title));
+                self.set_undo(UndoKind::Task { id, was_selected, title: task.title });
                 Ok(())
             }
             Cmd::Undo => {
                 let Some(u) = self.undo.take() else { return Ok(()) };
                 match u.kind {
-                    UndoKind::Task { id, was_selected } => {
+                    UndoKind::Task { id, was_selected, .. } => {
                         self.svc.store_mut().restore_task(id).map_err(|e| e.to_string())?;
                         // 지우기 전에 선택돼 있었고 그 사이 다른 할 일을 고르지 않았다면 다시 선택한다.
                         if was_selected && self.svc.snapshot().selected_task.is_none() {
@@ -775,7 +785,7 @@ impl<C: Clock + Clone> Controller<C> {
                 self.finalize_undo();
                 let wall = self.svc.now().wall_ms;
                 self.svc.store_mut().delete_record(id, wall).map_err(|e| e.to_string())?;
-                self.set_undo(UndoKind::Record { id }, text::UNDO_RECORD.into());
+                self.set_undo(UndoKind::Record { id });
                 Ok(())
             }
             Cmd::SettingLength { mode, delta_min } => {
@@ -810,7 +820,7 @@ impl<C: Clock + Clone> Controller<C> {
             Cmd::DismissNotice => {
                 if !self.notices.is_empty() {
                     let n = self.notices.remove(0);
-                    if n.starts_with(text::QUARANTINED_PREFIX) {
+                    if matches!(n, Notice::Quarantined(_)) {
                         self.restore_offer = None; // 안내를 닫으면 제안도 거둔다
                     }
                 }
@@ -846,6 +856,11 @@ impl<C: Clock + Clone> Controller<C> {
                 self.apply(Cmd::AddTask(t), events)
             }
             Cmd::SetTheme(t) => self.set_prefs(|p| p.theme = t),
+            Cmd::SetLang(l) => {
+                self.set_prefs(|p| p.lang = l)?;
+                self.apply_lang();
+                Ok(())
+            }
             Cmd::SetVim(on) => {
                 self.keys.clear();
                 self.set_prefs(|p| p.vim = on)
@@ -912,7 +927,7 @@ impl<C: Clock + Clone> Controller<C> {
                 let Some(p) = &mut self.palette else { return Ok(()) };
                 let Some(spec) = command::suggestions(&p.input).get(index.or(p.pick).unwrap_or(0)).copied() else { return Ok(()) };
                 let line = command::fill(spec, &p.input);
-                if run && spec.arg.is_empty() {
+                if run && spec.arg.is_none() {
                     return self.run_command(&line, events);
                 }
                 *p = Palette { input: line, ..Palette::default() };
@@ -924,7 +939,7 @@ impl<C: Clock + Clone> Controller<C> {
                 let picked = p.pick.and_then(|i| command::suggestions(&line).get(i).copied());
                 let Some(spec) = picked else { return self.run_command(&line, events) };
                 let filled = command::fill(spec, &line);
-                if !spec.arg.is_empty() && filled.ends_with(' ') {
+                if !spec.arg.is_none() && filled.ends_with(' ') {
                     // 고른 명령에 적을 것이 남았다: 채워 두고 기다린다
                     *p = Palette { input: filled, ..Palette::default() };
                     return Ok(());
@@ -933,8 +948,8 @@ impl<C: Clock + Clone> Controller<C> {
             }
             Cmd::SetColor { target, color } => self.set_prefs(|p| p.colors.set(target, color)),
             Cmd::SetColorText { target, text: t } => {
-                let c = Rgb::parse(&t).ok_or(text::BAD_COLOR)?;
-                self.notices.retain(|n| n != text::BAD_COLOR);
+                let c = Rgb::parse(&t).ok_or(text::bad_color())?;
+                self.notices.retain(|n| !matches!(n, Notice::Other(s) if s == text::bad_color()));
                 self.set_prefs(|p| p.colors.set(target, Some(c)))
             }
             Cmd::ResetColors => self.set_prefs(|p| p.colors = Default::default()),
@@ -972,9 +987,9 @@ impl<C: Clock + Clone> Controller<C> {
                 self.dispatch(Action::SetNextFocusLength(Some(ms)), events)?;
                 if !(snap.mode == Mode::Focus && snap.status == Status::Ready) {
                     let set = self.svc.snapshot().next_focus_ms;
-                    self.notices.retain(|n| !n.starts_with(text::NEXT_FOCUS_PREFIX));
-                    let msg = text::next_focus_set(set, self.svc.settings().focus_ms);
-                    self.push_notice(msg);
+                    self.notices.retain(|n| !matches!(n, Notice::NextFocus(..)));
+                    let default_ms = self.svc.settings().focus_ms;
+                    self.notify(Notice::NextFocus(set, default_ms));
                 }
                 Ok(())
             }
@@ -982,12 +997,12 @@ impl<C: Clock + Clone> Controller<C> {
                 self.apply(Cmd::AddTask(title), events)?;
                 self.apply(Cmd::Page(Page::Tasks), events)
             }
-            Command::Start if snap.status == Status::Running => Err(text::ALREADY_RUNNING.into()),
+            Command::Start if snap.status == Status::Running => Err(text::already_running().into()),
             Command::Start => {
                 self.completed_unseen = false;
                 self.dispatch(Action::Start, events)
             }
-            Command::Stop if snap.status != Status::Running => Err(text::NOT_RUNNING.into()),
+            Command::Stop if snap.status != Status::Running => Err(text::not_running().into()),
             Command::Stop => self.dispatch(Action::Pause, events),
             Command::Reset => self.apply(Cmd::Reset, events),
             Command::Settings => self.apply(Cmd::Page(Page::Settings), events),
@@ -1220,9 +1235,9 @@ impl<C: Clock + Clone> Controller<C> {
         }
     }
 
-    fn set_undo(&mut self, kind: UndoKind, label: String) {
+    fn set_undo(&mut self, kind: UndoKind) {
         let now = self.svc.now();
-        self.undo = Some(UndoSlot { kind, label, expires_mono: now.mono_ms + UNDO_MS });
+        self.undo = Some(UndoSlot { kind, expires_mono: now.mono_ms + UNDO_MS });
     }
 
     /// 삭제 표시를 실제로 지운다. 실행 취소를 기다리는 것이 없을 때만 부른다(그래서 전부 지운다).
@@ -1250,8 +1265,8 @@ impl<C: Clock + Clone> Controller<C> {
                         }
                     }
                 }
-                Event::SleepDetected { .. } => self.push_notice(text::SLEEP_DETECTED.into()),
-                Event::StoreError(m) => self.push_notice(text::store_error(m)),
+                Event::SleepDetected { .. } => self.notify(Notice::SleepDetected),
+                Event::StoreError(m) => self.notify(Notice::StoreError(m.clone())),
                 Event::Sound(cue) => {
                     // 완료 한 번에 소리 한 번(AC-18). 같은 처리에서 완료가 여럿이면(깨어날 때 밀린 완료) 마지막 것만.
                     if self.prefs.sound_on && self.prefs.volume > 0 {
@@ -1270,8 +1285,12 @@ impl<C: Clock + Clone> Controller<C> {
     }
 
     pub fn push_notice(&mut self, msg: String) {
-        if !self.notices.contains(&msg) {
-            self.notices.push(msg);
+        self.notify(Notice::Other(msg));
+    }
+
+    fn notify(&mut self, n: Notice) {
+        if !self.notices.contains(&n) {
+            self.notices.push(n);
         }
     }
 
@@ -1287,7 +1306,7 @@ impl<C: Clock + Clone> Controller<C> {
     }
 
     pub fn has_close_hint(&self) -> bool {
-        self.notices.first().is_some_and(|n| n == text::CLOSE_HINT)
+        self.notices.first() == Some(&Notice::CloseHint)
     }
 
     /// 지금 화면에 그릴 것.
@@ -1331,7 +1350,7 @@ impl<C: Clock + Clone> Controller<C> {
                         .task_id
                         .and_then(|id| all.iter().find(|t| t.id == id))
                         .map(|t| t.title.clone())
-                        .unwrap_or_else(|| text::UNASSIGNED.to_string()),
+                        .unwrap_or_else(|| text::unassigned().to_string()),
                 })
                 .collect()
         } else {
@@ -1339,7 +1358,7 @@ impl<C: Clock + Clone> Controller<C> {
         };
         // 할당할 수 있는 할 일: 완료 안 한 것 먼저, 완료한 것은 뒤에(지난 작업을 사후 할당할 수 있게).
         let mut choices: Vec<Choice> = open.iter().map(|t| Choice { task_id: t.id, title: t.title.clone() }).collect();
-        choices.extend(all.iter().filter(|t| t.done).map(|t| Choice { task_id: t.id, title: format!("{} (완료)", t.title) }));
+        choices.extend(all.iter().filter(|t| t.done).map(|t| Choice { task_id: t.id, title: text::done_choice(&t.title) }));
 
         let editing = self.edit.as_ref().and_then(|e| all.iter().find(|t| t.id == e.id).map(|t| (e.id, t.title.clone(), e.estimate)));
         let default_len = settings.length(snap.mode);
@@ -1368,11 +1387,14 @@ impl<C: Clock + Clone> Controller<C> {
             unassigned_only: self.unassigned_only,
             unassigned_count,
             choices,
-            confirm: self.confirm.as_ref().map(|_| text::CONFIRM_DISCARD_FOCUS.to_string()),
-            undo: self.undo.as_ref().map(|u| u.label.clone()),
-            notice: self.notices.first().cloned(),
+            confirm: self.confirm.as_ref().map(|_| text::confirm_discard_focus().to_string()),
+            undo: self.undo.as_ref().map(|u| match &u.kind {
+                UndoKind::Task { title, .. } => text::undo_task(title),
+                UndoKind::Record { .. } => text::undo_record().into(),
+            }),
+            notice: self.notices.first().map(Notice::text),
             restore_offer: match (&self.restore_offer, self.notices.first()) {
-                (Some(p), Some(n)) if n.starts_with(text::QUARANTINED_PREFIX) => backup_date(p).map(|d| text::restore_button(&d)),
+                (Some(p), Some(Notice::Quarantined(_))) => backup_date(p).map(|d| text::restore_button(&d)),
                 _ => None,
             },
             settings,
@@ -1386,7 +1408,7 @@ impl<C: Clock + Clone> Controller<C> {
                 rows: command::suggestions(&p.input)
                     .iter()
                     .enumerate()
-                    .map(|(i, s)| PaletteRow { usage: s.usage(), help: s.help.into(), picked: p.pick == Some(i) })
+                    .map(|(i, s)| PaletteRow { usage: s.usage(), help: s.help.get().into(), picked: p.pick == Some(i) })
                     .collect(),
                 error: p.error.clone(),
             }),
@@ -1432,16 +1454,16 @@ fn service_msg(e: ServiceError) -> String {
 }
 
 /// 열 때 알게 된 것 → 안내 문구.
-pub fn open_notices(info: &OpenInfo) -> Vec<String> {
+pub fn open_notices(info: &OpenInfo) -> Vec<Notice> {
     let mut v = Vec::new();
     if let Some(q) = &info.report.quarantined {
-        v.push(text::quarantined(q, info.report.quarantine_reason.as_deref()));
+        v.push(Notice::Quarantined(q.clone()));
     }
     if info.recovered_from_running {
-        v.push(text::RECOVERED.into());
+        v.push(Notice::Recovered);
     }
     if let Some(e) = &info.backup_error {
-        v.push(text::backup_error(e));
+        v.push(Notice::BackupError(e.clone()));
     }
     v
 }

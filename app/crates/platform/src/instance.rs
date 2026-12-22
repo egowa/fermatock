@@ -201,6 +201,6 @@ mod imp {
         false
     }
     pub fn serve(_: &str, _: Box<dyn Fn(String) + Send>) -> Result<(), String> {
-        Err("Windows 전용".into())
+        Err(takt_core::lang::pick("Windows 전용", "Windows only").into())
     }
 }

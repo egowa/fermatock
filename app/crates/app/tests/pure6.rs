@@ -142,7 +142,7 @@ fn command_suggestions_and_fill() {
     assert_eq!(fill(suggestions(":q")[0], ":q"), ":quit");
     // 목록에 보이는 것은 모두 실제로 해석된다
     for c in COMMANDS {
-        let line = format!(":{} {}", c.name, if c.arg.is_empty() { "" } else { "5" });
+        let line = format!(":{} {}", c.name, if c.arg.is_none() { "" } else { "5" });
         assert!(matches!(parse(&line), Ok(Some(_))), "{}", line);
     }
 }
@@ -215,11 +215,11 @@ fn colors_any_choice_stays_readable() {
 #[test]
 fn colors_presets_need_no_adjustment_and_keep_the_chosen_value() {
     for (name, c) in PRESETS {
-        assert!(page_is_readable(*c), "{}", name);
+        assert!(page_is_readable(*c), "{:?}", name);
         for t in Target::ALL {
             let mut set = CustomColors::default();
             set.set(t, Some(*c));
-            assert!(!colors::was_darkened(&set, t), "{} {:?}", name, t);
+            assert!(!colors::was_darkened(&set, t), "{:?} {:?}", name, t);
             assert_eq!(colors::value(&set, t, Mode::Focus), *c);
         }
     }

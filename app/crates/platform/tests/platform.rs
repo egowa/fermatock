@@ -56,7 +56,7 @@ fn local_date_format() {
 #[test]
 fn data_dir_is_under_appdata() {
     let d = takt_platform::data_dir().expect("APPDATA");
-    assert!(d.ends_with("Takt"));
+    assert!(d.ends_with(takt_core::APP_ID));
 }
 
 #[test]

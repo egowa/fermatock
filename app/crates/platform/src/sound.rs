@@ -7,6 +7,7 @@
 //!   새로 울리면 앞의 소리는 멈춘다(한 번에 하나).
 //! - 합성은 순수 함수라 시험에서 길이·크기·결정성을 확인한다.
 
+use takt_core::lang::pick;
 use takt_core::SoundCue;
 
 /// 표본 빈도(Hz). 16비트 모노.
@@ -43,13 +44,13 @@ impl Voice {
         Voice::ALL.into_iter().find(|v| v.id() == id)
     }
 
-    /// 화면 이름(D-07).
+    /// 화면 이름.
     pub fn label(self) -> &'static str {
         match self {
-            Voice::Wood => "나무",
-            Voice::Glass => "유리 종",
-            Voice::Soft => "부드러운 벨",
-            Voice::Beep => "짧은 신호",
+            Voice::Wood => pick("나무", "Wood"),
+            Voice::Glass => pick("유리 종", "Glass bell"),
+            Voice::Soft => pick("부드러운 벨", "Soft bell"),
+            Voice::Beep => pick("짧은 신호", "Short beep"),
         }
     }
 }

@@ -6,6 +6,7 @@
 //!   아주 밝은 색을 골라도 흰 글자가 읽히고, 다크에서는 같은 색조의 어두운 바탕이 된다.
 //! - 고르지 않은 색은 기본값 그대로다. 대비 표는 docs/08 문서 6절, 새 규칙은 docs/09 문서.
 
+use takt_core::lang::{msg, Msg};
 use takt_core::Mode;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -58,17 +59,17 @@ impl CustomColors {
 }
 
 /// 설정 화면의 색 견본(이름은 화면 낭독기가 읽는다). 모두 밝기를 고치지 않아도 글자가 읽히는 색이다.
-pub const PRESETS: &[(&str, Rgb)] = &[
-    ("소나무", Rgb(0x2f, 0x6b, 0x5b)),
-    ("바다", Rgb(0x1f, 0x68, 0x74)),
-    ("파랑", Rgb(0x2f, 0x5f, 0x96)),
-    ("남색", Rgb(0x45, 0x50, 0x8c)),
-    ("자두", Rgb(0x67, 0x4c, 0x7d)),
-    ("장미", Rgb(0x8c, 0x44, 0x62)),
-    ("벽돌", Rgb(0x94, 0x49, 0x35)),
-    ("호박", Rgb(0x84, 0x60, 0x1f)),
-    ("올리브", Rgb(0x5a, 0x67, 0x2b)),
-    ("먹", Rgb(0x4a, 0x52, 0x5a)),
+pub const PRESETS: &[(Msg, Rgb)] = &[
+    (msg("소나무", "Pine"), Rgb(0x2f, 0x6b, 0x5b)),
+    (msg("바다", "Sea"), Rgb(0x1f, 0x68, 0x74)),
+    (msg("파랑", "Blue"), Rgb(0x2f, 0x5f, 0x96)),
+    (msg("남색", "Indigo"), Rgb(0x45, 0x50, 0x8c)),
+    (msg("자두", "Plum"), Rgb(0x67, 0x4c, 0x7d)),
+    (msg("장미", "Rose"), Rgb(0x8c, 0x44, 0x62)),
+    (msg("벽돌", "Brick"), Rgb(0x94, 0x49, 0x35)),
+    (msg("호박", "Amber"), Rgb(0x84, 0x60, 0x1f)),
+    (msg("올리브", "Olive"), Rgb(0x5a, 0x67, 0x2b)),
+    (msg("먹", "Ink"), Rgb(0x4a, 0x52, 0x5a)),
 ];
 
 /// 화면이 쓰는 색.

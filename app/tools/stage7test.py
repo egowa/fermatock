@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from floattest import App, delete_tree  # noqa: E402
 from motion import grab  # noqa: E402
 import uitest as ut  # noqa: E402
+from winproc import APP_ID, APP_NAME  # noqa: E402
 
 KEY = r"Software\TaktTest-stage7"
 
@@ -39,10 +40,10 @@ def main():
         check("키 도움말을 보던 중이어도 정보 화면으로", s["page"] == 3 and not s["help"])
         a.key("Esc", ",", wait=0.4)
         for _ in range(80):
-            if a.key("Tab", wait=0.03)["focus"] == "Takt 정보":
+            if a.key("Tab", wait=0.03)["focus"] == f"{APP_NAME} 정보":
                 break
         s = a.key("Enter", wait=0.5)
-        check("설정 맨 아래 'Takt 정보' 단추로도 열림(키보드)", s["page"] == 3 and s["focus"].startswith("할 일 화면으로"), s["focus"])
+        check("설정 맨 아래 '정보' 단추로도 열림(키보드)", s["page"] == 3 and s["focus"].startswith("할 일 화면으로"), s["focus"])
         a.key("Esc", wait=0.4)
         a.cmd("hide")
         s = a.cmd("about")
@@ -60,14 +61,14 @@ def main():
 
         # ---- 설치·제거 인자 ----
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, KEY + r"\Run") as k:
-            winreg.SetValueEx(k, "Takt", 0, winreg.REG_SZ, r'"D:\other\takt.exe" --tray')
+            winreg.SetValueEx(k, APP_ID, 0, winreg.REG_SZ, r'"D:\other\takt.exe" --tray')
             code, _ = takt(a, "--forget-autostart")
-            other = winreg.QueryValueEx(k, "Takt")[0]
+            other = winreg.QueryValueEx(k, APP_ID)[0]
             check("--forget-autostart: 다른 위치의 등록은 그대로", code == 0 and "other" in other)
-            winreg.SetValueEx(k, "Takt", 0, winreg.REG_SZ, f'"{Path(exe).resolve()}" --tray')
+            winreg.SetValueEx(k, APP_ID, 0, winreg.REG_SZ, f'"{Path(exe).resolve()}" --tray')
             code, _ = takt(a, "--forget-autostart")
             try:
-                winreg.QueryValueEx(k, "Takt")
+                winreg.QueryValueEx(k, APP_ID)
                 left = True
             except OSError:
                 left = False

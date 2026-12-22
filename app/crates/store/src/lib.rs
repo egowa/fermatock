@@ -14,7 +14,8 @@ pub mod schema;
 
 use rusqlite::{params, Connection, ErrorCode, OptionalExtension};
 use std::path::{Path, PathBuf};
-use takt_core::{FocusRecord, Mode, Settings, Status, TimerState};
+use takt_core::lang::pick;
+use takt_core::{tr, FocusRecord, Mode, Settings, Status, TimerState};
 
 pub use schema::{MIGRATIONS, SCHEMA_VERSION};
 
@@ -37,13 +38,15 @@ pub enum StoreError {
 impl std::fmt::Display for StoreError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            StoreError::Sqlite(e) => write!(f, "저장 파일 오류: {}", e),
-            StoreError::Io(e) => write!(f, "파일 오류: {}", e),
-            StoreError::TooNew { found, supported } => write!(
-                f,
-                "저장 파일이 더 새 버전의 Takt로 만들어졌습니다(파일 v{}, 이 프로그램 v{}). 파일은 그대로 두었습니다.",
-                found, supported
-            ),
+            StoreError::Sqlite(e) => f.write_str(&tr!("저장 파일 오류: {}", "Data file error: {}", e)),
+            StoreError::Io(e) => f.write_str(&tr!("파일 오류: {}", "File error: {}", e)),
+            StoreError::TooNew { found, supported } => f.write_str(&tr!(
+                "저장 파일이 더 새 버전의 {}에서 만들어졌습니다(파일 v{}, 이 프로그램 v{}). 파일은 그대로 두었습니다.",
+                "The data file was made by a newer version of {} (file v{}, this app v{}). It was left unchanged.",
+                takt_core::APP_NAME,
+                found,
+                supported
+            )),
             StoreError::Invalid(s) => write!(f, "{}", s),
         }
     }
@@ -156,7 +159,7 @@ impl Store {
         // 머리말부터 SQLite 파일이 아니면 SQLite에 넘기지 않고 바로 격리한다
         // (SQLite가 열다가 곁의 WAL 파일을 지워 버려 증거가 사라지는 것을 막는다).
         let attempt = if existed && !has_sqlite_header(path)? {
-            Err(OpenFail::Corrupt("SQLite 파일 머리말이 아님".into()))
+            Err(OpenFail::Corrupt(pick("SQLite 파일 머리말이 아님", "not an SQLite file").into()))
         } else {
             Store::try_open(path, migrations)
         };
@@ -171,7 +174,7 @@ impl Store {
             Err(OpenFail::Corrupt(reason)) => {
                 let moved = quarantine(path)?;
                 let (store, _) = Store::try_open(path, migrations).map_err(|f| match f {
-                    OpenFail::Corrupt(r) => StoreError::Invalid(format!("새 저장 파일도 열 수 없습니다: {}", r)),
+                    OpenFail::Corrupt(r) => StoreError::Invalid(tr!("새 저장 파일도 열 수 없습니다: {}", "A new data file could not be opened either: {}", r)),
                     OpenFail::TooNew(v) => StoreError::TooNew { found: v, supported: migrations.len() as u32 },
                     OpenFail::Other(e) => e,
                 })?;
@@ -322,7 +325,7 @@ impl Store {
             return Ok(None);
         };
         let (Some(mode), Some(status)) = (Mode::parse(&mode), Status::parse(&status)) else {
-            return Err(StoreError::Invalid(format!("timer_state 값을 읽을 수 없음: {} / {}", mode, status)));
+            return Err(StoreError::Invalid(tr!("timer_state 값을 읽을 수 없음: {} / {}", "Unreadable timer_state: {} / {}", mode, status)));
         };
         Ok(Some(TimerState {
             mode,
@@ -441,7 +444,7 @@ impl Store {
             v
         };
         let Some(from) = ids.iter().position(|x| *x == id) else {
-            return Err(StoreError::Invalid(format!("할 일 {}이(가) 없습니다", id)));
+            return Err(StoreError::Invalid(tr!("할 일 {}이(가) 없습니다", "Task {} does not exist", id)));
         };
         ids.remove(from);
         ids.insert(to_index.min(ids.len()), id);
@@ -525,7 +528,7 @@ impl Store {
             let ok =
                 self.conn.query_row("SELECT 1 FROM tasks WHERE id = ?1 AND deleted_at_utc IS NULL", [t], |_| Ok(())).optional()?.is_some();
             if !ok {
-                return Err(StoreError::Invalid(format!("할 일 {}이(가) 없습니다", t)));
+                return Err(StoreError::Invalid(tr!("할 일 {}이(가) 없습니다", "Task {} does not exist", t)));
             }
         }
         self.one_row(
@@ -574,7 +577,7 @@ impl Store {
         let valid =
             today.len() == 10 && today.chars().enumerate().all(|(i, c)| if i == 4 || i == 7 { c == '-' } else { c.is_ascii_digit() });
         if !valid {
-            return Err(StoreError::Invalid(format!("날짜 형식이 아닙니다: {}", today)));
+            return Err(StoreError::Invalid(tr!("날짜 형식이 아닙니다: {}", "Not a date: {}", today)));
         }
         let target = dir.join(format!("takt-{}.db", today));
         if target.exists() {
@@ -604,7 +607,7 @@ impl Store {
         if changed == 1 {
             Ok(())
         } else {
-            Err(StoreError::Invalid(format!("대상 {}을(를) 찾을 수 없습니다", id)))
+            Err(StoreError::Invalid(tr!("대상 {}을(를) 찾을 수 없습니다", "Item {} was not found", id)))
         }
     }
 }
@@ -651,17 +654,17 @@ fn upsert_timer(conn: &Connection, s: &TimerState) -> Result<()> {
 fn clean_title(title: &str) -> Result<String> {
     let t = title.trim();
     if t.is_empty() {
-        return Err(StoreError::Invalid("제목이 비어 있습니다".into()));
+        return Err(StoreError::Invalid(pick("제목이 비어 있습니다", "The title is empty").into()));
     }
     if t.chars().count() > 500 {
-        return Err(StoreError::Invalid("제목이 너무 깁니다(500자 이하)".into()));
+        return Err(StoreError::Invalid(pick("제목이 너무 깁니다(500자 이하)", "The title is too long (500 characters at most)").into()));
     }
     Ok(t.to_string())
 }
 
 fn check_estimate(e: Option<u32>) -> Result<()> {
     match e {
-        Some(n) if !(1..=99).contains(&n) => Err(StoreError::Invalid("예상 세션 수는 1~99입니다".into())),
+        Some(n) if !(1..=99).contains(&n) => Err(StoreError::Invalid(pick("예상 세션 수는 1~99입니다", "The estimate must be 1 to 99 sessions").into())),
         _ => Ok(()),
     }
 }

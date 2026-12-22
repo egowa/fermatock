@@ -6,6 +6,7 @@
 // 포커스 테두리는 키보드를 한 번이라도 쓴 뒤에만 보인다(Theme.focus-visible).
 
 import { Theme } from "theme.slint";
+import { Str } from "strings.slint";
 
 // 포커스가 잠깐 있다 사라지는 단추(안내 줄 등)에 있는지. 사라지면 Rust가 포커스를 되돌린다.
 export global FocusTrack {
@@ -258,8 +259,8 @@ export component Stepper inherits HorizontalLayout {
     in property <string> label;
     in property <string> dec-text: "−";
     in property <string> inc-text: "+";
-    in property <string> dec-tip: root.label + " 줄이기";
-    in property <string> inc-tip: root.label + " 늘리기";
+    in property <string> dec-tip: Str.less(root.label);
+    in property <string> inc-tip: Str.more(root.label);
     in property <length> value-width: 56px;
     // 모드 색 바탕 위면 값 글자를 흰색으로
     in property <bool> on-page: false;
@@ -299,7 +300,7 @@ export component Tab inherits Rectangle {
     border-radius: root.pill ? 8px : Theme.radius;
     accessible-role: tab;
     // 선택 여부를 이름에도 넣는다(Slint 1.19의 탭은 UIA 선택 패턴을 내보내지 않아 화면 낭독기가 못 읽는다).
-    accessible-label: (root.tip != "" ? root.tip : root.text) + (root.active ? ", 선택됨" : "");
+    accessible-label: (root.tip != "" ? root.tip : root.text) + (root.active ? Str.selected : "");
     accessible-item-selected: root.active;
     accessible-action-default => { root.clicked(); }
     forward-focus: fs;

@@ -1,11 +1,16 @@
-﻿Takt에 들어 있는 외부 라이브러리와 라이선스
+﻿Third-party libraries in Takt and their licenses
+Takt에 들어 있는 외부 라이브러리와 라이선스
 ============================================================
 
-Takt의 화면은 Slint(https://slint.dev/)로 만들었고, Slint Royalty-free Desktop, Mobile, and Web Applications
-License 2.0 조건으로 씁니다. 저장에는 SQLite(퍼블릭 도메인)를 씁니다. 알림음과 아이콘은 Takt가 직접 만든 것입니다.
+The user interface is made with Slint (https://slint.dev/), used under the Slint Royalty-free Desktop, Mobile,
+and Web Applications License 2.0. Data is stored with SQLite (public domain). The sounds and icons are original.
+Where a library offers a choice of licenses ("OR"), the permissive one (such as MIT, Apache-2.0 or Zlib) is used.
+
+화면은 Slint(https://slint.dev/)로 만들었고, Slint Royalty-free Desktop, Mobile, and Web Applications
+License 2.0 조건으로 씁니다. 저장에는 SQLite(퍼블릭 도메인)를 씁니다. 알림음과 아이콘은 직접 만든 것입니다.
 여러 라이선스 중 고를 수 있는 라이브러리("OR")는 그중 MIT·Apache-2.0·Zlib처럼 너그러운 쪽을 따릅니다.
 
-1. 라이브러리 목록 (184개, crates.io)
+1. Libraries / 라이브러리 목록 (184, crates.io)
 ------------------------------------------------------------
 accesskit 0.25.2  |  MIT OR Apache-2.0  |  https://github.com/AccessKit/accesskit
 accesskit_consumer 0.39.3  |  MIT OR Apache-2.0  |  https://github.com/AccessKit/accesskit
@@ -192,17 +197,20 @@ zerovec 0.11.9  |  Unicode-3.0  |  https://github.com/unicode-org/icu4x
 zune-core 0.5.5  |  MIT OR Apache-2.0 OR Zlib  |  https://github.com/etemesi254/zune-image
 zune-jpeg 0.5.17  |  MIT OR Apache-2.0 OR Zlib  |  https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg
 
+The executable also contains the Rust standard library (MIT OR Apache-2.0, https://www.rust-lang.org/)
+and the Microsoft Visual C++ runtime (under the Visual Studio redistribution terms).
 이 밖에 Rust 표준 라이브러리(MIT OR Apache-2.0, https://www.rust-lang.org/)와
 Microsoft Visual C++ 런타임(Visual Studio 재배포 조건)이 실행 파일 안에 들어 있습니다.
 
+Libraries whose source has no license text (see the license name and repository above):
 받은 소스에 라이선스 본문이 따로 없는 라이브러리(위 목록의 라이선스 이름과 저장소를 따름):
   accesskit 0.25.2, accesskit_consumer 0.39.3, accesskit_windows 0.35.3, accesskit_winit 0.34.3, clipboard-win 5.5.0, lyon_algorithms 1.0.22, lyon_extra 1.1.0, lyon_geom 1.0.20, lyon_path 1.0.19, taffy 0.15.1
 
-2. 라이선스 본문
+2. License texts / 라이선스 본문
 ------------------------------------------------------------
 
 ############################################################
-적용: adler2 2.0.1
+Applies to / 적용: adler2 2.0.1
 ############################################################
 
 Copyright (C) Jonas Schievink <jonasschievink@gmail.com>
@@ -219,7 +227,7 @@ AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
 OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ############################################################
-적용: adler2 2.0.1
+Applies to / 적용: adler2 2.0.1
 ############################################################
 
 Apache License
@@ -425,7 +433,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ############################################################
-적용: adler2 2.0.1, allocator-api2 0.2.22, once_cell 1.21.4, pin-project 1.2.0, pin-project-lite 0.2.19, portable-atomic 1.15.0, siphasher 1.0.5, smol_str 0.2.2, thiserror 2.0.21, tinyvec 1.13.3
+Applies to / 적용: adler2 2.0.1, allocator-api2 0.2.22, once_cell 1.21.4, pin-project 1.2.0, pin-project-lite 0.2.19, portable-atomic 1.15.0, siphasher 1.0.5, smol_str 0.2.2, thiserror 2.0.21, tinyvec 1.13.3
 ############################################################
 
 Permission is hereby granted, free of charge, to any
@@ -453,7 +461,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: allocator-api2 0.2.22, arboard 3.7.0, fdeflate 0.3.7, field-offset 0.3.7, image 0.25.10, image-webp 0.2.5, linebender_resource_handle 0.1.1, miniz_oxide 0.8.9, miniz_oxide 0.9.1, parley_engine 0.12.0, pin-project 1.2.0, pin-project-lite 0.2.19, portable-atomic 1.15.0, raw-window-handle 0.6.2, resvg 0.49.0, thiserror 2.0.21, usvg 0.49.0
+Applies to / 적용: allocator-api2 0.2.22, arboard 3.7.0, fdeflate 0.3.7, field-offset 0.3.7, image 0.25.10, image-webp 0.2.5, linebender_resource_handle 0.1.1, miniz_oxide 0.8.9, miniz_oxide 0.9.1, parley_engine 0.12.0, pin-project 1.2.0, pin-project-lite 0.2.19, portable-atomic 1.15.0, raw-window-handle 0.6.2, resvg 0.49.0, thiserror 2.0.21, usvg 0.49.0
 ############################################################
 
 Apache License
@@ -634,7 +642,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 END OF TERMS AND CONDITIONS
 
 ############################################################
-적용: arboard 3.7.0
+Applies to / 적용: arboard 3.7.0
 ############################################################
 
 MIT License
@@ -660,7 +668,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: arrayref 0.3.9
+Applies to / 적용: arrayref 0.3.9
 ############################################################
 
 Copyright (c) 2015 David Roundy <roundyd@physics.oregonstate.edu>
@@ -691,7 +699,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ############################################################
-적용: arrayvec 0.7.9, base64 0.23.1, bitflags 2.13.2, bytemuck 1.25.2, cfg-if 1.0.5, const-field-offset 0.2.1, critical-section 1.2.0, crossbeam-channel 0.5.17, crossbeam-utils 0.8.23, data-url 0.3.2, either 1.19.0, equivalent 1.0.3, euclid 0.22.14, flate2 1.1.11, fontique 0.12.0, form_urlencoded 1.2.3, gif 0.14.2, hashbrown 0.16.1, hashbrown 0.17.2, hashlink 0.12.3, htmlparser 0.2.1, idna 1.1.0, idna_adapter 1.2.2, imgref 1.12.3, itertools 0.15.0, keyboard-types 0.8.3, kurbo 0.13.2, log 0.4.35, muda 0.21.2, num-traits 0.2.19, once_cell 1.21.4, parlance 0.1.2, parley 0.12.0, parley_data 0.12.0, percent-encoding 2.3.2, png 0.18.1, polycool 0.4.0, roxmltree 0.21.3, scoped-tls-hkt 0.1.5, scopeguard 1.2.0, simplecss 0.2.2, siphasher 1.0.5, smallvec 1.16.7, smol_str 0.2.2, stable_deref_trait 1.2.1, static_assertions 1.1.0, svgtypes 0.16.2, swash 0.2.11, sys-locale 0.3.2, tinyvec 1.13.3, unicase 2.10.0, unicode-bidi 0.3.18, unicode-linebreak 0.1.5, unicode-segmentation 1.14.0, unicode-vo 0.1.0, url 2.5.9, utf8_iter 1.1.0, utf_types 1.0.0, uuid 1.29.3, vtable 0.5.1, weezl 0.1.12, yazi 0.2.2, zeno 0.3.3, zune-core 0.5.5, zune-jpeg 0.5.17
+Applies to / 적용: arrayvec 0.7.9, base64 0.23.1, bitflags 2.13.2, bytemuck 1.25.2, cfg-if 1.0.5, const-field-offset 0.2.1, critical-section 1.2.0, crossbeam-channel 0.5.17, crossbeam-utils 0.8.23, data-url 0.3.2, either 1.19.0, equivalent 1.0.3, euclid 0.22.14, flate2 1.1.11, fontique 0.12.0, form_urlencoded 1.2.3, gif 0.14.2, hashbrown 0.16.1, hashbrown 0.17.2, hashlink 0.12.3, htmlparser 0.2.1, idna 1.1.0, idna_adapter 1.2.2, imgref 1.12.3, itertools 0.15.0, keyboard-types 0.8.3, kurbo 0.13.2, log 0.4.35, muda 0.21.2, num-traits 0.2.19, once_cell 1.21.4, parlance 0.1.2, parley 0.12.0, parley_data 0.12.0, percent-encoding 2.3.2, png 0.18.1, polycool 0.4.0, roxmltree 0.21.3, scoped-tls-hkt 0.1.5, scopeguard 1.2.0, simplecss 0.2.2, siphasher 1.0.5, smallvec 1.16.7, smol_str 0.2.2, stable_deref_trait 1.2.1, static_assertions 1.1.0, svgtypes 0.16.2, swash 0.2.11, sys-locale 0.3.2, tinyvec 1.13.3, unicase 2.10.0, unicode-bidi 0.3.18, unicode-linebreak 0.1.5, unicode-segmentation 1.14.0, unicode-vo 0.1.0, url 2.5.9, utf8_iter 1.1.0, utf_types 1.0.0, uuid 1.29.3, vtable 0.5.1, weezl 0.1.12, yazi 0.2.2, zeno 0.3.3, zune-core 0.5.5, zune-jpeg 0.5.17
 ############################################################
 
 Apache License
@@ -897,7 +905,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ############################################################
-적용: arrayvec 0.7.9
+Applies to / 적용: arrayvec 0.7.9
 ############################################################
 
 Copyright (c) Ulrik Sverdrup "bluss" 2015-2023
@@ -927,7 +935,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: base64 0.23.1
+Applies to / 적용: base64 0.23.1
 ############################################################
 
 The MIT License (MIT)
@@ -953,7 +961,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ############################################################
-적용: bitflags 2.13.2, log 0.4.35, num-traits 0.2.19
+Applies to / 적용: bitflags 2.13.2, log 0.4.35, num-traits 0.2.19
 ############################################################
 
 Copyright (c) 2014 The Rust Project Developers
@@ -983,7 +991,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: bytemuck 1.25.2
+Applies to / 적용: bytemuck 1.25.2
 ############################################################
 
 MIT License
@@ -997,7 +1005,7 @@ The above copyright notice and this permission notice (including the next paragr
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: bytemuck 1.25.2, tinyvec 1.13.3
+Applies to / 적용: bytemuck 1.25.2, tinyvec 1.13.3
 ############################################################
 
 Copyright (c) 2019 Daniel "Lokathor" Gee.
@@ -1013,7 +1021,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 
 ############################################################
-적용: byteorder-lite 0.1.0, memchr 2.8.4
+Applies to / 적용: byteorder-lite 0.1.0, memchr 2.8.4
 ############################################################
 
 The MIT License (MIT)
@@ -1039,7 +1047,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ############################################################
-적용: byteorder-lite 0.1.0, memchr 2.8.4
+Applies to / 적용: byteorder-lite 0.1.0, memchr 2.8.4
 ############################################################
 
 This is free and unencumbered software released into the public domain.
@@ -1068,7 +1076,7 @@ OTHER DEALINGS IN THE SOFTWARE.
 For more information, please refer to <http://unlicense.org/>
 
 ############################################################
-적용: cfg-if 1.0.5
+Applies to / 적용: cfg-if 1.0.5
 ############################################################
 
 Copyright (c) 2014 Alex Crichton
@@ -1098,7 +1106,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: chrono 0.4.46
+Applies to / 적용: chrono 0.4.46
 ############################################################
 
 Rust-chrono is dual-licensed under The MIT License [1] and
@@ -1342,7 +1350,7 @@ limitations under the License.
 ~~~~
 
 ############################################################
-적용: clru 0.6.3
+Applies to / 적용: clru 0.6.3
 ############################################################
 
 Copyright (c) 2020 Élie ROUDNINSKI (marmeladema) <xademax@gmail.com>
@@ -1366,7 +1374,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: color_quant 1.1.0
+Applies to / 적용: color_quant 1.1.0
 ############################################################
 
 The MIT License (MIT)
@@ -1392,7 +1400,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: const-field-offset 0.2.1, vtable 0.5.1
+Applies to / 적용: const-field-offset 0.2.1, vtable 0.5.1
 ############################################################
 
 MIT License
@@ -1406,7 +1414,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: crc32fast 1.5.6, dpi 0.1.2, fallible-iterator 0.3.0, fallible-streaming-iterator 0.1.9, quick-error 2.0.1, winit 0.30.13
+Applies to / 적용: crc32fast 1.5.6, dpi 0.1.2, fallible-iterator 0.3.0, fallible-streaming-iterator 0.1.9, quick-error 2.0.1, winit 0.30.13
 ############################################################
 
 Apache License
@@ -1612,7 +1620,7 @@ Apache License
    limitations under the License.
 
 ############################################################
-적용: crc32fast 1.5.6
+Applies to / 적용: crc32fast 1.5.6
 ############################################################
 
 MIT License
@@ -1638,7 +1646,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: critical-section 1.2.0
+Applies to / 적용: critical-section 1.2.0
 ############################################################
 
 Copyright (c) 2022 The critical-section authors
@@ -1668,7 +1676,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: crossbeam-channel 0.5.17, crossbeam-utils 0.8.23
+Applies to / 적용: crossbeam-channel 0.5.17, crossbeam-utils 0.8.23
 ############################################################
 
 The MIT License (MIT)
@@ -1700,7 +1708,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: crossbeam-channel 0.5.17
+Applies to / 적용: crossbeam-channel 0.5.17
 ############################################################
 
 ===============================================================================
@@ -2298,7 +2306,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ############################################################
-적용: cursor-icon 1.2.0
+Applies to / 적용: cursor-icon 1.2.0
 ############################################################
 
 Apache License
@@ -2504,7 +2512,7 @@ Apache License
    limitations under the License.
 
 ############################################################
-적용: cursor-icon 1.2.0
+Applies to / 적용: cursor-icon 1.2.0
 ############################################################
 
 Copyright (c) 2023 Kirill Chibisov
@@ -2528,7 +2536,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: cursor-icon 1.2.0
+Applies to / 적용: cursor-icon 1.2.0
 ############################################################
 
 Copyright (c) 2023 Kirill Chibisov
@@ -2544,7 +2552,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 
 ############################################################
-적용: data-url 0.3.2, idna 1.1.0, percent-encoding 2.3.2, url 2.5.9
+Applies to / 적용: data-url 0.3.2, idna 1.1.0, percent-encoding 2.3.2, url 2.5.9
 ############################################################
 
 Copyright (c) 2013-2025 The rust-url developers
@@ -2574,7 +2582,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: derive_more 2.1.1
+Applies to / 적용: derive_more 2.1.1
 ############################################################
 
 The MIT License (MIT)
@@ -2600,7 +2608,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: dpi 0.1.2
+Applies to / 적용: dpi 0.1.2
 ############################################################
 
 rust-lang/libm as a whole is available for use under the MIT license:
@@ -2656,7 +2664,7 @@ have been licensed under extremely permissive terms.
 ------------------------------------------------------------------------------
 
 ############################################################
-적용: either 1.19.0, itertools 0.15.0
+Applies to / 적용: either 1.19.0, itertools 0.15.0
 ############################################################
 
 Copyright (c) 2015
@@ -2686,7 +2694,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: equivalent 1.0.3
+Applies to / 적용: equivalent 1.0.3
 ############################################################
 
 Copyright (c) 2016--2023
@@ -2716,7 +2724,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: error-code 3.4.0
+Applies to / 적용: error-code 3.4.0
 ############################################################
 
 Boost Software License - Version 1.0 - August 17th, 2003
@@ -2744,7 +2752,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: euclid 0.22.14, unicode-segmentation 1.14.0
+Applies to / 적용: euclid 0.22.14, unicode-segmentation 1.14.0
 ############################################################
 
 Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
@@ -2754,7 +2762,7 @@ option. All files in the project carrying such notice may not be
 copied, modified, or distributed except according to those terms.
 
 ############################################################
-적용: euclid 0.22.14
+Applies to / 적용: euclid 0.22.14
 ############################################################
 
 Copyright (c) 2012-2013 Mozilla Foundation
@@ -2784,7 +2792,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: fallible-iterator 0.3.0
+Applies to / 적용: fallible-iterator 0.3.0
 ############################################################
 
 Copyright (c) 2015 The rust-openssl-verify Developers
@@ -2808,7 +2816,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: fallible-streaming-iterator 0.1.9
+Applies to / 적용: fallible-streaming-iterator 0.1.9
 ############################################################
 
 Copyright (c) 2016 The fallible-streaming-iterator Developers
@@ -2832,7 +2840,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: fdeflate 0.3.7, image 0.25.10, image-webp 0.2.5, linebender_resource_handle 0.1.1
+Applies to / 적용: fdeflate 0.3.7, image 0.25.10, image-webp 0.2.5, linebender_resource_handle 0.1.1
 ############################################################
 
 MIT License
@@ -2862,7 +2870,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: field-offset 0.3.7
+Applies to / 적용: field-offset 0.3.7
 ############################################################
 
 MIT License
@@ -2888,7 +2896,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: fixed_decimal 0.7.3, icu_collections 2.4.0, icu_decimal 2.4.0, icu_decimal_data 2.4.0, icu_locale_core 2.4.0, icu_locale_fallback 2.4.0, icu_locale_fallback_data 2.4.0, icu_normalizer 2.4.0, icu_normalizer_data 2.4.0, icu_properties 2.4.0, icu_properties_data 2.4.0, icu_provider 2.4.0, icu_segmenter 2.4.0, icu_segmenter_data 2.4.0, litemap 0.8.3, potential_utf 0.1.6, tinystr 0.8.5, writeable 0.6.4, yoke 0.8.4, zerofrom 0.1.8, zerotrie 0.2.5, zerovec 0.11.9
+Applies to / 적용: fixed_decimal 0.7.3, icu_collections 2.4.0, icu_decimal 2.4.0, icu_decimal_data 2.4.0, icu_locale_core 2.4.0, icu_locale_fallback 2.4.0, icu_locale_fallback_data 2.4.0, icu_normalizer 2.4.0, icu_normalizer_data 2.4.0, icu_properties 2.4.0, icu_properties_data 2.4.0, icu_provider 2.4.0, icu_segmenter 2.4.0, icu_segmenter_data 2.4.0, litemap 0.8.3, potential_utf 0.1.6, tinystr 0.8.5, writeable 0.6.4, yoke 0.8.4, zerofrom 0.1.8, zerotrie 0.2.5, zerovec 0.11.9
 ############################################################
 
 UNICODE LICENSE V3
@@ -2939,7 +2947,7 @@ Portions of ICU4X may have been adapted from ICU4C and/or ICU4J.
 ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 
 ############################################################
-적용: flate2 1.1.11
+Applies to / 적용: flate2 1.1.11
 ############################################################
 
 Copyright (c) 2014-2026 Alex Crichton
@@ -2969,7 +2977,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: float-cmp 0.9.0
+Applies to / 적용: float-cmp 0.9.0
 ############################################################
 
 Copyright (c) 2014-2020 Optimal Computing (NZ) Ltd
@@ -2993,7 +3001,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 IN THE SOFTWARE.
 
 ############################################################
-적용: foldhash 0.2.0
+Applies to / 적용: foldhash 0.2.0
 ############################################################
 
 Copyright (c) 2024 Orson Peters
@@ -3017,7 +3025,7 @@ the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 
 ############################################################
-적용: font-types 0.12.7, read-fonts 0.41.0, read-fonts 0.47.0, skrifa 0.44.0, skrifa 0.50.0
+Applies to / 적용: font-types 0.12.7, read-fonts 0.41.0, read-fonts 0.47.0, skrifa 0.44.0, skrifa 0.50.0
 ############################################################
 
 Apache License
@@ -3089,7 +3097,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ############################################################
-적용: font-types 0.12.7, read-fonts 0.41.0, read-fonts 0.47.0, skrifa 0.44.0, skrifa 0.50.0
+Applies to / 적용: font-types 0.12.7, read-fonts 0.41.0, read-fonts 0.47.0, skrifa 0.44.0, skrifa 0.50.0
 ############################################################
 
 Copyright (c) 2019 Fontations Developers
@@ -3119,7 +3127,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: fontdb 0.24.0
+Applies to / 적용: fontdb 0.24.0
 ############################################################
 
 The MIT License (MIT)
@@ -3145,7 +3153,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: fontique 0.12.0
+Applies to / 적용: fontique 0.12.0
 ############################################################
 
 Copyright 2024 the Parley Authors
@@ -3175,7 +3183,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: form_urlencoded 1.2.3
+Applies to / 적용: form_urlencoded 1.2.3
 ############################################################
 
 Copyright (c) 2013-2016 The rust-url developers
@@ -3205,7 +3213,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: gif 0.14.2
+Applies to / 적용: gif 0.14.2
 ############################################################
 
 The MIT License (MIT)
@@ -3231,7 +3239,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: harfrust 0.12.0
+Applies to / 적용: harfrust 0.12.0
 ############################################################
 
 The MIT License (MIT)
@@ -3258,7 +3266,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: hashbrown 0.16.1, hashbrown 0.17.2
+Applies to / 적용: hashbrown 0.16.1, hashbrown 0.17.2
 ############################################################
 
 Copyright (c) 2016 Amanieu d'Antras
@@ -3288,7 +3296,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: hashlink 0.12.3
+Applies to / 적용: hashlink 0.12.3
 ############################################################
 
 This work is derived in part from the `linked-hash-map` crate, Copyright (c)
@@ -3319,7 +3327,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: htmlparser 0.2.1, simplecss 0.2.2, unicode-vo 0.1.0
+Applies to / 적용: htmlparser 0.2.1, simplecss 0.2.2, unicode-vo 0.1.0
 ############################################################
 
 The MIT License (MIT)
@@ -3345,7 +3353,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: i-slint-backend-selector 1.19.1, i-slint-backend-winit 1.19.1, i-slint-common 1.19.1, i-slint-core 1.19.1, i-slint-renderer-software 1.19.1, slint 1.19.1
+Applies to / 적용: i-slint-backend-selector 1.19.1, i-slint-backend-winit 1.19.1, i-slint-common 1.19.1, i-slint-core 1.19.1, i-slint-renderer-software 1.19.1, slint 1.19.1
 ############################################################
 
 # Slint Royalty-free Desktop, Mobile, and Web Applications License
@@ -3393,7 +3401,7 @@ SixtyFPS is only liable for conflicting rights of third parties if SixtyFPS was 
 Unless required by law, SixtyFPS won't be liable for any direct, indirect, incidental, or consequential damages arising in any way out of the use of the Software.
 
 ############################################################
-적용: idna_adapter 1.2.2
+Applies to / 적용: idna_adapter 1.2.2
 ############################################################
 
 Copyright (c) The rust-url developers
@@ -3423,7 +3431,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: imagesize 0.15.0
+Applies to / 적용: imagesize 0.15.0
 ############################################################
 
 MIT License
@@ -3449,7 +3457,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: imgref 1.12.3
+Applies to / 적용: imgref 1.12.3
 ############################################################
 
 Creative Commons Legal Code
@@ -3575,7 +3583,7 @@ express Statement of Purpose.
     this CC0 or use of the Work.
 
 ############################################################
-적용: keyboard-types 0.8.3
+Applies to / 적용: keyboard-types 0.8.3
 ############################################################
 
 Copyright (c) 2017 Pyfisch
@@ -3599,7 +3607,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ############################################################
-적용: kurbo 0.13.2, polycool 0.4.0
+Applies to / 적용: kurbo 0.13.2, polycool 0.4.0
 ############################################################
 
 Copyright (c) 2018 Raph Levien
@@ -3629,7 +3637,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: libm 0.2.16
+Applies to / 적용: libm 0.2.16
 ############################################################
 
 rust-lang/libm as a whole is available for use under the MIT license:
@@ -3892,7 +3900,7 @@ have been licensed under extremely permissive terms.
 Copyright notices are retained in src/* files where relevant.
 
 ############################################################
-적용: libsqlite3-sys 0.41.0, rusqlite 0.44.0
+Applies to / 적용: libsqlite3-sys 0.41.0, rusqlite 0.44.0
 ############################################################
 
 Copyright (c) 2014 The rusqlite developers
@@ -3916,7 +3924,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ############################################################
-적용: memchr 2.8.4
+Applies to / 적용: memchr 2.8.4
 ############################################################
 
 This project is dual-licensed under the Unlicense and MIT licenses.
@@ -3924,7 +3932,7 @@ This project is dual-licensed under the Unlicense and MIT licenses.
 You may use this code under the terms of either license.
 
 ############################################################
-적용: memmap2 0.9.12
+Applies to / 적용: memmap2 0.9.12
 ############################################################
 
 Apache License
@@ -4130,7 +4138,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ############################################################
-적용: memmap2 0.9.12
+Applies to / 적용: memmap2 0.9.12
 ############################################################
 
 Copyright (c) 2020 Yevhenii Reizner
@@ -4161,7 +4169,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: memoffset 0.9.1
+Applies to / 적용: memoffset 0.9.1
 ############################################################
 
 Copyright (c) 2017 Gilad Naaman
@@ -4185,7 +4193,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: miniz_oxide 0.8.9, miniz_oxide 0.9.1
+Applies to / 적용: miniz_oxide 0.8.9, miniz_oxide 0.9.1
 ############################################################
 
 MIT License
@@ -4215,7 +4223,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: miniz_oxide 0.8.9, miniz_oxide 0.9.1
+Applies to / 적용: miniz_oxide 0.8.9, miniz_oxide 0.9.1
 ############################################################
 
 Copyright 2013-2014 RAD Game Tools and Valve Software
@@ -4234,7 +4242,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 
 ############################################################
-적용: moxcms 0.8.2, pxfm 0.2.2
+Applies to / 적용: moxcms 0.8.2, pxfm 0.2.2
 ############################################################
 
 Apache License
@@ -4440,7 +4448,7 @@ Apache License
    limitations under the License.
 
 ############################################################
-적용: moxcms 0.8.2, pxfm 0.2.2
+Applies to / 적용: moxcms 0.8.2, pxfm 0.2.2
 ############################################################
 
 Copyright (c) Radzivon Bartoshyk. All rights reserved.
@@ -4471,7 +4479,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ############################################################
-적용: muda 0.21.2
+Applies to / 적용: muda 0.21.2
 ############################################################
 
 MIT License
@@ -4497,7 +4505,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: muda 0.21.2
+Applies to / 적용: muda 0.21.2
 ############################################################
 
 SPDXVersion: SPDX-2.1
@@ -4521,7 +4529,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/muda.git
 Creator: Person: Daniel Thompson-Yvetot
 
 ############################################################
-적용: parlance 0.1.2, parley 0.12.0, parley_data 0.12.0
+Applies to / 적용: parlance 0.1.2, parley 0.12.0, parley_data 0.12.0
 ############################################################
 
 Copyright 2020 the Parley Authors
@@ -4551,7 +4559,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: parley_emoji 0.12.0
+Applies to / 적용: parley_emoji 0.12.0
 ############################################################
 
 Copyright 2020 the Parley Authors
@@ -4583,7 +4591,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: parley_engine 0.12.0
+Applies to / 적용: parley_engine 0.12.0
 ############################################################
 
 Copyright 2025 the Parley Authors
@@ -4613,7 +4621,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: pico-args 0.5.0
+Applies to / 적용: pico-args 0.5.0
 ############################################################
 
 Copyright (c) 2019 Yevhenii Reizner
@@ -4637,7 +4645,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ############################################################
-적용: pin-weak 1.1.0
+Applies to / 적용: pin-weak 1.1.0
 ############################################################
 
 Copyright (c) 2020 Olivier Goffart <ogoffart@sixtyfps.io>
@@ -4661,7 +4669,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: png 0.18.1
+Applies to / 적용: png 0.18.1
 ############################################################
 
 Copyright (c) 2015 nwin
@@ -4691,7 +4699,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: pulldown-cmark 0.13.6
+Applies to / 적용: pulldown-cmark 0.13.6
 ############################################################
 
 The MIT License
@@ -4717,7 +4725,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ############################################################
-적용: quick-error 2.0.1
+Applies to / 적용: quick-error 2.0.1
 ############################################################
 
 Copyright (c) 2015 The quick-error Developers
@@ -4741,7 +4749,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: raw-window-handle 0.6.2
+Applies to / 적용: raw-window-handle 0.6.2
 ############################################################
 
 MIT License
@@ -4767,7 +4775,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: raw-window-handle 0.6.2
+Applies to / 적용: raw-window-handle 0.6.2
 ############################################################
 
 Copyright (c) 2020 Osspial
@@ -4783,7 +4791,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 
 ############################################################
-적용: resvg 0.49.0, usvg 0.49.0
+Applies to / 적용: resvg 0.49.0, usvg 0.49.0
 ############################################################
 
 Copyright 2017 the Resvg Authors
@@ -4813,7 +4821,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: rgb 0.8.53
+Applies to / 적용: rgb 0.8.53
 ############################################################
 
 MIT License
@@ -4839,7 +4847,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: roxmltree 0.21.3
+Applies to / 적용: roxmltree 0.21.3
 ############################################################
 
 The MIT License (MIT)
@@ -4865,7 +4873,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: scoped-tls-hkt 0.1.5
+Applies to / 적용: scoped-tls-hkt 0.1.5
 ############################################################
 
 Copyright (c) 2020 Diggory Blake
@@ -4895,7 +4903,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: scopeguard 1.2.0
+Applies to / 적용: scopeguard 1.2.0
 ############################################################
 
 Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers
@@ -4925,7 +4933,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: simd-adler32 0.3.10
+Applies to / 적용: simd-adler32 0.3.10
 ############################################################
 
 MIT License
@@ -4951,7 +4959,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: siphasher 1.0.5
+Applies to / 적용: siphasher 1.0.5
 ############################################################
 
 Copyright 2012-2016 The Rust Project Developers.
@@ -4963,7 +4971,7 @@ http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
 option.
 
 ############################################################
-적용: slab 0.4.12
+Applies to / 적용: slab 0.4.12
 ############################################################
 
 Copyright (c) 2019 Carl Lerche
@@ -4993,7 +5001,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: slotmap 1.1.1
+Applies to / 적용: slotmap 1.1.1
 ############################################################
 
 Copyright (c) 2021 Orson Peters <orsonpeters@gmail.com>
@@ -5017,7 +5025,7 @@ the following restrictions:
  3. This notice may not be removed or altered from any source distribution.
 
 ############################################################
-적용: smallvec 1.16.7
+Applies to / 적용: smallvec 1.16.7
 ############################################################
 
 Copyright (c) 2018 The Servo Project Developers
@@ -5047,7 +5055,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: softbuffer 0.4.8
+Applies to / 적용: softbuffer 0.4.8
 ############################################################
 
 Apache License
@@ -5253,7 +5261,7 @@ Apache License
    limitations under the License.
 
 ############################################################
-적용: softbuffer 0.4.8
+Applies to / 적용: softbuffer 0.4.8
 ############################################################
 
 Copyright 2022 Kirill Chibisov
@@ -5277,7 +5285,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: stable_deref_trait 1.2.1
+Applies to / 적용: stable_deref_trait 1.2.1
 ############################################################
 
 Copyright (c) 2017 Robert Grosse
@@ -5307,7 +5315,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: static_assertions 1.1.0
+Applies to / 적용: static_assertions 1.1.0
 ############################################################
 
 MIT License
@@ -5333,7 +5341,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: strict-num 0.1.1
+Applies to / 적용: strict-num 0.1.1
 ############################################################
 
 Copyright (c) 2022 Yevhenii Reizner
@@ -5357,7 +5365,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ############################################################
-적용: strum 0.28.0
+Applies to / 적용: strum 0.28.0
 ############################################################
 
 MIT License
@@ -5383,7 +5391,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: svgtypes 0.16.2
+Applies to / 적용: svgtypes 0.16.2
 ############################################################
 
 Copyright (c) 2018 Yevhenii Reizner
@@ -5407,7 +5415,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ############################################################
-적용: swash 0.2.11, yazi 0.2.2, zeno 0.3.3
+Applies to / 적용: swash 0.2.11, yazi 0.2.2, zeno 0.3.3
 ############################################################
 
 Copyright (c) 2020 Chad Brokaw
@@ -5437,7 +5445,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: sys-locale 0.3.2
+Applies to / 적용: sys-locale 0.3.2
 ############################################################
 
 MIT License
@@ -5463,7 +5471,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: tiny-skia 0.12.0, tiny-skia-path 0.12.0
+Applies to / 적용: tiny-skia 0.12.0, tiny-skia-path 0.12.0
 ############################################################
 
 Copyright (c) 2011 Google Inc. All rights reserved.
@@ -5498,7 +5506,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ############################################################
-적용: tracing 0.1.45, tracing-core 0.1.37
+Applies to / 적용: tracing 0.1.45, tracing-core 0.1.37
 ############################################################
 
 Copyright (c) 2019 Tokio Contributors
@@ -5528,7 +5536,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: unicase 2.10.0
+Applies to / 적용: unicase 2.10.0
 ############################################################
 
 Copyright (c) 2014-2026 Sean McArthur
@@ -5552,7 +5560,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ############################################################
-적용: unicode-bidi 0.3.18
+Applies to / 적용: unicode-bidi 0.3.18
 ############################################################
 
 This project is copyright 2015, The Servo Project Developers (given in the
@@ -5565,7 +5573,7 @@ carrying such notice may not be copied, modified, or distributed except
 according to those terms.
 
 ############################################################
-적용: unicode-bidi 0.3.18, unicode-segmentation 1.14.0
+Applies to / 적용: unicode-bidi 0.3.18, unicode-segmentation 1.14.0
 ############################################################
 
 Copyright (c) 2015 The Rust Project Developers
@@ -5595,7 +5603,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: unicode-script 0.5.9
+Applies to / 적용: unicode-script 0.5.9
 ############################################################
 
 Apache License
@@ -5801,7 +5809,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ############################################################
-적용: unicode-script 0.5.9
+Applies to / 적용: unicode-script 0.5.9
 ############################################################
 
 MIT License
@@ -5833,7 +5841,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: utf8_iter 1.1.0
+Applies to / 적용: utf8_iter 1.1.0
 ############################################################
 
 Copyright Mozilla Foundation
@@ -5880,7 +5888,7 @@ licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
 <LICENSE-MIT> or <http://opensource.org/licenses/MIT>, at your option.
 
 ############################################################
-적용: utf8_iter 1.1.0, utf_types 1.0.0
+Applies to / 적용: utf8_iter 1.1.0, utf_types 1.0.0
 ############################################################
 
 Copyright Mozilla Foundation
@@ -5910,7 +5918,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: utf_types 1.0.0
+Applies to / 적용: utf_types 1.0.0
 ############################################################
 
 Copyright Mozilla Foundation
@@ -5935,7 +5943,7 @@ Test code is dedicated to the Public Domain when so designated (see
 the individual files for PD/CC0-dedicated sections).
 
 ############################################################
-적용: uuid 1.29.3
+Applies to / 적용: uuid 1.29.3
 ############################################################
 
 Copyright (c) 2014 The Rust Project Developers
@@ -5966,7 +5974,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: webbrowser 1.2.8
+Applies to / 적용: webbrowser 1.2.8
 ############################################################
 
 Apache License
@@ -6161,7 +6169,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ############################################################
-적용: webbrowser 1.2.8
+Applies to / 적용: webbrowser 1.2.8
 ############################################################
 
 The MIT License (MIT)
@@ -6193,7 +6201,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ############################################################
-적용: weezl 0.1.12
+Applies to / 적용: weezl 0.1.12
 ############################################################
 
 The MIT License (MIT)
@@ -6219,7 +6227,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.52.0, windows-sys 0.61.2, windows-targets 0.52.6, windows-threading 0.2.1, windows_x86_64_msvc 0.52.6
+Applies to / 적용: windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.52.0, windows-sys 0.61.2, windows-targets 0.52.6, windows-threading 0.2.1, windows_x86_64_msvc 0.52.6
 ############################################################
 
 Apache License
@@ -6425,7 +6433,7 @@ Apache License
    limitations under the License.
 
 ############################################################
-적용: windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.52.0, windows-sys 0.61.2, windows-targets 0.52.6, windows-threading 0.2.1, windows_x86_64_msvc 0.52.6
+Applies to / 적용: windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.52.0, windows-sys 0.61.2, windows-targets 0.52.6, windows-threading 0.2.1, windows_x86_64_msvc 0.52.6
 ############################################################
 
 MIT License
@@ -6451,7 +6459,7 @@ MIT License
     SOFTWARE
 
 ############################################################
-적용: xmlwriter 0.1.0
+Applies to / 적용: xmlwriter 0.1.0
 ############################################################
 
 The MIT License (MIT)
@@ -6477,7 +6485,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: zune-core 0.5.5, zune-jpeg 0.5.17
+Applies to / 적용: zune-core 0.5.5, zune-jpeg 0.5.17
 ############################################################
 
 MIT License
@@ -6503,7 +6511,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ############################################################
-적용: zune-core 0.5.5, zune-jpeg 0.5.17
+Applies to / 적용: zune-core 0.5.5, zune-jpeg 0.5.17
 ############################################################
 
 zlib License

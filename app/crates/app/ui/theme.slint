@@ -6,6 +6,8 @@
 // Takt 고유 세 색(기본값, src/colors.rs): 집중 = 소나무 초록, 짧은 휴식 = 호박(황토), 긴 휴식 = 자두(보라). 모드 색 위 글자는 흰색,
 // 할 일·기록 줄과 설정·키 도움말은 카드(surface) 위에 지금까지의 글자색으로 그린다. 대비 표는 docs/08 문서.
 
+import { Str } from "strings.slint";
+
 export global Theme {
     in-out property <bool> dark: false;
     // 키보드를 한 번이라도 쓰면 포커스 테두리를 보인다(마우스만 쓰는 동안은 숨김).
@@ -68,7 +70,8 @@ export global Theme {
     out property <color> focus-on-page: #ffffff;
     out property <color> scrim: dark ? #000000b0 : #1d222780;
 
-    out property <string> font: "Malgun Gothic";
+    // 영어 화면의 한글(할 일 제목 등)은 Segoe UI에 없어 시스템이 맑은 고딕으로 이어 그린다.
+    out property <string> font: Str.en ? "Segoe UI" : "Malgun Gothic";
     out property <string> digits: "Segoe UI";
     out property <length> fs-small: 12px;
     out property <length> fs: 13px;

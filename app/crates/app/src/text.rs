@@ -1,7 +1,8 @@
-//! 화면 문구(D-07: 한국어, 한곳에 모음). 고정 문구는 `ui/strings.slint`, 값이 들어가는 문구는 여기.
-//! 영어를 더할 때는 이 파일과 `ui/strings.slint`만 바꾼다.
+//! 값이 들어가는 화면 문구(한국어·영어). 고정 문구는 `ui/strings.slint`.
+//! 두 언어를 한 자리에 나란히 적는다([`takt_core::lang`]). 앱 이름은 [`APP_NAME`]만 쓴다.
 
-use takt_core::{Mode, Status};
+use takt_core::lang::pick;
+use takt_core::{tr, Mode, Status, APP_NAME};
 
 /// 남은 시간 표시. 초는 올림(시작 직후 25:00, 끝나기 직전 00:01). 한 시간이 넘으면 h:mm:ss.
 pub fn clock(ms: i64) -> String {
@@ -18,25 +19,25 @@ pub fn minutes_left(ms: i64) -> i64 {
     (ms.max(0) + 59_999) / 60_000
 }
 
-/// 누적 시간: "25분", "1시간 15분".
+/// 누적 시간: "25분", "1시간 15분" / "25 min", "1 h 15 min".
 pub fn duration(ms: i64) -> String {
     let m = (ms.max(0) + 30_000) / 60_000; // 반올림
     if m >= 60 {
         if m % 60 == 0 {
-            format!("{}시간", m / 60)
+            tr!("{}시간", "{} h", m / 60)
         } else {
-            format!("{}시간 {}분", m / 60, m % 60)
+            tr!("{}시간 {}분", "{} h {} min", m / 60, m % 60)
         }
     } else if ms > 0 && m == 0 {
         // 초 단위 개발 세션도 0분으로 보이지 않게
-        format!("{}초", (ms + 999) / 1000)
+        tr!("{}초", "{} s", (ms + 999) / 1000)
     } else {
-        format!("{}분", m)
+        tr!("{}분", "{} min", m)
     }
 }
 
 pub fn minutes(ms: i64) -> String {
-    format!("{}분", ms / 60_000)
+    tr!("{}분", "{} min", ms / 60_000)
 }
 
 pub fn mode(m: Mode) -> &'static str {
@@ -49,17 +50,17 @@ pub fn status(s: Status) -> &'static str {
 
 pub fn primary_button(s: Status) -> &'static str {
     match s {
-        Status::Ready => "시작",
-        Status::Running => "일시정지",
-        Status::Paused => "재개",
+        Status::Ready => pick("시작", "Start"),
+        Status::Running => pick("일시정지", "Pause"),
+        Status::Paused => pick("재개", "Resume"),
     }
 }
 
 /// 타이머 아래 한 줄. 직전 완료가 있으면 "집중 완료 · 짧은 휴식 준비"(P-01).
 pub fn status_line(m: Mode, s: Status, last_completed: Option<Mode>) -> String {
     match (last_completed, s) {
-        (Some(done), Status::Ready) => format!("{} 완료 · {} 준비", done.label(), m.label()),
-        (Some(done), Status::Running) => format!("{} 완료 · {} 진행 중", done.label(), m.label()),
+        (Some(done), Status::Ready) => tr!("{} 완료 · {} 준비", "{} done · {} ready", done.label(), m.label()),
+        (Some(done), Status::Running) => tr!("{} 완료 · {} 진행 중", "{} done · {} running", done.label(), m.label()),
         _ => format!("{} · {}", m.label(), s.label()),
     }
 }
@@ -69,32 +70,41 @@ pub fn length_note(target_ms: i64, default_ms: i64) -> String {
     if target_ms == default_ms {
         String::new()
     } else {
-        format!("이번 세션만 {} · 기본 {}", minutes(target_ms), minutes(default_ms))
+        tr!("이번 세션만 {} · 기본 {}", "{} this time · default {}", minutes(target_ms), minutes(default_ms))
     }
 }
 
 /// `:timer`로 정해 둔 다음 집중 한 번의 길이(P-07, 6단계).
 pub fn next_focus_note(ms: i64, default_ms: i64) -> String {
-    format!("다음 집중만 {} · 기본 {}", minutes(ms), minutes(default_ms))
+    tr!("다음 집중만 {} · 기본 {}", "Next focus {} · default {}", minutes(ms), minutes(default_ms))
 }
 
 /// 팔레트에서 `:timer`를 실행한 뒤의 안내(지금 세션에 바로 쓰이지 않을 때).
 pub fn next_focus_set(ms: Option<i64>, default_ms: i64) -> String {
     match ms {
-        Some(ms) => format!("다음 집중부터 한 번만 {}으로 합니다. 지금 세션은 그대로입니다.", minutes(ms)),
-        None => format!("다음 집중은 기본 길이({})로 합니다.", minutes(default_ms)),
+        Some(ms) => tr!(
+            "다음 집중부터 한 번만 {}으로 합니다. 지금 세션은 그대로입니다.",
+            "Your next focus session will be {}, just once. The current session stays the same.",
+            minutes(ms)
+        ),
+        None => tr!("다음 집중은 기본 길이({})로 합니다.", "Your next focus session is back to the default ({}).", minutes(default_ms)),
     }
 }
 
-/// 위 안내의 앞부분(새로 정하면 앞의 안내를 거둔다).
-pub const NEXT_FOCUS_PREFIX: &str = "다음 집중";
+pub fn not_running() -> &'static str {
+    pick("진행 중이 아니라서 멈출 것이 없습니다", "Nothing is running")
+}
 
-pub const NOT_RUNNING: &str = "진행 중이 아니라서 멈출 것이 없습니다";
-pub const ALREADY_RUNNING: &str = "이미 진행 중입니다";
-pub const BAD_COLOR: &str = "색은 #2f6b5b처럼 여섯 자리로 적으세요";
+pub fn already_running() -> &'static str {
+    pick("이미 진행 중입니다", "Already running")
+}
+
+pub fn bad_color() -> &'static str {
+    pick("색은 #2f6b5b처럼 여섯 자리로 적으세요", "Enter a six-digit color code, like #2f6b5b")
+}
 
 pub fn autostart_failed(msg: &str) -> String {
-    format!("자동 실행 설정을 바꾸지 못했습니다. ({})", msg)
+    tr!("자동 실행 설정을 바꾸지 못했습니다. ({})", "Couldn't change the startup setting. ({})", msg)
 }
 
 pub fn cycle(count: u32, interval: u32) -> String {
@@ -109,40 +119,44 @@ pub fn next_break(count: u32, interval: u32, mode: Mode) -> String {
     // 간격에 도달한 채 새 집중을 시작하면 먼저 0이 된다(C3-(b)).
     let base = if count >= interval { 0 } else { count };
     if base + 1 >= interval {
-        "이번 집중이 끝나면 긴 휴식".into()
+        pick("이번 집중이 끝나면 긴 휴식", "Long break after this focus").into()
     } else {
-        "이번 집중이 끝나면 짧은 휴식".into()
+        pick("이번 집중이 끝나면 짧은 휴식", "Short break after this focus").into()
     }
 }
 
 /// D-02: "이번 세션 → 할 일".
 pub fn session_target(mode: Mode, task_title: Option<&str>) -> String {
     if mode != Mode::Focus {
-        return "휴식 중에는 기록하지 않습니다".into();
+        return pick("휴식 중에는 기록하지 않습니다", "Breaks aren't recorded").into();
     }
     match task_title {
-        Some(t) => format!("이번 세션 → {}", t),
-        None => "이번 세션 → 할 일 없음(미할당으로 기록)".into(),
+        Some(t) => tr!("이번 세션 → {}", "This session → {}", t),
+        None => pick("이번 세션 → 할 일 없음(미할당으로 기록)", "This session → no task (saved as unassigned)").into(),
     }
 }
 
 /// 창 제목(P-12): "12:34 · 집중 — Takt". 준비 상태에서는 시간 없이.
 pub fn window_title(m: Mode, s: Status, remaining_ms: i64) -> String {
     match s {
-        Status::Ready => "Takt".into(),
-        Status::Running => format!("{} · {} — Takt", clock(remaining_ms), m.label()),
-        Status::Paused => format!("{} · {} 일시정지 — Takt", clock(remaining_ms), m.label()),
+        Status::Ready => APP_NAME.into(),
+        Status::Running => format!("{} · {} — {}", clock(remaining_ms), m.label(), APP_NAME),
+        Status::Paused => tr!("{} · {} 일시정지 — {}", "{} · {} paused — {}", clock(remaining_ms), m.label(), APP_NAME),
     }
+}
+
+fn about_left(ms: i64) -> String {
+    tr!("약 {}분 남음", "about {} min left", minutes_left(ms))
 }
 
 /// 트레이 툴팁(P-11, 분 단위).
 pub fn tray_tip(m: Mode, s: Status, remaining_ms: i64, last_completed: Option<Mode>) -> String {
     match s {
-        Status::Running => format!("Takt · {} · 약 {}분 남음", m.label(), minutes_left(remaining_ms)),
-        Status::Paused => format!("Takt · {} 일시정지 · {} 남음", m.label(), clock(remaining_ms)),
+        Status::Running => format!("{} · {} · {}", APP_NAME, m.label(), about_left(remaining_ms)),
+        Status::Paused => tr!("{} · {} 일시정지 · {} 남음", "{} · {} paused · {} left", APP_NAME, m.label(), clock(remaining_ms)),
         Status::Ready => match last_completed {
-            Some(done) => format!("Takt · {} 완료 · {} 준비", done.label(), m.label()),
-            None => format!("Takt · {} 준비", m.label()),
+            Some(done) => tr!("{} · {} 완료 · {} 준비", "{} · {} done · {} ready", APP_NAME, done.label(), m.label()),
+            None => tr!("{} · {} 준비", "{} · {} ready", APP_NAME, m.label()),
         },
     }
 }
@@ -150,7 +164,7 @@ pub fn tray_tip(m: Mode, s: Status, remaining_ms: i64, last_completed: Option<Mo
 /// 트레이 메뉴 맨 위 상태 줄. 창이 숨어 있으면 30초마다만 깨어나므로 진행 중에는 분 단위로 쓴다(P-11).
 pub fn tray_status(m: Mode, s: Status, remaining_ms: i64) -> String {
     match s {
-        Status::Running => format!("{} · 진행 중 · 약 {}분 남음", m.label(), minutes_left(remaining_ms)),
+        Status::Running => format!("{} · {} · {}", m.label(), s.label(), about_left(remaining_ms)),
         _ => format!("{} · {} · {}", m.label(), s.label(), clock(remaining_ms)),
     }
 }
@@ -159,70 +173,167 @@ pub fn tray_status(m: Mode, s: Status, remaining_ms: i64) -> String {
 pub fn task_progress(count: i64, estimate: Option<u32>) -> String {
     match estimate {
         Some(e) => format!("{} / {}", count, e),
-        None if count > 0 => format!("{}회", count),
+        None if count > 0 => tr!("{}회", "{}×", count),
         None => String::new(),
     }
 }
 
-/// 기록 시각: 오늘이면 "오늘 14:05", 올해면 "12/20 09:30", 아니면 "2025/12/20 09:30".
-pub fn record_when(t: takt_platform::LocalTime, today: takt_platform::LocalTime) -> String {
-    if (t.year, t.month, t.day) == (today.year, today.month, today.day) {
-        format!("오늘 {:02}:{:02}", t.hour, t.minute)
-    } else if t.year == today.year {
-        format!("{}/{} {:02}:{:02}", t.month, t.day, t.hour, t.minute)
-    } else {
-        format!("{}/{}/{} {:02}:{:02}", t.year, t.month, t.day, t.hour, t.minute)
+/// 수정 중인 예상 세션 수.
+pub fn estimate(n: Option<u32>) -> String {
+    match n {
+        Some(n) => tr!("{}회", "{}", n),
+        None => pick("없음", "None").into(),
     }
 }
 
-pub const UNASSIGNED: &str = "미할당";
+/// 기록 시각. 한국어: "오늘 14:05", "12/20 09:30", "2025/12/20 09:30". 영어는 월·일 순서가 나라마다 달라
+/// "Today 14:05", "Dec 20 09:30", "2025-12-20 09:30"으로 쓴다.
+pub fn record_when(t: takt_platform::LocalTime, today: takt_platform::LocalTime) -> String {
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let hm = format!("{:02}:{:02}", t.hour, t.minute);
+    if (t.year, t.month, t.day) == (today.year, today.month, today.day) {
+        tr!("오늘 {}", "Today {}", hm)
+    } else if t.year == today.year {
+        let month = MONTHS.get((t.month as usize).wrapping_sub(1)).copied().unwrap_or("?");
+        match takt_core::lang::current() {
+            takt_core::Lang::Ko => format!("{}/{} {}", t.month, t.day, hm),
+            takt_core::Lang::En => format!("{} {} {}", month, t.day, hm),
+        }
+    } else {
+        tr!("{}/{}/{} {}", "{}-{:02}-{:02} {}", t.year, t.month, t.day, hm)
+    }
+}
+
+pub fn unassigned() -> &'static str {
+    pick("미할당", "Unassigned")
+}
+
+/// 기록을 붙일 할 일 목록에서 완료한 할 일.
+pub fn done_choice(title: &str) -> String {
+    tr!("{} (완료)", "{} (done)", title)
+}
 
 // ---- 확인·안내 문구 ----
 
-/// 진행 중 집중을 버릴 때(P-03).
-pub const CONFIRM_DISCARD_FOCUS: &str = "진행 중인 집중을 버릴까요? 이 세션은 기록되지 않습니다.";
-pub const CONFIRM_YES: &str = "버리기";
-pub const CONFIRM_NO: &str = "계속하기";
+/// 진행 중 집중을 버릴 때(P-03). 단추 글자는 `ui/strings.slint`.
+pub fn confirm_discard_focus() -> &'static str {
+    pick("진행 중인 집중을 버릴까요? 이 세션은 기록되지 않습니다.", "Discard this focus session? It won't be recorded.")
+}
 
 pub fn undo_task(title: &str) -> String {
-    format!("‘{}’을(를) 지웠습니다", title)
+    tr!("‘{}’을(를) 지웠습니다", "Deleted “{}”", title)
 }
-pub const UNDO_RECORD: &str = "기록 한 줄을 지웠습니다";
 
-pub const CLOSE_HINT: &str = "창을 닫아도 Takt는 트레이(작업 표시줄 오른쪽 ^ 안)에서 계속 돕니다. 끝내려면 트레이 메뉴의 종료를 누르세요.";
-pub const RECOVERED: &str = "지난번에 정상적으로 종료되지 않아, 마지막 저장 시점의 남은 시간으로 일시정지해 두었습니다.";
-pub const SLEEP_DETECTED: &str = "절전이 감지돼 일시정지했습니다. 절전한 시간은 세지 않았습니다.";
+pub fn undo_record() -> &'static str {
+    pick("기록 한 줄을 지웠습니다", "Deleted one record")
+}
 
-pub const QUARANTINED_PREFIX: &str = "저장 파일을 열 수 없어";
+pub fn no_such_task() -> &'static str {
+    pick("할 일을 찾을 수 없습니다", "Task not found")
+}
 
-pub fn quarantined(path: &std::path::Path, reason: Option<&str>) -> String {
-    let _ = reason;
-    format!("{} 따로 보관하고 새로 시작했습니다. 보관한 파일: {}", QUARANTINED_PREFIX, path.display())
+pub fn bad_backup() -> &'static str {
+    pick("백업 파일도 열 수 없습니다", "The backup can't be opened either")
+}
+
+/// 창 아래 한 줄 안내. 보이는 동안 언어를 바꿔도 맞게 나오도록 글자가 아니라 뜻으로 들고 있는다.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Notice {
+    /// 첫 창 닫기 안내(P-12).
+    CloseHint,
+    /// 저장 파일이 망가져 따로 보관했다.
+    Quarantined(std::path::PathBuf),
+    /// 백업에서 되살렸다(백업 날짜, 되살리기 전 파일).
+    Restored(String, std::path::PathBuf),
+    Recovered,
+    SleepDetected,
+    /// `:timer`로 정한 다음 집중 길이와 기본 길이.
+    NextFocus(Option<i64>, i64),
+    StoreError(String),
+    BackupError(String),
+    /// 그 밖(동작이 거절된 까닭 등).
+    Other(String),
+}
+
+impl Notice {
+    pub fn text(&self) -> String {
+        match self {
+            Notice::CloseHint => pick(
+                "창을 닫아도 트레이(작업 표시줄 오른쪽 ^ 안)에서 계속 돕니다. 끝내려면 트레이 메뉴의 종료를 누르세요.",
+                "Closing the window leaves the timer running in the tray (^ on the taskbar). To quit, use the tray menu.",
+            )
+            .into(),
+            Notice::Quarantined(p) => tr!(
+                "저장 파일을 열 수 없어 따로 보관하고 새로 시작했습니다. 보관한 파일: {}",
+                "The data file couldn't be opened, so it was set aside and a new one was started. Old file: {}",
+                p.display()
+            ),
+            Notice::Restored(date, kept) => tr!(
+                "{} 백업에서 되살렸습니다. 되살리기 전 파일도 보관했습니다: {}",
+                "Restored the backup from {}. The file it replaced was kept: {}",
+                date,
+                kept.display()
+            ),
+            Notice::Recovered => pick(
+                "지난번에 정상적으로 종료되지 않아, 마지막 저장 시점의 남은 시간으로 일시정지해 두었습니다.",
+                "The app didn't close properly last time. Your session is paused where it was last saved.",
+            )
+            .into(),
+            Notice::SleepDetected => pick(
+                "절전이 감지돼 일시정지했습니다. 절전한 시간은 세지 않았습니다.",
+                "Paused because the PC went to sleep. Sleep time wasn't counted.",
+            )
+            .into(),
+            Notice::NextFocus(ms, default_ms) => next_focus_set(*ms, *default_ms),
+            Notice::StoreError(e) => {
+                tr!("저장하지 못했습니다. 다음 저장 때 다시 시도합니다. ({})", "Couldn't save. It will try again at the next save. ({})", e)
+            }
+            Notice::BackupError(e) => tr!("오늘 백업을 만들지 못했습니다. ({})", "Couldn't make today's backup. ({})", e),
+            Notice::Other(s) => s.clone(),
+        }
+    }
 }
 
 /// D-15: 손상 격리 안내 줄의 버튼.
 pub fn restore_button(date: &str) -> String {
-    format!("백업({})에서 되살리기", date)
-}
-
-pub fn restored(date: &str, kept: &std::path::Path) -> String {
-    format!("{} 백업에서 되살렸습니다. 되살리기 전 파일도 보관했습니다: {}", date, kept.display())
+    tr!("백업({})에서 되살리기", "Restore backup ({})", date)
 }
 
 pub fn restore_failed(msg: &str) -> String {
-    format!("백업에서 되살리지 못했습니다. 지금 파일은 그대로입니다. ({})", msg)
-}
-
-pub fn store_error(msg: &str) -> String {
-    format!("저장하지 못했습니다. 다음 저장 때 다시 시도합니다. ({})", msg)
-}
-
-pub fn backup_error(msg: &str) -> String {
-    format!("오늘 백업을 만들지 못했습니다. ({})", msg)
+    tr!(
+        "백업에서 되살리지 못했습니다. 지금 파일은 그대로입니다. ({})",
+        "Couldn't restore the backup. The current file is unchanged. ({})",
+        msg
+    )
 }
 
 pub fn not_ready_length() -> &'static str {
-    "진행 중인 세션의 길이는 바꿀 수 없습니다. 초기화한 뒤 바꾸세요."
+    pick(
+        "진행 중인 세션의 길이는 바꿀 수 없습니다. 초기화한 뒤 바꾸세요.",
+        "The length can't be changed during a session. Reset it first.",
+    )
+}
+
+// ---- 실행 파일(main.rs)이 쓰는 문구 ----
+
+pub fn float_failed(e: &str) -> String {
+    tr!("플로팅 타이머 창을 만들지 못했습니다. ({})", "Couldn't create the floating timer window. ({})", e)
+}
+
+pub fn open_failed(e: &str) -> String {
+    tr!("열지 못했습니다: {}", "Couldn't open it: {}", e)
+}
+
+pub fn watcher_failed(e: &str) -> String {
+    tr!(
+        "절전·종료 통지를 받지 못합니다({}). 절전 뒤에는 직접 확인하세요.",
+        "Sleep and shutdown notices aren't available ({}). Check the timer after your PC sleeps.",
+        e
+    )
+}
+
+pub fn data_file_failed(path: &std::path::Path, e: &str) -> String {
+    tr!("저장 파일을 열 수 없습니다.\n{}\n\n{}", "The data file couldn't be opened.\n{}\n\n{}", path.display(), e)
 }
 
 #[cfg(test)]

@@ -8,26 +8,30 @@
 #ifndef AppGuid
   #define AppGuid "7C1D0B52-5E0B-4B7E-9F0C-2B6C5B7F3A61"
 #endif
-#ifndef AppTitle
-  #define AppTitle "Takt"
-#endif
-#ifndef DirName
-  #define DirName "Takt"
-#endif
 #ifndef Exe
   #define Exe "..\target\release\takt.exe"
+#endif
+; 앱 이름은 실행 파일에서 읽는다(.cargo/config.toml의 APP_NAME).
+#define AppName GetStringFileInfo(Exe, "ProductName")
+#ifndef AppTitle
+  #define AppTitle AppName
+#endif
+#ifndef DirName
+  #define DirName AppName
 #endif
 #ifndef OutDir
   #define OutDir "..\dist"
 #endif
 #ifndef OutName
-  #define OutName "Takt-Setup"
+  #define OutName AppName + "-Setup"
 #endif
 ; 시험용 실행 인자(예: --data "C:\...\data"). 실제 설치에서는 비어 있다.
 #ifndef ExtraArgs
   #define ExtraArgs ""
 #endif
 #define Ver GetStringFileInfo(Exe, "ProductVersion")
+; 데이터 폴더 이름(.cargo/config.toml의 APP_ID). 실행 파일의 InternalName에 들어 있다.
+#define DataDir GetStringFileInfo(Exe, "InternalName")
 
 [Setup]
 AppId={{{#AppGuid}}
@@ -52,25 +56,47 @@ OutputDir={#OutDir}
 OutputBaseFilename={#OutName}-{#Ver}
 Compression=lzma2/max
 SolidCompression=yes
+; 묻지 않고 Windows 표시 언어를 따른다. 한국어가 아니면 맨 위의 영어.
+ShowLanguageDialog=no
 
 [Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"
 
+[CustomMessages]
+en.DesktopIcon=Create a desktop shortcut
+ko.DesktopIcon=바탕 화면에 바로 가기 만들기
+en.RunApp=Start {#AppName}
+ko.RunApp={#AppName} 실행
+en.ShowGuide=Open the user guide
+ko.ShowGuide=사용 설명 보기
+en.CannotQuitInstall={#AppName} is still running and couldn't be closed. Right-click the tray icon, choose Quit, and run the installer again.
+ko.CannotQuitInstall=실행 중인 {#AppName} 앱을 끝내지 못했습니다. 트레이 아이콘을 오른쪽 클릭해 "종료"를 누른 뒤 다시 설치하세요.
+en.CannotQuitUninstall={#AppName} is still running and couldn't be closed. Right-click the tray icon, choose Quit, and uninstall again.
+ko.CannotQuitUninstall=실행 중인 {#AppName} 앱을 끝내지 못했습니다. 트레이 아이콘을 오른쪽 클릭해 "종료"를 누른 뒤 다시 제거하세요.
+en.Uninstalled={#AppName} was uninstalled.%n%nYour tasks and history were kept. To delete them too, delete this folder:
+ko.Uninstalled={#AppName} 앱을 제거했습니다.%n%n할 일과 기록은 남겨 두었습니다. 지우려면 아래 폴더를 직접 지우세요.
+
 [Tasks]
-Name: "desktopicon"; Description: "바탕 화면에 바로 가기 만들기"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:DesktopIcon}"; Flags: unchecked
 
 [Files]
 Source: "{#Exe}"; DestDir: "{app}"; DestName: "takt.exe"; Flags: ignoreversion
-Source: "guide.html"; DestDir: "{app}"; Flags: ignoreversion
+Source: "guide.en.html"; DestDir: "{app}"; Flags: ignoreversion
+Source: "guide.ko.html"; DestDir: "{app}"; Flags: ignoreversion
 Source: "licenses.txt"; DestDir: "{app}"; Flags: ignoreversion
+
+; 0.1.0은 설명이 한국어 하나(guide.html)였다.
+[InstallDelete]
+Type: files; Name: "{app}\guide.html"
 
 [Icons]
 Name: "{userprograms}\{#AppTitle}"; Filename: "{app}\takt.exe"; Parameters: "{#ExtraArgs}"; WorkingDir: "{app}"
 Name: "{userdesktop}\{#AppTitle}"; Filename: "{app}\takt.exe"; Parameters: "{#ExtraArgs}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\takt.exe"; Parameters: "{#ExtraArgs}"; Description: "Takt 실행"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\guide.html"; Description: "사용 설명 보기"; Flags: shellexec nowait postinstall skipifsilent unchecked
+Filename: "{app}\takt.exe"; Parameters: "{#ExtraArgs}"; Description: "{cm:RunApp}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\guide.{language}.html"; Description: "{cm:ShowGuide}"; Flags: shellexec nowait postinstall skipifsilent unchecked
 
 [Code]
 function RunTakt(const Exe, Args: String): Boolean;
@@ -85,7 +111,7 @@ begin
   Result := '';
   ExtractTemporaryFile('takt.exe');
   if not RunTakt(ExpandConstant('{tmp}\takt.exe'), '--quit-wait') then
-    Result := '실행 중인 Takt를 끝내지 못했습니다. 트레이 아이콘을 오른쪽 클릭해 "종료"를 누른 뒤 다시 설치하세요.';
+    Result := CustomMessage('CannotQuitInstall');
 end;
 
 function InitializeUninstall(): Boolean;
@@ -93,7 +119,7 @@ begin
   Result := True;
   if FileExists(ExpandConstant('{app}\takt.exe')) and not RunTakt(ExpandConstant('{app}\takt.exe'), '--quit-wait') then begin
     Result := False;
-    SuppressibleMsgBox('실행 중인 Takt를 끝내지 못했습니다. 트레이 아이콘을 오른쪽 클릭해 "종료"를 누른 뒤 다시 제거하세요.', mbError, MB_OK, IDOK);
+    SuppressibleMsgBox(CustomMessage('CannotQuitUninstall'), mbError, MB_OK, IDOK);
   end;
 end;
 
@@ -102,5 +128,5 @@ begin
   if (Step = usUninstall) and FileExists(ExpandConstant('{app}\takt.exe')) then
     RunTakt(ExpandConstant('{app}\takt.exe'), '--forget-autostart');
   if (Step = usPostUninstall) and not UninstallSilent then
-    MsgBox('Takt를 제거했습니다.'#13#10#13#10'할 일과 기록은 남겨 두었습니다. 지우려면 아래 폴더를 직접 지우세요.'#13#10 + ExpandConstant('{userappdata}\Takt'), mbInformation, MB_OK);
+    MsgBox(CustomMessage('Uninstalled') + #13#10 + ExpandConstant('{userappdata}\{#DataDir}'), mbInformation, MB_OK);
 end;

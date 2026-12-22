@@ -6,7 +6,7 @@
 
 pub const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 pub const APPROVED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-pub const VALUE_NAME: &str = "Takt";
+pub const VALUE_NAME: &str = takt_core::APP_ID;
 
 /// 자동 실행 등록 한 줄. 시험은 다른 키를 준다(사용자의 진짜 Run 키를 건드리지 않게).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -140,6 +140,8 @@ mod win {
 
 #[cfg(not(windows))]
 mod win {
+    use takt_core::lang::pick;
+
     pub fn read_string(_: &str, _: &str) -> Option<String> {
         None
     }
@@ -147,9 +149,9 @@ mod win {
         None
     }
     pub fn write_string(_: &str, _: &str, _: &str) -> Result<(), String> {
-        Err("Windows 전용".into())
+        Err(pick("Windows 전용", "Windows only").into())
     }
     pub fn delete(_: &str, _: &str) -> Result<(), String> {
-        Err("Windows 전용".into())
+        Err(pick("Windows 전용", "Windows only").into())
     }
 }

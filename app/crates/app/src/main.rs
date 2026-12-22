@@ -16,12 +16,13 @@
 //! `--cmd <show|hide|toggle|float|about|quit>`(이미 떠 있는 Takt에 명령만 보냄. 두 번째 실행은 인자가 없으면 show).
 //! 설치·제거 프로그램용(7단계): `--quit-wait`(떠 있는 Takt를 정상 종료시키고 끝날 때까지 기다림. 끝났거나 없으면 0, 못 끝내면 1),
 //! `--forget-autostart`(이 실행 파일로 된 자동 실행 등록만 지움).
-//! 화면 그림·시연용(저장하지 않음): `--theme <light|dark|system>`(`--dark`는 `--theme dark`), `--demo`(새 저장 파일에
+//! 화면 그림·시연용(저장하지 않음): `--theme <light|dark|system>`(`--dark`는 `--theme dark`), `--lang <ko|en>`, `--demo`(새 저장 파일에
 //! 예시 할 일·기록), `--page <0|1|2|3>`, `--help-screen`(키 도움말을 연 채로), `--cursor`(첫 할 일에 키보드 커서),
 //! `--palette <글자>`(명령어 팔레트를 연 채로).
 //! 시험용: 환경 변수 `TAKT_PROBE=<파일>`이면 화면을 그릴 때마다 상태를 JSON으로 쓴다(`TAKT_PROBE_POLL=1`이면 0.1초마다도).
 //! `TAKT_AUTOSTART_KEY=<HKCU 아래 키>`이면 자동 실행을 진짜 Run 키 대신 그 키에 쓴다(`--data`를 준 실행은 이것이 없으면
 //! 자동 실행 설정을 보이지 않는다: 시험이 사용자의 자동 실행을 건드리지 않게).
+//! `TAKT_LANG=<ko|en>`은 `--lang`과 같다(시험 도구가 화면 글자를 한국어로 견주므로 시험할 때 켠다).
 //! `TAKT_SILENT=1`이면 알림음을 세기만 하고 울리지 않는다.
 
 slint::include_modules!();
@@ -36,8 +37,10 @@ use takt_app::controller::{RecordView, TaskRow, TimerView, View};
 use takt_app::float::{self, FloatPlace};
 use takt_app::keymap::KeyInput;
 use takt_app::prefs::{CloseAction, ThemePref};
+use takt_app::text;
 use takt_app::{CloseOutcome, Cmd, Controller, KeyOutcome, Page};
-use takt_core::{Mode, SoundCue, Status};
+use takt_core::lang::{self, pick, Lang};
+use takt_core::{Mode, SoundCue, Status, APP_NAME};
 use takt_platform::autostart::Autostart;
 use takt_platform::floating;
 use takt_platform::sound::{ClickKey, Voice};
@@ -59,6 +62,10 @@ struct App {
     done_model: Rc<VecModel<TaskItem>>,
     /// 실행 인자로 정한 테마(그림용, 저장하지 않음).
     theme_override: Option<ThemePref>,
+    /// 실행 인자로 정한 언어(그림용, 저장하지 않음).
+    lang_override: Option<Lang>,
+    /// 창들에 넣은 언어(같으면 다시 하지 않음).
+    applied_lang: Option<Lang>,
     /// 마지막으로 정한 다크 여부와 제목 표시줄 설정(같으면 다시 하지 않음).
     applied_theme: Option<(bool, ThemePref)>,
     /// 사라지는 단추(안내 줄 등)의 모양: 바뀌면 그 단추에 있던 키보드 포커스를 되돌린다.
@@ -150,6 +157,16 @@ fn theme_index(t: ThemePref) -> i32 {
         ThemePref::Light => 1,
         ThemePref::Dark => 2,
     }
+}
+
+fn preset_items() -> Vec<PresetItem> {
+    colors::PRESETS.iter().map(|(n, c)| PresetItem { name: s(n.get()), color: slint_color(*c) }).collect()
+}
+
+/// 이 창의 고정 문구(`ui/strings.slint`)에 언어와 앱 이름을 넣는다.
+fn set_strings(st: Str, l: Lang) {
+    st.set_en(l == Lang::En);
+    st.set_app(APP_NAME.into());
 }
 
 fn voice_step(v: Voice, delta: i32) -> Voice {
@@ -276,7 +293,7 @@ fn sync_float() {
             match FloatWindow::new() {
                 Ok(w) => a.adopt_float(w),
                 Err(e) => {
-                    a.ctl.push_notice(format!("플로팅 타이머 창을 만들지 못했습니다. ({})", e));
+                    a.ctl.push_notice(text::float_failed(&e.to_string()));
                     return Do::Nothing;
                 }
             }
@@ -404,6 +421,7 @@ impl App {
         w.on_drag(drag_float);
         w.on_dropped(drop_float);
         w.set_time(s(&self.ctl.timer_view().time));
+        set_strings(w.global::<Str>(), lang::current());
         self.float = Some(w);
         self.apply_colors(self.mode());
     }
@@ -430,6 +448,22 @@ impl App {
         if let Some(f) = &self.float {
             f.global::<Theme>().set_page(slint_color(p.page));
         }
+    }
+
+    /// 화면 언어: 실행 인자 → 설정 → 시스템. 바뀌었으면 창·트레이의 고정 문구를 바꾼다(값이 든 문구는 다음 refresh가).
+    fn apply_lang(&mut self) {
+        let l = self.lang_override.or(self.ctl.prefs().lang).unwrap_or_else(takt_platform::system_language);
+        lang::set(l);
+        if self.applied_lang == Some(l) {
+            return;
+        }
+        self.applied_lang = Some(l);
+        set_strings(self.main.global::<Str>(), l);
+        set_strings(self.tray.global::<Str>(), l);
+        if let Some(f) = &self.float {
+            set_strings(f.global::<Str>(), l);
+        }
+        self.main.global::<Ui>().set_presets(model(preset_items()));
     }
 
     /// 메인 창이 자리를 비웠는지(최소화·닫힘) controller에 알린다. 바뀌었으면 다시 그린다.
@@ -471,6 +505,9 @@ impl App {
         }
         if is_toggle {
             self.ctl.completed_unseen = false;
+        }
+        if self.ctl.prefs().lang != prefs_before.lang {
+            self.apply_lang();
         }
         self.after(events, true);
         if let (Some(_), true) = (is_begin_edit, self.ctl.last_ok) {
@@ -696,10 +733,7 @@ impl App {
         ui.set_has_cursor(has_cursor);
         ui.set_show_done(v.show_done);
         ui.set_editing(v.editing.is_some());
-        ui.set_edit_estimate(match v.editing.as_ref().and_then(|e| e.2) {
-            Some(n) => format!("{}회", n).into(),
-            None => s("없음"),
-        });
+        ui.set_edit_estimate(text::estimate(v.editing.as_ref().and_then(|e| e.2)).into());
         ui.set_page(page_index(v.page));
         if old.map(|o| &o.records) != Some(&v.records) {
             ui.set_records(model(v.records.iter().map(record_item).collect()));
@@ -723,6 +757,11 @@ impl App {
         // 5단계: 화면 설정, 키 도움말
         let p = &v.prefs;
         ui.set_theme_pref(theme_index(p.theme));
+        ui.set_lang_pref(match p.lang {
+            None => 0,
+            Some(Lang::Ko) => 1,
+            Some(Lang::En) => 2,
+        });
         ui.set_vim(p.vim);
         ui.set_close_quits(p.close == CloseAction::Quit);
         ui.set_sound_on(p.sound_on);
@@ -1038,7 +1077,7 @@ mod win {
 
     pub fn error_box(text: &str) {
         let w = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
-        unsafe { MessageBoxW(0, w(text).as_ptr(), w("Takt").as_ptr(), 0x10) };
+        unsafe { MessageBoxW(0, w(text).as_ptr(), w(takt_core::APP_NAME).as_ptr(), 0x10) };
     }
 }
 
@@ -1047,12 +1086,17 @@ fn seed_demo(ctl: &mut Controller<SystemClock>) {
     let svc = ctl.service();
     let wall = svc.now().wall_ms;
     let store = svc.store_mut();
-    let titles = [("보고서 초안 쓰기", Some(4u32)), ("메일 답장 정리", Some(1)), ("발표 자료 그림 고치기", Some(3)), ("읽을거리: 회의록", None)];
+    let titles = [
+        (pick("보고서 초안 쓰기", "Draft the report"), Some(4u32)),
+        (pick("메일 답장 정리", "Reply to emails"), Some(1)),
+        (pick("발표 자료 그림 고치기", "Fix the slide images"), Some(3)),
+        (pick("읽을거리: 회의록", "Read: meeting notes"), None),
+    ];
     let mut ids = Vec::new();
     for (t, e) in titles {
         ids.push(store.add_task(t, e, wall).unwrap());
     }
-    let done = store.add_task("주간 계획 세우기", Some(2), wall).unwrap();
+    let done = store.add_task(pick("주간 계획 세우기", "Plan the week"), Some(2), wall).unwrap();
     let mut recs = Vec::new();
     let m = 60_000i64;
     for (i, (task, mins_ago)) in
@@ -1099,6 +1143,9 @@ fn main() -> Result<(), slint::PlatformError> {
         let done = autostart_entry(&args).is_none_or(|a| a.forget().is_ok());
         std::process::exit(if done { 0 } else { 1 });
     }
+    // 저장 파일을 열기 전에 정해, 열 때 나오는 안내도 그 언어로 만든다(설정에서 고른 언어는 controller가 열면서 바꾼다).
+    let lang_override = arg(&args, "--lang").or_else(|| std::env::var("TAKT_LANG").ok()).and_then(|l| Lang::from_id(&l));
+    lang::set(lang_override.unwrap_or_else(takt_platform::system_language));
     let _ = std::fs::create_dir_all(&data_dir);
 
     // 단일 실행(P-13): 이미 떠 있으면 그 창을 앞으로 가져오고 끝난다.
@@ -1122,7 +1169,7 @@ fn main() -> Result<(), slint::PlatformError> {
         Ok(c) => c,
         Err(e) => {
             #[cfg(windows)]
-            win::error_box(&format!("저장 파일을 열 수 없습니다.\n{}\n\n{}", db_path.display(), e));
+            win::error_box(&text::data_file_failed(&db_path, &e.to_string()));
             return Ok(());
         }
     };
@@ -1195,22 +1242,21 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     ui.set_data_dir(data_dir.display().to_string().into());
     let beside = |name: &str| std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(name))).filter(|p| p.is_file());
-    let (guide, licenses) = (beside("guide.html"), beside("licenses.txt"));
-    ui.set_has_guide(guide.is_some());
+    let (guides, licenses) = ([beside("guide.ko.html"), beside("guide.en.html")], beside("licenses.txt"));
+    ui.set_has_guide(guides.iter().all(Option::is_some));
     ui.set_has_licenses(licenses.is_some());
-    let open = |p: Option<PathBuf>| {
-        move || {
-            if let Some(Err(e)) = p.as_deref().map(takt_platform::open_path) {
-                with_app(|a| {
-                    a.ctl.push_notice(format!("열지 못했습니다: {}", e));
-                    a.refresh(true);
-                });
-            }
+    fn open(p: Option<&PathBuf>) {
+        if let Some(Err(e)) = p.map(|p| takt_platform::open_path(p)) {
+            with_app(|a| {
+                a.ctl.push_notice(text::open_failed(&e.to_string()));
+                a.refresh(true);
+            });
         }
-    };
-    ui.on_open_data_dir(open(Some(data_dir.clone())));
-    ui.on_open_guide(open(guide));
-    ui.on_open_licenses(open(licenses));
+    }
+    let dir = data_dir.clone();
+    ui.on_open_data_dir(move || open(Some(&dir)));
+    ui.on_open_guide(move || open(guides[if lang::current() == Lang::En { 1 } else { 0 }].as_ref()));
+    ui.on_open_licenses(move || open(licenses.as_ref()));
     ui.on_record_filter(|u| do_cmd(Cmd::RecordFilter { unassigned_only: u }));
     ui.on_assign_record(|rec, task| do_cmd(Cmd::AssignRecord { record: rec as i64, task: if task < 0 { None } else { Some(task as i64) } }));
     ui.on_delete_record(|id| do_cmd(Cmd::DeleteRecord(id as i64)));
@@ -1237,6 +1283,13 @@ fn main() -> Result<(), slint::PlatformError> {
             _ => ThemePref::System,
         }))
     });
+    ui.on_set_lang(|l| {
+        do_cmd(Cmd::SetLang(match l {
+            1 => Some(Lang::Ko),
+            2 => Some(Lang::En),
+            _ => None,
+        }))
+    });
     ui.on_set_vim(|on| do_cmd(Cmd::SetVim(on)));
     ui.on_set_close_quits(|on| do_cmd(Cmd::SetCloseAction(if on { CloseAction::Quit } else { CloseAction::Tray })));
     ui.on_set_sound_on(|on| do_cmd(Cmd::SetSoundOn(on)));
@@ -1250,7 +1303,7 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     ui.on_preview(|cue| do_cmd(Cmd::PreviewSound(if cue == 0 { SoundCue::FocusDone } else { SoundCue::BreakDone })));
     // 6단계
-    ui.set_presets(model(colors::PRESETS.iter().map(|(n, c)| PresetItem { name: s(n), color: slint_color(*c) }).collect()));
+    ui.set_presets(model(preset_items()));
     ui.on_toggle_float(|| do_cmd(Cmd::ToggleFloat));
     ui.on_set_float_auto(|on| do_cmd(Cmd::SetFloatAuto(on)));
     ui.on_set_autostart(|on| do_cmd(Cmd::SetAutostart(on)));
@@ -1400,6 +1453,8 @@ fn main() -> Result<(), slint::PlatformError> {
             tasks_model,
             done_model,
             theme_override,
+            lang_override,
+            applied_lang: None,
             applied_theme: None,
             transient_sig: (false, false, false, true, false),
             sounds_played: 0,
@@ -1444,9 +1499,10 @@ fn main() -> Result<(), slint::PlatformError> {
     }));
     if let Err(e) = watcher {
         // 통지를 못 받아도 남은 시간은 절전을 빼고 계산되고 안전망이 일시정지한다(05 문서 2.2절). 알리기만 한다.
-        with_app(|a| a.ctl.push_notice(format!("절전·종료 통지를 받지 못합니다({}). 절전 뒤에는 직접 확인하세요.", e)));
+        with_app(|a| a.ctl.push_notice(text::watcher_failed(&e)));
     }
 
+    with_app(|a| a.apply_lang());
     tray.show()?;
     with_app(|a| {
         if start_in_tray {

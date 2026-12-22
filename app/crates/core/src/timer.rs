@@ -149,8 +149,15 @@ pub enum Rejected {
 impl std::fmt::Display for Rejected {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Rejected::NotReady => write!(f, "진행 중인 세션의 길이는 바꿀 수 없습니다(준비 상태에서만)"),
-            Rejected::InvalidLength(ms) => write!(f, "세션 길이는 1~180분 사이의 정수여야 합니다(받은 값 {} ms)", ms),
+            Rejected::NotReady => f.write_str(crate::lang::pick(
+                "진행 중인 세션의 길이는 바꿀 수 없습니다(준비 상태에서만)",
+                "The length can only be changed before the session starts",
+            )),
+            Rejected::InvalidLength(ms) => f.write_str(&crate::tr!(
+                "세션 길이는 1~180분 사이의 정수여야 합니다(받은 값 {} ms)",
+                "A session must be a whole number from 1 to 180 minutes (got {} ms)",
+                ms
+            )),
             Rejected::InvalidSettings(e) => write!(f, "{}", e),
         }
     }

@@ -5,9 +5,16 @@
 //!
 //! 규칙의 출처는 `docs/01-behavior-rules.md`(절 번호를 주석에 적었다)와 `docs/decisions.md`.
 
+pub mod lang;
 pub mod settings;
 pub mod timer;
 
+/// 앱 이름. 바꿀 때는 `.cargo/config.toml`의 `APP_NAME` 한 곳만 고친다(문서까지 함께: `tools/set_name.py`).
+pub const APP_NAME: &str = env!("APP_NAME");
+/// 데이터 폴더(`%APPDATA%` 아래)와 자동 실행 등록에 쓰는 이름. 바꾸면 전에 저장한 기록을 새 폴더로 옮겨야 한다.
+pub const APP_ID: &str = env!("APP_ID");
+
+pub use lang::Lang;
 pub use settings::{Settings, SettingsError};
 pub use timer::{Action, Effect, FocusRecord, Rejected, RunAnchor, SoundCue, Timer, TimerState, CYCLE_IDLE_RESET_MS, SLEEP_GAP_MS};
 
@@ -38,12 +45,12 @@ impl Mode {
         }
     }
 
-    /// 화면 문구(D-07 한국어). 4단계에서 문구 파일로 옮긴다.
+    /// 화면 이름.
     pub fn label(self) -> &'static str {
         match self {
-            Mode::Focus => "집중",
-            Mode::ShortBreak => "짧은 휴식",
-            Mode::LongBreak => "긴 휴식",
+            Mode::Focus => lang::pick("집중", "Focus"),
+            Mode::ShortBreak => lang::pick("짧은 휴식", "Short break"),
+            Mode::LongBreak => lang::pick("긴 휴식", "Long break"),
         }
     }
 
@@ -80,9 +87,9 @@ impl Status {
 
     pub fn label(self) -> &'static str {
         match self {
-            Status::Ready => "준비",
-            Status::Running => "진행 중",
-            Status::Paused => "일시정지",
+            Status::Ready => lang::pick("준비", "Ready"),
+            Status::Running => lang::pick("진행 중", "Running"),
+            Status::Paused => lang::pick("일시정지", "Paused"),
         }
     }
 }

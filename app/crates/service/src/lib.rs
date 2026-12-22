@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use takt_core::timer::CycleReset;
-use takt_core::{Action, Effect, FocusRecord, Mode, Now, Rejected, Settings, SoundCue, Status, Timer, TimerState};
+use takt_core::{tr, Action, Effect, FocusRecord, Mode, Now, Rejected, Settings, SoundCue, Status, Timer, TimerState};
 use takt_store::{OpenReport, Store, StoreError};
 
 pub use takt_core;
@@ -312,7 +312,11 @@ impl<C: Clock> Service<C> {
     pub fn select_task(&mut self, task: Option<i64>) -> Result<Vec<Event>, ServiceError> {
         if let Some(id) = task {
             if !self.store.task_is_selectable(id)? {
-                return Err(StoreError::Invalid(format!("할 일 {}은(는) 고를 수 없습니다(없음·삭제·완료)", id)).into());
+                return Err(StoreError::Invalid(tr!(
+                    "할 일 {}은(는) 고를 수 없습니다(없음·삭제·완료)",
+                    "Task {} can't be selected (missing, deleted or done)",
+                    id
+                )).into());
             }
         }
         Ok(self.dispatch(Action::SelectTask(task))?)

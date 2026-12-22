@@ -4,8 +4,9 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use takt_app::controller::{CloseOutcome, UNDO_MS};
+use takt_app::text::Notice;
 use takt_app::{text, Cmd, Controller, Page};
-use takt_core::{Action, Mode, Now, Status};
+use takt_core::{Action, Mode, Now, Status, APP_NAME};
 use takt_platform::LocalTime;
 use takt_service::{Event, ManualClock, Options};
 
@@ -103,15 +104,15 @@ fn ac01_start_without_task_runs_25min_focus() {
     let v = t.c.view();
     assert_eq!((v.mode, v.status, v.time.as_str(), v.primary.as_str()), (Mode::Focus, Status::Ready, "25:00", "시작"));
     assert_eq!(v.session_target, "이번 세션 → 할 일 없음(미할당으로 기록)");
-    assert_eq!(v.title, "Takt");
+    assert_eq!(v.title, APP_NAME);
     t.cmd(Cmd::Toggle);
     let v = t.c.view();
     assert_eq!((v.status, v.remaining_ms, v.primary.as_str()), (Status::Running, 25 * MIN, "일시정지"));
     t.pass(61_000);
     let tv = t.c.timer_view();
     assert_eq!(tv.time, "23:59");
-    assert_eq!(tv.title, "23:59 · 집중 — Takt");
-    assert_eq!(tv.tray_tip, "Takt · 집중 · 약 24분 남음");
+    assert_eq!(tv.title, format!("23:59 · 집중 — {APP_NAME}"));
+    assert_eq!(tv.tray_tip, format!("{APP_NAME} · 집중 · 약 24분 남음"));
 }
 
 #[test]
@@ -231,7 +232,7 @@ fn p03_discarding_running_focus_asks_once_and_timer_keeps_going() {
     t.pass(MIN);
     t.cmd(Cmd::Reset);
     let v = t.c.view();
-    assert_eq!(v.confirm.as_deref(), Some(text::CONFIRM_DISCARD_FOCUS));
+    assert_eq!(v.confirm.as_deref(), Some(text::confirm_discard_focus()));
     assert_eq!(v.status, Status::Running, "묻는 동안 타이머는 계속");
     t.pass(MIN);
     assert_eq!(t.c.view().remaining_ms, 23 * MIN);
@@ -511,7 +512,7 @@ fn ac06_post_assignment_change_and_unassign_keep_totals_consistent() {
     t.cmd(Cmd::RecordFilter { unassigned_only: false });
     let v = t.c.view();
     assert_eq!(v.records.len(), 3);
-    assert!(v.records.iter().all(|r| r.task_title != text::UNASSIGNED));
+    assert!(v.records.iter().all(|r| r.task_title != text::unassigned()));
     t.cmd(Cmd::AssignRecord { record: ids[1], task: Some(b) }); // 변경
     check(&mut t, 1, 2, 0);
     t.cmd(Cmd::AssignRecord { record: ids[0], task: None }); // 해제
@@ -554,7 +555,7 @@ fn d09_delete_record_with_undo() {
     let v = t.c.view();
     assert!(v.records.is_empty());
     assert_eq!(v.tasks[0].count, 0, "지운 기록은 집계에서 빠짐");
-    assert_eq!(v.undo.as_deref(), Some(text::UNDO_RECORD));
+    assert_eq!(v.undo.as_deref(), Some(text::undo_record()));
     assert_eq!(v.cycle, "1 / 4", "C6");
     t.cmd(Cmd::Undo);
     let v = t.c.view();
@@ -571,7 +572,7 @@ fn d09_delete_record_with_undo() {
 fn p12_first_close_shows_hint_once_then_hides_even_after_restart() {
     let mut t = T::new();
     assert_eq!(t.c.close_requested(), CloseOutcome::ShowHint);
-    assert_eq!(t.c.view().notice.as_deref(), Some(text::CLOSE_HINT));
+    assert_eq!(t.c.view().notice, Some(Notice::CloseHint.text()));
     assert!(t.c.has_close_hint());
     assert_eq!(t.c.close_requested(), CloseOutcome::Hide);
     t.cmd(Cmd::DismissNotice);
@@ -602,7 +603,7 @@ fn crash_recovery_and_corrupt_file_are_announced() {
     let mut t = t.reopen();
     let v = t.c.view();
     assert_eq!(v.status, Status::Paused);
-    assert_eq!(v.notice.as_deref(), Some(text::RECOVERED));
+    assert_eq!(v.notice, Some(Notice::Recovered.text()));
 
 }
 
@@ -637,7 +638,7 @@ fn sleep_notice_and_safety_net_pause() {
     t.pass(1000);
     let v = t.c.view();
     assert_eq!(v.status, Status::Paused);
-    assert_eq!(v.notice.as_deref(), Some(text::SLEEP_DETECTED));
+    assert_eq!(v.notice, Some(Notice::SleepDetected.text()));
 }
 
 #[test]
@@ -663,13 +664,13 @@ fn completion_marks_tray_until_seen() {
     assert!(t.c.completed_unseen, "D-08: 트레이 아이콘 모양을 바꿀 신호");
     t.cmd(Cmd::Toggle);
     assert!(!t.c.completed_unseen);
-    assert_eq!(t.c.timer_view().tray_tip, "Takt · 짧은 휴식 · 약 5분 남음");
+    assert_eq!(t.c.timer_view().tray_tip, format!("{APP_NAME} · 짧은 휴식 · 약 5분 남음"));
 }
 
 #[test]
 fn texts_for_title_and_tray() {
-    assert_eq!(text::window_title(Mode::Focus, Status::Paused, 61_000), "01:01 · 집중 일시정지 — Takt");
-    assert_eq!(text::tray_tip(Mode::ShortBreak, Status::Ready, 5 * MIN, Some(Mode::Focus)), "Takt · 집중 완료 · 짧은 휴식 준비");
+    assert_eq!(text::window_title(Mode::Focus, Status::Paused, 61_000), format!("01:01 · 집중 일시정지 — {APP_NAME}"));
+    assert_eq!(text::tray_tip(Mode::ShortBreak, Status::Ready, 5 * MIN, Some(Mode::Focus)), format!("{APP_NAME} · 집중 완료 · 짧은 휴식 준비"));
     assert_eq!(text::tray_status(Mode::Focus, Status::Running, 90_000), "집중 · 진행 중 · 약 2분 남음");
     assert_eq!(text::tray_status(Mode::Focus, Status::Paused, 90_000), "집중 · 일시정지 · 01:30");
 }
@@ -705,7 +706,7 @@ fn restore_latest_backup_after_quarantine() {
     std::fs::write(&db, b"broken broken broken broken broken broken").unwrap();
     let mut c = Controller::open(&db, clock.clone(), opts("2026-12-21"), kst).unwrap();
     let v = c.view();
-    assert!(v.notice.unwrap().starts_with(text::QUARANTINED_PREFIX));
+    assert!(v.notice.unwrap().starts_with("저장 파일을 열 수 없어"));
     assert_eq!(v.restore_offer.as_deref(), Some("백업(2026-12-20)에서 되살리기"), "가장 최근 백업");
     assert!(v.tasks.is_empty(), "누르기 전에는 새 파일 그대로");
     assert!(!backups.join("takt-2026-12-21.db").exists(), "격리한 날은 빈 파일을 백업하지 않음");
@@ -844,18 +845,18 @@ fn ac21_palette_start_stop_reset_use_the_same_rules() {
     assert_eq!(t.run(":start"), "");
     assert!(!t.c.palette_open(), "되면 닫힌다");
     assert_eq!(t.c.view().status, Status::Running);
-    assert_eq!(t.run(":start"), text::ALREADY_RUNNING, "시작은 멈추지 않는다");
+    assert_eq!(t.run(":start"), text::already_running(), "시작은 멈추지 않는다");
     assert_eq!(t.c.view().status, Status::Running);
     t.pass(5 * MIN);
     assert_eq!(t.run(":stop"), "");
     let v = t.c.view();
     assert_eq!((v.status, v.remaining_ms), (Status::Paused, 20 * MIN), "멈춤은 남은 시간을 버리지 않는다");
-    assert_eq!(t.run(":stop"), text::NOT_RUNNING);
+    assert_eq!(t.run(":stop"), text::not_running());
     assert_eq!(t.run(":start"), "");
     // 진행 중 집중을 버리는 명령은 단추와 같은 확인 질문(P-03)
     assert_eq!(t.run(":reset"), "");
     let v = t.c.view();
-    assert_eq!(v.confirm.as_deref(), Some(text::CONFIRM_DISCARD_FOCUS));
+    assert_eq!(v.confirm.as_deref(), Some(text::confirm_discard_focus()));
     assert_eq!((v.status, v.remaining_ms), (Status::Running, 20 * MIN));
     t.cmd(Cmd::ConfirmNo);
     assert_eq!(t.c.view().remaining_ms, 20 * MIN);
@@ -971,7 +972,7 @@ fn custom_colors_persist_and_reset() {
     assert_eq!(t.c.prefs().colors.get(Target::ShortBreak), None);
     t.cmd(Cmd::SetColorText { target: Target::Accent, text: "주황".into() });
     assert!(!t.c.last_ok);
-    assert_eq!(t.c.view().notice.as_deref(), Some(text::BAD_COLOR));
+    assert_eq!(t.c.view().notice.as_deref(), Some(text::bad_color()));
     assert_eq!(t.c.prefs().colors.get(Target::Accent), Some(Rgb(255, 0x88, 0)), "틀린 값은 바꾸지 않는다");
     t.cmd(Cmd::SetColorText { target: Target::Accent, text: "2f5f96".into() });
     assert_eq!(t.c.view().notice, None, "맞게 적으면 안내를 거둔다");

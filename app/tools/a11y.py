@@ -33,7 +33,7 @@ def dump(exe, args, tab_to=None):
         hwnd = None
         t0 = time.time()
         while time.time() - t0 < 15:
-            ws = [w for w in sl.windows([p.pid]) if "Takt" in w["title"]]
+            ws = [w for w in sl.windows([p.pid]) if sl.APP_NAME in w["title"]]
             if ws and probe.exists():
                 hwnd = ws[0]["hwnd"]
                 break

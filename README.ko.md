@@ -1,0 +1,69 @@
+# Takt
+
+[English](README.md)
+
+시작하기 쉽게 만든 Windows용 집중 타이머입니다. 열고 <kbd>Space</kbd>를 누르면 됩니다. 할 일을 먼저 고르지 않아도 됩니다.
+
+<img src="docs/images/ko-tasks.png" width="300" alt="메인 창: 25분 집중 타이머와 아래의 짧은 할 일 목록"> <img src="docs/images/ko-records.png" width="300" alt="기록 화면: 끝낸 집중 세션과 각각의 할 일"> <img src="docs/images/ko-settings.png" width="300" alt="설정 화면: 세션 길이와 자동 시작">
+
+그림에 나온 할 일은 지어낸 것입니다.
+
+## 할 수 있는 일
+
+- **집중, 짧은 휴식, 긴 휴식.** 기본은 25분, 5분, 15분이고 집중을 네 번 하면 긴 휴식입니다. 모두 바꿀 수 있고, −와 +로 이번 세션만 바꿀 수도 있습니다.
+- **할 일은 골라도 되고 안 골라도 됩니다.** 할 일을 누르면 그 할 일로 기록하고, 그냥 시작한 세션은 나중에 기록 화면에서 붙일 수 있습니다.
+- **끝까지 한 세션만 기록합니다.** 초기화한 세션은 기록하지 않습니다.
+- **절전한 시간은 세지 않습니다.** PC가 절전하거나 꺼지면 그 자리에서 일시정지합니다.
+- **방해하지 않습니다.** 창을 닫아도 트레이에서 계속 돕니다. 작은 플로팅 타이머를 다른 창 위에 띄워 둘 수도 있습니다.
+- **키보드만으로 쓸 수 있습니다.** 표준 키와 Vim 방식 키가 있습니다.
+- **라이트·다크 테마**가 있고, 모드마다 색을 정할 수 있습니다.
+- **한국어와 영어.** Windows의 기본 설정 언어를 따르고, 설정에서 고를 수 있습니다.
+
+## 지원하는 OS
+
+Windows 11(64비트). Windows 10에서는 확인하지 않았고, 리눅스와 맥용은 없습니다.
+
+## 설치
+
+아직 공개한 설치 파일이 없습니다. 지금은 [직접 빌드](#빌드)해서 씁니다.
+
+설치 프로그램은 지금 계정에만 설치하고 관리자 권한이 필요 없습니다. 코드 서명이 없어 처음 실행할 때 "Windows의 PC 보호" 창이 뜰 수 있습니다.
+
+## 단축키
+
+| 동작 | 표준 | Vim |
+|---|---|---|
+| 시작 · 일시정지 · 재개 | <kbd>Space</kbd> | <kbd>Space</kbd> |
+| 초기화 | <kbd>Ctrl</kbd>+<kbd>R</kbd> | <kbd>r</kbd> |
+| 할 일 추가 | <kbd>Ctrl</kbd>+<kbd>N</kbd> | <kbd>o</kbd> |
+| 플로팅 타이머 켜기 · 끄기 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | <kbd>f</kbd> |
+| 명령어 입력(`:timer 5` 등) | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> | <kbd>:</kbd> |
+| 모든 키 보기 | <kbd>F1</kbd> | <kbd>?</kbd> |
+
+Vim 키는 설정에서 끌 수 있습니다. 표준 키는 언제나 됩니다.
+
+## 저장하는 것
+
+할 일, 기록, 설정은 이 PC의 `%APPDATA%\Takt`에만 저장합니다. 계정, 사용 통계 수집, 업데이트 확인이 없고 인터넷에 연결하지 않습니다.
+
+- `takt.db`는 모든 내용이 든 SQLite 파일이고, `backups`에는 최근 3일의 사본이 있습니다.
+- 다른 PC로 옮기려면 앱을 끝낸 뒤 이 폴더를 복사하세요.
+- 앱을 제거해도 이 폴더는 남습니다. 필요 없으면 직접 지우세요.
+
+## 빌드
+
+Rust(MSVC)와 Visual Studio Build Tools의 C++ 구성 요소가 필요합니다.
+
+```
+cd app
+cargo test
+cargo build --release
+```
+
+결과는 `app\target\release\takt.exe`입니다. 설치 파일은 [Inno Setup 6](https://jrsoftware.org/isinfo.php)을 설치하고 `app` 폴더에서 `ISCC.exe installer\takt.iss`를 실행하면 만들어집니다.
+
+Rust와 [Slint](https://slint.dev/)로 만들었습니다. 개발 문서: [앱 코드와 시험 도구](app/README.md) · [기획](docs/PRD.md) · [결정 목록](docs/decisions.md).
+
+## 라이선스
+
+아직 정하지 않았습니다. 라이선스를 넣기 전까지 모든 권리를 보유합니다. 앱이 쓰는 라이브러리의 라이선스는 [`app/installer/licenses.txt`](app/installer/licenses.txt)에 있습니다.

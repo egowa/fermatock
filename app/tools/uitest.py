@@ -119,7 +119,7 @@ class Session:
         t0 = time.time()
         while time.time() - t0 < 5:
             for w in sl.windows([self.proc.pid], visible_only=False):
-                if w["title"].endswith("Takt") and w["class"] != "#32768":
+                if w["title"].endswith(sl.APP_NAME) and w["class"] != "#32768":
                     return w["hwnd"]
             time.sleep(0.1)
         raise Abort("Takt 창을 찾지 못함")

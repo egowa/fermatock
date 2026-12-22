@@ -5,7 +5,10 @@ fn main() {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("assets/icon.ico");
         // 작업 관리자·시작 앱 목록에 보이는 이름(기본값은 크레이트 설명문이라 길다)
-        res.set("ProductName", "Takt").set("FileDescription", "Takt").set("OriginalFilename", "takt.exe");
+        let name = std::env::var("APP_NAME").expect(".cargo/config.toml의 APP_NAME");
+        res.set("ProductName", &name).set("FileDescription", &name).set("OriginalFilename", "takt.exe");
+        // 설치 프로그램이 데이터 폴더 이름을 여기서 읽는다(installer/takt.iss)
+        res.set("InternalName", &std::env::var("APP_ID").expect(".cargo/config.toml의 APP_ID"));
         res.compile().expect("아이콘 리소스");
     }
 }

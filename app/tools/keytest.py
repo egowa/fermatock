@@ -57,7 +57,7 @@ class Run:
         self.hwnd = None
         t0 = time.time()
         while time.time() - t0 < 15:
-            ws = [w for w in sl.windows([self.p.pid]) if "Takt" in w["title"]]
+            ws = [w for w in sl.windows([self.p.pid]) if sl.APP_NAME in w["title"]]
             if ws and self.probe.exists():
                 self.hwnd = ws[0]["hwnd"]
                 break
