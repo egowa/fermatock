@@ -86,6 +86,12 @@ def window_pid(hwnd):
     u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     return pid.value
 
+# 4단계 뒤에 화면 낭독기용 이름이 바뀐 단추: (옛 이름, 역할) → (새 이름의 앞부분, 역할)
+RENAMED = {**{(x, "Button"): x + " (" for x in ("시작", "일시정지", "재개", "초기화", "계속하기", "실행 취소")},
+           **{(x, "Button"): x + ": " for x in ("위로", "아래로", "수정", "삭제", "할당", "기록 삭제")},
+           ("완료", "CheckBox"): "완료: ", ("변경", "Button"): "할당 변경: ",
+           ("기록", "Button"): "기록 화면", ("설정", "Button"): "설정 화면", ("할 일", "Button"): "할 일 화면으로"}
+
 
 class Session:
     def __init__(self, exe, shots):
@@ -169,6 +175,10 @@ class Session:
         return out
 
     def find(self, name, typ=None, prefix=False, within=None, nth=0):
+        if (name, typ) in RENAMED:
+            name, prefix = RENAMED[(name, typ)], True
+        elif typ == "TabItem":
+            prefix = True  # 고른 탭은 이름 뒤에 ", 선택됨"이 붙는다
         els = [e for e in self.elements()
                if (e["name"].startswith(name) if prefix else e["name"] == name)
                and (typ is None or e["type"].endswith(typ))

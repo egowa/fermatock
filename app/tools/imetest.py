@@ -155,12 +155,10 @@ def run(exe, lang, out, step):
         m.keys(["esc"])
         time.sleep(0.3)
         m.keys("j")
-        time.sleep(0.3)
-        s = a.last()
-        moved = not s["typing"] and s["cursor"] is not None
+        moved = a.probe(lambda s: not s["typing"] and s["cursor"] > 0, 2) is not None  # 고른 할 일이 없으면 -1
         m.keys("dd")
-        time.sleep(0.4)
-        step(f"{lang}: 입력 칸 밖에서는 같은 키로 이동·삭제", moved and len(titles()) == count - 1, titles())
+        gone = a.probe(lambda s: len(s["tasks"]) == count - 1, 2) is not None
+        step(f"{lang}: 입력 칸 밖에서는 같은 키로 이동·삭제", moved and gone, titles())
     except mt.Abort as e:
         step(f"{lang}: 중단", False, str(e))
     finally:

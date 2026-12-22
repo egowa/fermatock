@@ -155,7 +155,8 @@ def ime_set(on, conversion):
 
 
 def uia(pid):
-    out = subprocess.run(["powershell", "-NoProfile", "-File", UIA, str(pid)], capture_output=True, timeout=60)
+    handles = [str(w["hwnd"]) for w in sl.windows([pid])]
+    out = subprocess.run(["powershell", "-NoProfile", "-File", UIA, str(pid), *handles], capture_output=True, timeout=60)
     txt = out.stdout.decode("utf-8", "replace").strip()
     if not txt:
         return []
