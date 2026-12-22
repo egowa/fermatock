@@ -5,11 +5,11 @@ use crate::colors::{CustomColors, Rgb, Target};
 use takt_core::{Lang, SoundCue};
 use takt_platform::sound::Voice;
 use takt_store::Store;
+pub use takt_store::K_VIM;
 
 pub const K_THEME: &str = "ui.theme";
 /// 화면 언어: `system`(기본) 또는 언어 이름(`ko`, `en`).
 pub const K_LANG: &str = "ui.lang";
-pub const K_VIM: &str = "ui.vim";
 pub const K_CLOSE: &str = "ui.close";
 pub const K_SOUND_ON: &str = "sound.on";
 pub const K_VOLUME: &str = "sound.volume";
@@ -80,7 +80,7 @@ pub struct Prefs {
     pub theme: ThemePref,
     /// 화면 언어. `None`이면 시스템 언어를 따른다(기본).
     pub lang: Option<Lang>,
-    /// Vim 키(D-05: 지금은 기본 ON).
+    /// Vim 키(D-05: 기본 꺼짐).
     pub vim: bool,
     pub close: CloseAction,
     pub sound_on: bool,
@@ -102,7 +102,7 @@ impl Default for Prefs {
         Prefs {
             theme: ThemePref::System,
             lang: None,
-            vim: true,
+            vim: false,
             close: CloseAction::Tray,
             sound_on: true,
             volume: DEFAULT_VOLUME,
@@ -135,7 +135,9 @@ impl Prefs {
         Prefs {
             theme: get(K_THEME).and_then(|v| ThemePref::from_id(&v)).unwrap_or(d.theme),
             lang: get(K_LANG).and_then(|v| Lang::from_id(&v)),
-            vim: flag(K_VIM, d.vim),
+            // 새 저장 파일에는 처음부터 0이 적혀 있다(takt_store). 값이 없는 파일은 기본이 켜짐이던 때 만든 것이라
+            // 쓰던 대로 켜 둔다.
+            vim: flag(K_VIM, true),
             close: match get(K_CLOSE).as_deref() {
                 Some("quit") => CloseAction::Quit,
                 Some("tray") => CloseAction::Tray,

@@ -74,6 +74,7 @@ fn fresh_open_creates_schema_with_wal_and_foreign_keys() {
     }
     assert_eq!(s.integrity_check().unwrap(), "ok");
     assert_eq!(s.load_timer().unwrap(), None, "처음에는 저장된 타이머 상태가 없다");
+    assert_eq!(s.get_setting(takt_store::K_VIM).unwrap().as_deref(), Some("0"), "새 파일은 Vim 키가 꺼짐");
 }
 
 #[test]

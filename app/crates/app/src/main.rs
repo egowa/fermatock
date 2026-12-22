@@ -26,6 +26,7 @@
 //! 자동 실행 설정을 보이지 않는다: 시험이 사용자의 자동 실행을 건드리지 않게).
 //! 새 버전 확인은 `--data`를 준 실행에서는 하지 않는다. 가짜 서버로 하는 시험은 `update-test`를 켜고 빌드한 실행 파일로만 한다(docs/13).
 //! `TAKT_LANG`은 `--lang`과 같다(시험 도구가 화면 글자를 한국어로 견주므로 시험할 때 켠다).
+//! `TAKT_VIM=1`이면 `--data`를 준 실행에서 Vim 키를 켠다(기본은 꺼짐. 글자 키로 시험하는 도구가 켠다).
 //! `TAKT_SILENT=1`이면 알림음을 세기만 하고 울리지 않는다.
 
 slint::include_modules!();
@@ -1249,6 +1250,9 @@ fn main() -> Result<(), slint::PlatformError> {
         // 다시 열어 복원 경로를 그대로 탄다
         let opts = Options::default();
         ctl = Controller::open(&db_path, SystemClock, opts, takt_platform::to_local).expect("reopen demo");
+    }
+    if arg(&args, "--data").is_some() && std::env::var("TAKT_VIM").is_ok_and(|v| v == "1") {
+        ctl.handle(Cmd::SetVim(true));
     }
     // 자동 실행(6-4): 다른 데이터 폴더로 돌리는 시험·시연에서는 진짜 Run 키를 다루지 않는다.
     let autostart = autostart_entry(&args);

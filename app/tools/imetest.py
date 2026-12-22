@@ -48,7 +48,7 @@ def use_layout(hwnd, hkl):
 
 
 def run(exe, lang, out, step):
-    os.environ.update(TAKT_LANG=lang, TAKT_PROBE_POLL="1", TAKT_SILENT="1")
+    os.environ.update(TAKT_LANG=lang, TAKT_VIM="1", TAKT_PROBE_POLL="1", TAKT_SILENT="1")
     n = CASES[lang]
     (tag, conv), (keys, want) = n["ime"], n["type"]
     hkl = layouts().get(tag)

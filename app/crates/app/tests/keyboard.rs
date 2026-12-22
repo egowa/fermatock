@@ -36,6 +36,13 @@ impl T {
         T { dir, clock, c }
     }
 
+    /// Vim 키를 켠 상태.
+    fn vim() -> T {
+        let mut t = T::new();
+        t.c.handle(Cmd::SetVim(true));
+        t
+    }
+
     fn reopen(mut self) -> T {
         let tmp = self.dir.join("swap.db");
         let old = std::mem::replace(&mut self.c, Controller::open(&tmp, self.clock.clone(), Options::default(), utc).unwrap());
@@ -238,8 +245,7 @@ fn p10_two_key_sequences_need_both_keys_within_one_second() {
 
 #[test]
 fn ac15_standard_keys_only_flow() {
-    let mut t = T::new();
-    t.c.handle(Cmd::SetVim(false));
+    let mut t = T::new(); // 기본이 표준 키다
     // 시작 · 정지
     assert_eq!(t.key("Space"), KeyOutcome::Handled);
     assert_eq!(t.c.view().status, Status::Running);
@@ -302,8 +308,7 @@ fn ac15_standard_keys_only_flow() {
 
 #[test]
 fn ac15_vim_keys_flow() {
-    let mut t = T::new();
-    assert!(t.c.prefs().vim, "D-05: Vim 기본 ON");
+    let mut t = T::vim();
     t.key("Space");
     assert_eq!(t.c.view().status, Status::Running);
     t.key("Space");
@@ -367,7 +372,7 @@ fn ac15_vim_keys_flow() {
 
 #[test]
 fn p08_vim_keys_work_while_hangul_input_is_on() {
-    let mut t = T::new();
+    let mut t = T::vim();
     t.add("가");
     t.add("나");
     // 한글 입력기가 켜진 채(글자는 자모, 물리 키는 모름 = 가장 나쁜 경우)
@@ -392,7 +397,7 @@ fn p08_vim_keys_work_while_hangul_input_is_on() {
 #[test]
 fn ac16_typing_context_is_not_routed_and_escape_rules() {
     // 입력 칸 안의 글자는 화면이 controller로 넘기지 않는다(main.slint: typing이면 Esc만). 여기서는 Esc 규칙을 본다.
-    let mut t = T::new();
+    let mut t = T::vim();
     let id = t.add("원래");
     // Vim: 수정 중 Esc = 저장(01 문서 3.4절)
     t.c.handle(Cmd::BeginEdit(id));
@@ -422,7 +427,7 @@ fn ac16_typing_context_is_not_routed_and_escape_rules() {
 
 #[test]
 fn p09_escape_chain_help_confirm_page_selection_cursor() {
-    let mut t = T::new();
+    let mut t = T::vim();
     let a = t.add("가");
     t.c.handle(Cmd::ClickTask(a)); // 선택 + 커서
     t.key("Space");
@@ -457,7 +462,7 @@ fn p09_escape_chain_help_confirm_page_selection_cursor() {
 
 #[test]
 fn p10_list_keys_only_on_tasks_page_and_cursor_survives_done_view() {
-    let mut t = T::new();
+    let mut t = T::vim();
     t.add("가");
     t.add("나");
     t.key(",");
@@ -485,9 +490,9 @@ fn prefs_defaults_and_persist_across_restart() {
     let mut t = T::new();
     let d = Prefs::default();
     assert_eq!(t.c.prefs(), &d);
-    assert_eq!((d.theme, d.vim, d.close, d.sound_on, d.volume), (ThemePref::System, true, CloseAction::Tray, true, 70));
+    assert_eq!((d.theme, d.vim, d.close, d.sound_on, d.volume), (ThemePref::System, false, CloseAction::Tray, true, 70));
     t.c.handle(Cmd::SetTheme(ThemePref::Dark));
-    t.c.handle(Cmd::SetVim(false));
+    t.c.handle(Cmd::SetVim(true));
     t.c.handle(Cmd::SetCloseAction(CloseAction::Quit));
     t.c.handle(Cmd::SetSoundOn(false));
     t.c.handle(Cmd::Volume(-3));
@@ -495,7 +500,7 @@ fn prefs_defaults_and_persist_across_restart() {
     t.c.handle(Cmd::SetVoice { cue: SoundCue::BreakDone, voice: Voice::Beep });
     let mut t = t.reopen();
     let p = t.c.prefs().clone();
-    assert_eq!((p.theme, p.vim, p.close, p.sound_on, p.volume), (ThemePref::Dark, false, CloseAction::Quit, false, 40));
+    assert_eq!((p.theme, p.vim, p.close, p.sound_on, p.volume), (ThemePref::Dark, true, CloseAction::Quit, false, 40));
     assert_eq!((p.focus_voice, p.break_voice), (Voice::Glass, Voice::Beep));
     // 음량은 0~100, 10% 칸
     for _ in 0..20 {
@@ -508,6 +513,30 @@ fn prefs_defaults_and_persist_across_restart() {
     assert_eq!(t.c.prefs().volume, 0);
     // 타이머 설정·상태는 건드리지 않는다
     assert_eq!(t.c.view().settings, takt_core::Settings::default());
+}
+
+#[test]
+fn d05_vim_is_off_in_new_files_and_unchanged_in_existing_ones() {
+    // 새로 설치: 꺼짐. 글자 키는 아무것도 하지 않고 표준 키는 된다. 다시 열어도 그대로
+    let mut t = T::new().reopen();
+    assert!(!t.c.prefs().vim);
+    t.add("가");
+    assert_eq!(t.key("j"), KeyOutcome::Ignored);
+    assert_eq!(t.key("o"), KeyOutcome::Ignored);
+    assert_eq!(t.key("Ctrl+N"), KeyOutcome::FocusAdd);
+    // 켜거나 끈 것은 저장된 대로
+    let mut t = T::vim().reopen();
+    assert!(t.c.prefs().vim);
+    t.c.handle(Cmd::SetVim(false));
+    let mut t = t.reopen();
+    assert!(!t.c.prefs().vim);
+    // 기본이 켜짐이던 때 만들었고 설정을 한 번도 바꾸지 않은 파일(값이 없음): 켜진 채로, 다른 설정을 바꿔도 그대로
+    t.c.service().store().conn().execute("DELETE FROM settings WHERE key = 'ui.vim'", []).unwrap();
+    let mut t = t.reopen();
+    assert!(t.c.prefs().vim);
+    t.c.handle(Cmd::SetTheme(ThemePref::Dark));
+    let t = t.reopen();
+    assert!(t.c.prefs().vim);
 }
 
 #[test]
@@ -617,7 +646,7 @@ fn ac18_preview_plays_chosen_voice_even_when_off() {
 
 #[test]
 fn click_on_start_and_reset_buttons_by_mouse_and_key() {
-    let mut t = T::new();
+    let mut t = T::vim();
     assert!(t.c.prefs().click_on, "기본 켜짐");
     // 마우스로 시작 단추
     t.c.handle(Cmd::Press(ClickKey::Start));
@@ -678,7 +707,7 @@ fn click_off_or_volume_zero_is_silent_but_button_still_works() {
 
 #[test]
 fn stage6_float_and_palette_keys() {
-    let mut t = T::new();
+    let mut t = T::vim();
     for k in ["Ctrl+Shift+F", "f"] {
         let before = t.c.float_visible();
         assert_eq!(t.key(k), KeyOutcome::Handled, "{}", k);

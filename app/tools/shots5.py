@@ -29,7 +29,7 @@ def crop_frame(hwnd, path):
 
 
 def shot(exe, out, name, args, keys=(), wait=1.0):
-    r = kt.Run(exe, args)
+    r = kt.Run(exe, args, vim=bool(keys))
     try:
         if keys:
             r.key(*keys, wait=0.4)

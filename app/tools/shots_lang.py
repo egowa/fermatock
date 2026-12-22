@@ -78,7 +78,7 @@ def shot(exe, out, lang, name, tag=""):
         from floattest import App
         r = App(exe, mixed_data(exe), extra)
     else:
-        r = kt.Run(exe, extra)
+        r = kt.Run(exe, extra, vim=bool(keys))
     try:
         if size:
             rc = kt.sl.wt.RECT()

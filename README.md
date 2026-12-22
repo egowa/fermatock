@@ -17,7 +17,7 @@ The tasks in these pictures are made up.
 - **Only finished sessions count.** A session you reset isn't recorded.
 - **Sleep doesn't count.** If your PC sleeps or shuts down, the session is paused where it was.
 - **Stays out of the way.** The timer keeps running in the tray after you close the window. A small floating timer can stay on top of other windows.
-- **Works from the keyboard,** with standard keys and Vim-style keys.
+- **Works from the keyboard,** with standard keys. You can also turn on Vim-style keys.
 - **Light and dark themes,** and your own color for each mode.
 - **Discord status, if you want it.** Turn it on in Settings to show people on Discord that you're focusing or on a break, and the time left. It's off by default.
 - **Tells you about new versions.** A small dot appears next to Settings, but never in the middle of a focus session. You can turn the check off.
@@ -44,7 +44,7 @@ The installer adds the app for your account only and doesn't need administrator 
 | Commands, such as `:timer 5` | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> | <kbd>:</kbd> |
 | Show all shortcuts | <kbd>F1</kbd> | <kbd>?</kbd> |
 
-You can turn off the Vim keys in Settings. The standard keys always work.
+The Vim keys are off by default. You can turn them on in Settings. The standard keys always work.
 
 ## Your data
 

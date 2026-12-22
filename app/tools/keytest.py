@@ -14,6 +14,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import winproc as sl  # noqa: E402
 
+os.environ["TAKT_VIM"] = "1"  # 새 저장 파일은 Vim 키가 꺼져 있다. 글자 키로 시험하므로 켠다
+
 u32 = ctypes.windll.user32
 u32.PostMessageW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
 u32.MapVirtualKeyW.argtypes = [wt.UINT, wt.UINT]
@@ -49,10 +51,10 @@ def post_text(hwnd, text):
 
 
 class Run:
-    def __init__(self, exe, extra=()):
+    def __init__(self, exe, extra=(), vim=True):
         self.data = Path(tempfile.mkdtemp(prefix="takt-key-"))
         self.probe = self.data / "probe.json"
-        env = dict(os.environ, TAKT_PROBE=str(self.probe), TAKT_PROBE_POLL="1", TAKT_SILENT="1")
+        env = dict(os.environ, TAKT_PROBE=str(self.probe), TAKT_PROBE_POLL="1", TAKT_SILENT="1", TAKT_VIM="1" if vim else "0")
         self.p = subprocess.Popen([exe, "--data", str(self.data), *extra], env=env)
         self.hwnd = None
         t0 = time.time()
@@ -109,7 +111,7 @@ def main():
         check("Space → 집중 진행(AC-01)", s["status"] == "running", s["status"])
         s = r.key("Space")
         check("Space → 일시정지", s["status"] == "paused", s["status"])
-        # Vim(기본 ON): o → 추가 칸, 글자, Enter, Esc
+        # Vim(켜고 시작): o → 추가 칸, 글자, Enter, Esc
         s = r.key("o")
         check("o → 할 일 추가 칸(Insert)", s["typing"] and "할 일 추가" in s["focus"], s["focus"])
         s = r.text("jkrdo report")

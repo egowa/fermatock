@@ -135,6 +135,8 @@ const K_LONG: &str = "timer.long_break_ms";
 const K_INTERVAL: &str = "timer.long_break_interval";
 const K_AUTO_BREAKS: &str = "timer.auto_start_breaks";
 const K_AUTO_FOCUS: &str = "timer.auto_start_focus";
+/// Vim 키 켜기. 1/0. 새 파일에는 0을 적는다. 값이 없으면 기본이 켜짐이던 때 만든 파일이다(D-05).
+pub const K_VIM: &str = "ui.vim";
 
 pub struct Store {
     conn: Connection,
@@ -167,6 +169,9 @@ impl Store {
             Ok((store, from)) => {
                 report.migrated_from = from.filter(|v| *v > 0 && existed);
                 report.version = migrations.len() as u32;
+                if report.created {
+                    store.set_setting(K_VIM, "0")?;
+                }
                 Ok((store, report))
             }
             Err(OpenFail::TooNew(found)) => Err(StoreError::TooNew { found, supported: migrations.len() as u32 }),
@@ -182,6 +187,7 @@ impl Store {
                 report.version = migrations.len() as u32;
                 report.quarantined = Some(moved);
                 report.quarantine_reason = Some(reason);
+                store.set_setting(K_VIM, "0")?;
                 Ok((store, report))
             }
         }

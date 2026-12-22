@@ -15,7 +15,7 @@ Windows용 집중 타이머의 코드다. 설계와 검증 기록: [코어](../d
 ## 자주 쓰는 명령 (PowerShell, `app` 폴더에서)
 
 ```
-cargo test                                   # 전체 테스트 264개
+cargo test                                   # 전체 테스트 265개
 cargo build --release                        # target\release\fermatock.exe (약 14 MiB, 처음 빌드 5분 안팎)
 py -3 tools\release.py                       # 배포용: 같은 빌드에 PC 경로를 지우고 남은 것이 없는지 검사
 .\target\release\fermatock.exe                    # 실제 앱(데이터 %APPDATA%\<APP_ID>)

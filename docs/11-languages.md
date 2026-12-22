@@ -49,7 +49,7 @@ Discord 활동에 보이는 이름은 앱이 보내지 않고 Discord 개발자 
 5. 사용 설명 `app/installer/guide.<저장 이름>.html`을 만들고 `setup.iss`의 `[Files]`에 더한다. 없으면 앱은 영어 설명을 연다. 설치 화면은 `setup.iss`의 `[Languages]`와 `[CustomMessages]`에 더한다.
 6. `py -3 tools\shots_lang.py <fermatock.exe> <폴더> <저장 이름>`으로 가장 좁은 창까지 잘리는 글자가 없는지 본다. 설정에서 한 줄이라도 창보다 넓으면 그 화면의 오른쪽 전체가 밀려 잘리므로, 그 줄의 번역을 줄인다.
 7. `tests/languages.rs`의 용어 표와 글자 검사, `tools/winproc.py`의 `LANGS`에 더하고, 아래 용어표에 칸을 더한다.
-8. 다 된 뒤에 `README.md`, `README.ko.md`와 사용 설명의 언어 안내를 고친다.
+8. 다 된 뒤에 `README.<언어>.md`를 만들고, 모든 `README*.md` 맨 위의 언어 링크와 "다섯 언어" 안내, 사용 설명의 언어 안내를 고친다.
 
 ## 6. 용어표
 

@@ -13,7 +13,7 @@ from motion import grab  # noqa: E402
 
 
 def shot(exe, out, name, args, keys=(), wait=1.0):
-    r = kt.Run(exe, args)
+    r = kt.Run(exe, args, vim=bool(keys))
     try:
         time.sleep(0.8)
         for k in keys:
