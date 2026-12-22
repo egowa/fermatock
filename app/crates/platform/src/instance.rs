@@ -100,6 +100,7 @@ mod imp {
 
     const ERROR_ALREADY_EXISTS: u32 = 183;
     const ERROR_PIPE_CONNECTED: u32 = 535;
+    const ERROR_NO_DATA: u32 = 232;
     const INVALID_HANDLE: isize = -1;
 
     fn wide(s: &str) -> Vec<u16> {
@@ -163,8 +164,9 @@ mod imp {
                     std::thread::sleep(std::time::Duration::from_millis(200));
                     continue;
                 }
-                let connected =
-                    unsafe { ConnectNamedPipe(h, std::ptr::null_mut()) } != 0 || unsafe { GetLastError() } == ERROR_PIPE_CONNECTED;
+                // 기다리기 전에 이미 붙었거나(PIPE_CONNECTED), 명령을 쓰고 끊기까지 했을 수 있다(NO_DATA). 쓴 것은 남아 있으니 읽는다.
+                let connected = unsafe { ConnectNamedPipe(h, std::ptr::null_mut()) } != 0
+                    || matches!(unsafe { GetLastError() }, ERROR_PIPE_CONNECTED | ERROR_NO_DATA);
                 if connected {
                     let mut data = Vec::new();
                     let mut buf = [0u8; 1024];

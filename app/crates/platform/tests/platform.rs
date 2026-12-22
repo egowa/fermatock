@@ -140,3 +140,27 @@ fn quit_and_wait_waits_for_the_first_instance() {
     assert!(t0.elapsed() >= Duration::from_millis(300), "끝날 때까지 기다림");
     app.join().unwrap();
 }
+
+/// 보낸 명령은 빠짐없이 닿는다. 여럿이 잇달아 보내면, 첫 실행이 기다리기 시작하기도 전에 보내고 끊은 것이 섞인다.
+#[test]
+fn commands_sent_in_a_burst_all_arrive() {
+    use takt_platform::{instance_name, send_to_first, serve_commands};
+    let name = instance_name(std::path::Path::new(&format!("C:/takt-test-burst/{}/takt.db", std::process::id())));
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    serve_commands(&name, Box::new(move |c| drop(tx.send(c)))).unwrap();
+    let senders: Vec<_> = (0..8)
+        .map(|t| {
+            let n = name.clone();
+            std::thread::spawn(move || (0..40).map(|i| format!("{}-{}", t, i)).filter(|c| send_to_first(&n, c)).collect::<Vec<_>>())
+        })
+        .collect();
+    let mut sent: Vec<String> = senders.into_iter().flat_map(|s| s.join().unwrap()).collect();
+    let mut got = Vec::new();
+    while let Ok(c) = rx.recv_timeout(std::time::Duration::from_millis(500)) {
+        got.push(c);
+    }
+    sent.sort();
+    got.sort();
+    assert!(sent.len() > 200, "보낸 것이 너무 적음: {}", sent.len());
+    assert_eq!(got, sent, "보냈다고 한 명령이 사라짐");
+}
