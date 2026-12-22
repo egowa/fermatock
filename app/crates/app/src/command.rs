@@ -1,7 +1,7 @@
 //! 명령어 팔레트(6-2): 글자 한 줄 → [`Command`]. 실행은 controller가 GUI와 같은 [`crate::Cmd`]·`Action`으로 한다(NFR-03).
 //!
 //! - 맨 앞의 ':'는 있어도 없어도 된다. 다른 명령과 겹치지 않을 만큼만 적어도 된다(`:q`, `:t 5`).
-//! - 한글 입력 상태로 명령을 쳐도 같은 자리의 영문 키로 읽는다(P-08과 같은 규칙). `:add` 뒤의 제목은 그대로 둔다.
+//! - 한글 입력 상태로 명령을 쳐도 같은 자리의 영문 키로 읽는다(P-08과 같은 규칙). 전각 글자와 전각 빈칸도 읽는다. `:add` 뒤의 제목은 그대로 둔다.
 
 use crate::keymap::jamo_to_latin;
 use takt_core::lang::{msg, pick, Msg};
@@ -95,12 +95,17 @@ pub fn hangul_to_keys(s: &str) -> String {
     out
 }
 
+/// 일본어·중국어 입력기가 넣는 전각 글자("：ｔ５")를 반각으로.
+fn half_width(s: &str) -> String {
+    s.chars().map(|c| if matches!(c, '！'..='～') { char::from_u32(c as u32 - 0xFEE0).unwrap_or(c) } else { c }).collect()
+}
+
 /// 명령 이름과 나머지.
 fn split(line: &str) -> (String, &str) {
     let l = line.trim_start();
-    let l = l.strip_prefix(':').unwrap_or(l).trim_start();
+    let l = l.strip_prefix([':', '：']).unwrap_or(l).trim_start();
     let (word, rest) = l.split_once(char::is_whitespace).unwrap_or((l, ""));
-    (hangul_to_keys(word).to_ascii_lowercase(), rest.trim())
+    (hangul_to_keys(&half_width(word)).to_ascii_lowercase(), rest.trim())
 }
 
 /// 지금 적은 글자에 맞는 명령들(목록에 보일 순서).
@@ -139,7 +144,9 @@ pub fn parse(line: &str) -> Result<Option<Command>, String> {
     }
     Ok(Some(match spec.name {
         "timer" => {
-            let number = ["분", "min", "m"].iter().find_map(|unit| rest.strip_suffix(unit)).unwrap_or(rest);
+            let rest = half_width(rest);
+            // 목록에 보이는 단위를 그대로 따라 적어도 된다. "分"은 "分钟"보다 뒤에.
+            let number = ["분", "min", "m", "分钟", "分鐘", "分間", "分"].iter().find_map(|unit| rest.strip_suffix(unit)).unwrap_or(&rest);
             let min = number.trim().parse::<i64>().ok();
             let ok = min.filter(|m| (takt_core::settings::MIN_MINUTES..=takt_core::settings::MAX_MINUTES).contains(m));
             Command::Timer(ok.ok_or(pick("분을 1~180 사이로 적으세요. 예: :timer 5", "Enter 1 to 180 minutes, like :timer 5"))?)

@@ -62,26 +62,58 @@ OutputDir={#OutDir}
 OutputBaseFilename={#OutName}-{#Ver}
 Compression=lzma2/max
 SolidCompression=yes
-; 묻지 않고 Windows 표시 언어를 따른다. 한국어가 아니면 맨 위의 영어.
+; 묻지 않고 Windows 표시 언어를 따른다. 아래에 없는 언어면 맨 위의 영어. 홍콩·마카오는 번체, 싱가포르는 간체가 된다.
 ShowLanguageDialog=no
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"
+Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
+; 중국어 문구 파일은 Inno Setup에 들어 있지 않아 직접 옮겼다.
+Name: "zh_CN"; MessagesFile: "compiler:Default.isl,lang\zh-CN.isl"
+Name: "zh_TW"; MessagesFile: "compiler:Default.isl,lang\zh-TW.isl"
+
+[LangOptions]
+ja.DialogFontName=Yu Gothic UI
+ja.WelcomeFontName=Yu Gothic UI
 
 [CustomMessages]
+; 함께 설치한 사용 설명 중 이 언어의 것
+en.Guide=guide.en.html
+ko.Guide=guide.ko.html
+ja.Guide=guide.ja.html
+zh_CN.Guide=guide.zh-CN.html
+zh_TW.Guide=guide.zh-TW.html
 en.DesktopIcon=Create a desktop shortcut
 ko.DesktopIcon=바탕 화면에 바로 가기 만들기
+ja.DesktopIcon=デスクトップにショートカットを作成
+zh_CN.DesktopIcon=创建桌面快捷方式
+zh_TW.DesktopIcon=建立桌面捷徑
 en.RunApp=Start {#AppName}
 ko.RunApp={#AppName} 실행
+ja.RunApp={#AppName}を起動
+zh_CN.RunApp=启动 {#AppName}
+zh_TW.RunApp=啟動 {#AppName}
 en.ShowGuide=Open the user guide
 ko.ShowGuide=사용 설명 보기
+ja.ShowGuide=使い方ガイドを開く
+zh_CN.ShowGuide=打开使用说明
+zh_TW.ShowGuide=開啟使用說明
 en.CannotQuitInstall={#AppName} is still running and couldn't be closed. Right-click the tray icon, choose Quit, and run the installer again.
 ko.CannotQuitInstall=실행 중인 {#AppName} 앱을 끝내지 못했습니다. 트레이 아이콘을 오른쪽 클릭해 "종료"를 누른 뒤 다시 설치하세요.
+ja.CannotQuitInstall=起動中の{#AppName}を終了できませんでした。トレイアイコンを右クリックして「終了」を選んでから、もう一度インストールしてください。
+zh_CN.CannotQuitInstall={#AppName} 正在运行，无法将其关闭。请右键点击托盘图标，选择“退出”，然后重新安装。
+zh_TW.CannotQuitInstall={#AppName} 正在執行，無法將其關閉。請在系統匣圖示上按右鍵，選擇「結束」，再重新安裝。
 en.CannotQuitUninstall={#AppName} is still running and couldn't be closed. Right-click the tray icon, choose Quit, and uninstall again.
 ko.CannotQuitUninstall=실행 중인 {#AppName} 앱을 끝내지 못했습니다. 트레이 아이콘을 오른쪽 클릭해 "종료"를 누른 뒤 다시 제거하세요.
+ja.CannotQuitUninstall=起動中の{#AppName}を終了できませんでした。トレイアイコンを右クリックして「終了」を選んでから、もう一度アンインストールしてください。
+zh_CN.CannotQuitUninstall={#AppName} 正在运行，无法将其关闭。请右键点击托盘图标，选择“退出”，然后重新卸载。
+zh_TW.CannotQuitUninstall={#AppName} 正在執行，無法將其關閉。請在系統匣圖示上按右鍵，選擇「結束」，再重新解除安裝。
 en.Uninstalled={#AppName} was uninstalled.%n%nYour tasks and history were kept. To delete them too, delete this folder:
 ko.Uninstalled={#AppName} 앱을 제거했습니다.%n%n할 일과 기록은 남겨 두었습니다. 지우려면 아래 폴더를 직접 지우세요.
+ja.Uninstalled={#AppName}をアンインストールしました。%n%nタスクと記録は残してあります。削除するには、次のフォルダーを削除してください。
+zh_CN.Uninstalled={#AppName} 已卸载。%n%n任务和记录仍然保留。如需删除，请手动删除以下文件夹：
+zh_TW.Uninstalled={#AppName} 已解除安裝。%n%n任務和紀錄仍然保留。如需刪除，請自行刪除下列資料夾：
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"; Flags: unchecked
@@ -90,6 +122,9 @@ Name: "desktopicon"; Description: "{cm:DesktopIcon}"; Flags: unchecked
 Source: "{#Exe}"; DestDir: "{app}"; DestName: "{#ExeName}"; Flags: ignoreversion
 Source: "guide.en.html"; DestDir: "{app}"; Flags: ignoreversion
 Source: "guide.ko.html"; DestDir: "{app}"; Flags: ignoreversion
+Source: "guide.ja.html"; DestDir: "{app}"; Flags: ignoreversion
+Source: "guide.zh-CN.html"; DestDir: "{app}"; Flags: ignoreversion
+Source: "guide.zh-TW.html"; DestDir: "{app}"; Flags: ignoreversion
 Source: "licenses.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
@@ -103,7 +138,7 @@ Name: "{userdesktop}\{#AppTitle}"; Filename: "{app}\{#ExeName}"; Parameters: "{#
 
 [Run]
 Filename: "{app}\{#ExeName}"; Parameters: "{#ExtraArgs}"; Description: "{cm:RunApp}"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\guide.{language}.html"; Description: "{cm:ShowGuide}"; Flags: shellexec nowait postinstall skipifsilent unchecked
+Filename: "{app}\{cm:Guide}"; Description: "{cm:ShowGuide}"; Flags: shellexec nowait postinstall skipifsilent unchecked
 
 [Code]
 const
@@ -153,6 +188,9 @@ begin
     DeleteFile(OldDir + '\guide.html');
     DeleteFile(OldDir + '\guide.en.html');
     DeleteFile(OldDir + '\guide.ko.html');
+    DeleteFile(OldDir + '\guide.ja.html');
+    DeleteFile(OldDir + '\guide.zh-CN.html');
+    DeleteFile(OldDir + '\guide.zh-TW.html');
     DeleteFile(OldDir + '\licenses.txt');
     DeleteFile(OldDir + '\LICENSE.txt');
     if CompareText(ExtractFileDir(OldUninstaller), OldDir) = 0 then begin

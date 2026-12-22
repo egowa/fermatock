@@ -1,11 +1,12 @@
 """언어별 화면 그림: 같은 화면을 언어마다 찍어, 글자가 잘리거나 겹치지 않는지 견준다.
 자기 창만 찍는다(PrintWindow). 임시 데이터 폴더의 지어낸 할 일만 나오고, 띄운 창만 끝낸다.
 
-    py -3 tools/shots_lang.py <fermatock.exe> <출력 폴더> [언어 ...=ko en]
+    py -3 tools/shots_lang.py <fermatock.exe> <출력 폴더> [언어 ...=모든 언어] [--only 그림 이름,...] [--scale 1.5]
 
-그림 이름은 <언어>-<화면>.png. narrow-는 창을 가장 좁게 줄인 것, tall-은 스크롤하는 화면을 다 보이게 늘린 것.
+--scale은 화면 배율을 Windows 설정과 상관없이 정한다(100%는 1). mixed는 여러 언어의 할 일 이름을 섞은 것(글꼴 확인).
+그림 이름은 <언어>-<화면>.png(배율을 주면 끝에 @배율). narrow-는 창을 가장 좁게 줄인 것, tall-은 스크롤하는 화면을 다 보이게 늘린 것.
 """
-import ctypes, sys, time
+import ctypes, os, sqlite3, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -22,6 +23,16 @@ SHOTS = {
     "running": (DEMO, ("j", "Enter", "Space"), None),
     "confirm": (DEMO, ("Space", "r"), None),
     "short": (DEMO, ("l",), None),
+    "discard-dark": (["--demo", "--theme", "dark"], ("Space", "r"), None),
+    "undo": (DEMO, ("j", "d", "d"), None),
+    "edit": (DEMO, ("j", "i"), None),
+    "close-hint": (DEMO, ("창 닫기",), None),
+    "narrow-close-hint": (DEMO, ("창 닫기",), (0, 1)),
+    "empty": (["--theme", "light"], (), None),
+    "dark-settings": (["--demo", "--theme", "dark", "--page", "2"], (), None),
+    "dark-help": (["--demo", "--theme", "dark", "--help-screen"], (), None),
+    "mixed": (["--theme", "light"], (), None),
+    "narrow-mixed": (["--theme", "light"], (), (0, 1)),
     "dark": (["--demo", "--theme", "dark"], (), None),
     "records": (DEMO + ["--page", "1"], (), None),
     "settings": (DEMO + ["--page", "2"], (), None),
@@ -39,15 +50,41 @@ SHOTS = {
 }
 
 
-def shot(exe, out, lang, name):
+# 같은 한자라도 나라마다 모양이 다른 글자(直 骨 角 誤 海)와 한 줄에 섞인 글자
+MIXED = ["直角の海図を誤りなく描く", "直角 海图 骨头 误差：对比", "直角 海圖 骨頭 誤差：對比", "한글 直角 かな 简体 繁體 ABC 123", "보고서 レポート 报告 報告", "🍅 とても長いタスク名は最後まで見えずに途中で省略されます很长的任务名称긴 할 일 이름"]
+
+
+def mixed_data(exe):
+    """여러 언어의 할 일을 넣은 데이터 폴더(앱이 만든 빈 저장 파일에 줄만 더한다)."""
+    r = kt.Run(exe)
+    subprocess_quit(exe, r)
+    with sqlite3.connect(r.data / "takt.db") as db:
+        for i, t in enumerate(MIXED):
+            db.execute("INSERT INTO tasks(title, done, position, estimate, created_at_utc) VALUES(?, 0, ?, 4, 0)", (t, i + 1))
+    db.close()
+    return r.data
+
+
+def subprocess_quit(exe, r):
+    import subprocess
+    subprocess.run([exe, "--data", str(r.data), "--cmd", "quit"], check=True)
+    r.p.wait(10)
+
+
+def shot(exe, out, lang, name, tag=""):
     args, keys, size = SHOTS[name]
-    r = kt.Run(exe, [*args, "--lang", lang])
+    extra = [*args, "--lang", lang]
+    if "mixed" in name:
+        from floattest import App
+        r = App(exe, mixed_data(exe), extra)
+    else:
+        r = kt.Run(exe, extra)
     try:
         if size:
             rc = kt.sl.wt.RECT()
             ctypes.windll.user32.GetWindowRect(r.hwnd, ctypes.byref(rc))
             w, h = rc.right - rc.left, rc.bottom - rc.top
-            scale = ctypes.windll.user32.GetDpiForWindow(r.hwnd) / 96
+            scale = float(os.environ.get("SLINT_SCALE_FACTOR") or ctypes.windll.user32.GetDpiForWindow(r.hwnd) / 96)
             # 화면 밖으로 나간 자리는 그려지지 않으므로 위로 붙이고 작업 영역 높이까지만 늘린다. NOZORDER|NOACTIVATE
             area = kt.sl.wt.RECT()
             ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(area), 0)
@@ -58,20 +95,29 @@ def shot(exe, out, lang, name):
             if k == "맨 아래":   # Tab 포커스를 따라 끝까지 스크롤된다
                 while sl.APP_NAME not in r.key("Tab", wait=0.03)["focus"]:   # 마지막 단추 "<앱 이름> 정보"
                     pass
+            elif k == "창 닫기":   # 처음 닫으면 안내만 나온다
+                sl.close_window(r.hwnd)
+                time.sleep(0.6)
             else:
                 r.key(k, wait=0.4)
         time.sleep(1.2)
-        grab(r.hwnd).save(Path(out) / f"{lang}-{name}.png")
-        return f"{lang}-{name}"
+        grab(r.hwnd).save(Path(out) / f"{lang}-{name}{tag}.png")
+        return f"{lang}-{name}{tag}"
     finally:
         r.close()
 
 
 def main():
-    exe, out = sys.argv[1], sys.argv[2]
+    args = sys.argv[1:]
+    opt = lambda name: args.pop(args.index(name) + 1) if name in args else None
+    only, scale = opt("--only"), opt("--scale")
+    exe, out, *langs = [a for a in args if not a.startswith("--")]
+    if scale:
+        os.environ["SLINT_SCALE_FACTOR"] = scale
+    tag = f"@{scale}" if scale else ""
     Path(out).mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(4) as pool:
-        for done in pool.map(lambda a: shot(exe, out, *a), [(l, n) for l in sys.argv[3:] or ("ko", "en") for n in SHOTS]):
+        for done in pool.map(lambda a: shot(exe, out, *a, tag), [(l, n) for l in langs or sl.LANGS for n in (only.split(",") if only else SHOTS)]):
             print(done)
 
 

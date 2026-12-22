@@ -12,6 +12,8 @@ import time
 from pathlib import Path
 
 # 시험 도구는 화면 글자를 한국어로 견준다. 시스템 언어와 상관없이 한국어로 띄운다(영어로 보려면 TAKT_LANG=en).
+# 앱이 가진 언어(takt_core::Lang::ALL과 같은 순서).
+LANGS = ("ko", "en", "ja", "zh-CN", "zh-TW")
 os.environ.setdefault("TAKT_LANG", "ko")
 
 _env = (Path(__file__).resolve().parents[1] / ".cargo" / "config.toml").read_text(encoding="utf-8")

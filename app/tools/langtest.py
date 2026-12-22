@@ -9,14 +9,32 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from floattest import App  # noqa: E402
 from motion import grab  # noqa: E402
+import winproc as sl  # noqa: E402
 
 os.environ.pop("TAKT_LANG", None)  # 실제처럼 시스템 언어로 시작한다
 
 
+# 집중, 다음 언어 단추
+WORDS = {
+    "ko": ("집중", "언어: 다음 언어"),
+    "en": ("ocus", "Language: next language"),
+    "ja": ("集中", "言語: 次の言語"),
+    "zh-CN": ("专注", "语言: 下一种语言"),
+    "zh-TW": ("專注", "語言: 下一個語言"),
+}
+
+
+def known(tag):
+    """Windows의 언어 이름 → 앱의 언어. 앱(takt_core::lang)과 따로 적어 견준다."""
+    p = tag.lower().split("-")
+    if p[0] == "zh":
+        return "zh-TW" if "hant" in p or ("hans" not in p and {"tw", "hk", "mo"} & set(p)) else "zh-CN"
+    return p[0] if p[0] in ("ko", "en", "ja") else None
+
+
 def expected():
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\International\User Profile") as k:
-        tags = [t.split("-")[0].lower() for t in winreg.QueryValueEx(k, "Languages")[0]]
-    return next((t for t in tags if t in ("ko", "en")), "en")
+        return next(filter(None, map(known, winreg.QueryValueEx(k, "Languages")[0])), "en")
 
 
 def tab_to(r, name):
@@ -36,27 +54,25 @@ def main():
         print("통과" if ok else "실패", name, detail)
 
     sys_lang = expected()
-    word = {"ko": ("집중", "언어: 다음 언어"), "en": ("Focus", "Language: next language")}
     r = App(exe, extra=["--demo", "--theme", "light"])
     r2 = None
     try:
         s = r.state()
-        check("시스템 언어로 시작", word[sys_lang][0] in s["tray_tip"], f'{sys_lang}: {s["tray_tip"]}')
+        check("시스템 언어로 시작", WORDS[sys_lang][0] in s["tray_tip"], f'{sys_lang}: {s["tray_tip"]}')
         r.key("Space")
         r.key(":")
         r.text("timer 5")
         r.key("Enter")                      # 안내 줄이 떠 있는 동안 언어를 바꾼다
-        r.key(",", wait=0.6)
-        tab_to(r, word[sys_lang][1])       # 시스템 → 한국어
-        s = r.key("Enter", wait=0.5)
-        check("한국어로: 트레이·안내·제목", all("집중" in s[k] for k in ("tray_tip", "notice", "title")), s["notice"])
-        r.key("Esc", ",", wait=0.4)
-        tab_to(r, word["ko"][1])            # 한국어 → English
-        s = r.key("Enter", wait=0.5)
-        check("영어로: 트레이·안내·제목", all("ocus" in s[k] for k in ("tray_tip", "notice", "title")), s["notice"])
-        grab(r.hwnd).save(Path(out) / "switched-settings.png")
-        s = r.key("Esc", wait=0.6)
-        check("할 일 제목은 그대로", all(t["title"] in Path(__file__).with_name("..").joinpath("crates/app/src/main.rs").read_text(encoding="utf-8") for t in s["tasks"]))
+        now, titles = sys_lang, [t["title"] for t in s["tasks"]]
+        for to in (*sl.LANGS, "system", "ko", "en"):  # 시스템에서 시작해 한 바퀴 돌고 영어에서 멈춘다
+            r.key(",", wait=0.6)
+            tab_to(r, WORDS[now][1])
+            now = sys_lang if to == "system" else to
+            s = r.key("Enter", wait=0.5)
+            check(f"{to}: 트레이·안내·제목", all(WORDS[now][0] in s[k] for k in ("tray_tip", "notice", "title")), s["notice"])
+            grab(r.hwnd).save(Path(out) / f"switched-{to}.png")
+            s = r.key("Esc", wait=0.6)
+        check("할 일 제목은 그대로", [t["title"] for t in s["tasks"]] == titles, titles)
         grab(r.hwnd).save(Path(out) / "switched-main.png")
         r.key("?", wait=0.6)
         grab(r.hwnd).save(Path(out) / "switched-help.png")
@@ -67,7 +83,7 @@ def main():
         s = r2.state()
         check("다시 켜도 영어", "Focus" in s["tray_tip"], s["tray_tip"])
         r2.key("Enter")
-        kt_close(r2)
+        sl.close_window(r2.hwnd)
         s = r2.until(lambda s: "tray" in s["notice"])
         check("영어 첫 닫기 안내", s["notice"].startswith("Closing the window"), s["notice"])
         time.sleep(0.5)
@@ -78,11 +94,6 @@ def main():
                 a.close()
         Path(dest).write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"{sum(x['ok'] for x in results)}/{len(results)} 통과")
-
-
-def kt_close(a):
-    import winproc as sl
-    sl.close_window(a.hwnd)
 
 
 if __name__ == "__main__":

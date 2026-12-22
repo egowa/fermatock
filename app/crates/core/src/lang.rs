@@ -7,11 +7,20 @@
 use std::fmt::Display;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+mod ja;
+mod zh_cn;
+mod zh_tw;
+
 /// 한국어와 영어의 자리(0, 1)는 `ui/strings.slint`도 쓰므로 바꾸지 않는다. 새 언어는 뒤에 더한다.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Lang {
     Ko,
     En,
+    Ja,
+    /// 중국어 간체
+    ZhCn,
+    /// 중국어 번체(대만에서 쓰는 말)
+    ZhTw,
 }
 
 /// 번역 표의 한 줄: 코드에 적힌 한국어, 영어, 번역. 영어가 같아도 한국어가 다르면(뜻이 다르면) 다른 줄이다.
@@ -32,12 +41,21 @@ struct Info {
 }
 
 impl Lang {
-    pub const ALL: &'static [Lang] = &[Lang::Ko, Lang::En];
+    pub const ALL: &'static [Lang] = &[Lang::Ko, Lang::En, Lang::Ja, Lang::ZhCn, Lang::ZhTw];
 
     fn info(self) -> &'static Info {
         match self {
             Lang::Ko => &Info { id: "ko", name: "한국어", tags: &["ko"], font: "Malgun Gothic", rows: &[] },
             Lang::En => &Info { id: "en", name: "English", tags: &["en"], font: "Segoe UI", rows: &[] },
+            Lang::Ja => &Info { id: "ja", name: "日本語", tags: &["ja"], font: "Yu Gothic UI", rows: ja::ROWS },
+            Lang::ZhCn => &Info { id: "zh-CN", name: "简体中文", tags: &["zh", "zh-hans"], font: "Microsoft YaHei UI", rows: zh_cn::ROWS },
+            Lang::ZhTw => &Info {
+                id: "zh-TW",
+                name: "繁體中文",
+                tags: &["zh-hant", "zh-tw", "zh-hk", "zh-mo"],
+                font: "Microsoft JhengHei UI",
+                rows: zh_tw::ROWS,
+            },
         }
     }
 
@@ -116,7 +134,6 @@ pub fn find<'a>(l: Lang, ko: &'a str, en: &'a str) -> &'a str {
     match l {
         Lang::Ko => ko,
         Lang::En => en,
-        #[allow(unreachable_patterns)] // 번역 표를 쓰는 언어가 아직 없을 때
         _ => find_row(l.rows(), ko, en).unwrap_or(en),
     }
 }
@@ -170,14 +187,18 @@ mod tests {
         assert_eq!(Lang::from_preferred(Vec::<String>::new()), Lang::En);
     }
 
-    /// 같은 언어라도 글자가 다른 것(중국어 간체·번체)을 가려낼 수 있어야 한다.
+    /// 같은 언어라도 글자가 다른 것(중국어 간체·번체)을 지역과 글자 이름으로 가려낸다.
     #[test]
-    fn longer_tag_wins() {
-        let known: &[(&str, &[&str])] = &[("간체", &["zh"]), ("번체", &["zh-hant", "zh-tw", "zh-hk", "zh-mo"])];
-        for (tag, want) in [("zh-Hans-CN", "간체"), ("zh-CN", "간체"), ("zh", "간체"), ("zh-Hant-TW", "번체"), ("zh_TW.UTF-8", "번체"), ("zh-HK", "번체")] {
-            assert_eq!(match_tag(tag, known), Some(want), "{}", tag);
+    fn chinese_is_split_by_region_and_script() {
+        for tag in ["zh", "zh-CN", "zh-SG", "zh-Hans", "zh-Hans-CN", "zh-Hans-SG", "zh-Hans-HK", "zh_CN.UTF-8"] {
+            assert_eq!(Lang::from_preferred([tag]), Lang::ZhCn, "{}", tag);
         }
-        assert_eq!(match_tag("ja", known), None);
+        for tag in ["zh-TW", "zh-HK", "zh-MO", "zh-Hant", "zh-Hant-TW", "zh-Hant-HK", "zh-Hant-MO", "zh_TW.UTF-8"] {
+            assert_eq!(Lang::from_preferred([tag]), Lang::ZhTw, "{}", tag);
+        }
+        assert_eq!(Lang::from_preferred(["ja-JP", "zh-Hans-CN", "ko"]), Lang::Ja);
+        assert_eq!(Lang::from_preferred(["fr-FR", "zh-Hant-TW", "ja"]), Lang::ZhTw);
+        assert_eq!(Lang::from_preferred(["fr-FR", "de"]), Lang::En, "지원하지 않는 언어뿐이면 영어");
     }
 
     #[test]

@@ -21,7 +21,7 @@ The tasks in these pictures are made up.
 - **Light and dark themes,** and your own color for each mode.
 - **Discord status, if you want it.** Turn it on in Settings to show people on Discord that you're focusing or on a break, and the time left. It's off by default.
 - **Tells you about new versions.** A small dot appears next to Settings, but never in the middle of a focus session. You can turn the check off.
-- **English and Korean.** It follows your Windows preferred languages, and you can choose one in Settings.
+- **Five languages.** English, Korean, Japanese, Simplified Chinese and Traditional Chinese. It follows your Windows preferred languages, and you can choose one in Settings.
 
 ## Supported systems
 

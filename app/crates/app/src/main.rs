@@ -18,18 +18,20 @@
 //! `--forget-autostart`(이 실행 파일로 된 자동 실행 등록만 지움), `--take-autostart`(옛 이름의 자동 실행 등록을 이 실행 파일로 옮김).
 //! 앱 이름이 바뀐 뒤 처음 켜면 옛 이름의 앱을 끝내고 그 데이터 폴더를 복사해 이어 쓴다(docs/14-rename.md). 떠 있는 동안에는 옛 이름의
 //! 단일 실행 표식도 쥐고 있어, 옛 앱을 켜면 이 창이 나온다. `--data`를 준 실행은 옛 폴더를 보지 않는다.
-//! 화면 그림·시연용(저장하지 않음): `--theme <light|dark|system>`(`--dark`는 `--theme dark`), `--lang <ko|en>`, `--demo`(새 저장 파일에
+//! 화면 그림·시연용(저장하지 않음): `--theme <light|dark|system>`(`--dark`는 `--theme dark`), `--lang <ko|en|ja|zh-CN|zh-TW>`, `--demo`(새 저장 파일에
 //! 예시 할 일·기록), `--page <0|1|2|3>`, `--help-screen`(키 도움말을 연 채로), `--cursor`(첫 할 일에 키보드 커서),
 //! `--palette <글자>`(명령어 팔레트를 연 채로).
 //! 시험용: 환경 변수 `TAKT_PROBE=<파일>`이면 화면을 그릴 때마다 상태를 JSON으로 쓴다(`TAKT_PROBE_POLL=1`이면 0.1초마다도).
 //! `TAKT_AUTOSTART_KEY=<HKCU 아래 키>`이면 자동 실행을 진짜 Run 키 대신 그 키에 쓴다(`--data`를 준 실행은 이것이 없으면
 //! 자동 실행 설정을 보이지 않는다: 시험이 사용자의 자동 실행을 건드리지 않게).
 //! 새 버전 확인은 `--data`를 준 실행에서는 하지 않는다. 가짜 서버로 하는 시험은 `update-test`를 켜고 빌드한 실행 파일로만 한다(docs/13).
-//! `TAKT_LANG=<ko|en>`은 `--lang`과 같다(시험 도구가 화면 글자를 한국어로 견주므로 시험할 때 켠다).
+//! `TAKT_LANG`은 `--lang`과 같다(시험 도구가 화면 글자를 한국어로 견주므로 시험할 때 켠다).
 //! `TAKT_SILENT=1`이면 알림음을 세기만 하고 울리지 않는다.
 
 slint::include_modules!();
 
+mod fonts;
+mod ime;
 mod paint;
 
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
@@ -456,6 +458,7 @@ impl App {
             return;
         }
         self.applied_lang = Some(l);
+        fonts::set_fallbacks(l);
         set_strings(self.main.global::<Str>(), l);
         set_strings(self.tray.global::<Str>(), l);
         if let Some(f) = &self.float {
@@ -930,7 +933,7 @@ impl App {
         };
         let t = self.last_timer.as_ref();
         let json = format!(
-            "{{\"pid\":{},\"startup_ms\":{:.1},\"mode\":\"{}\",\"status\":\"{}\",\"remaining_ms\":{},\"time\":{},\"page\":{},\"visible\":{},\"tasks\":{},\"done_tasks\":{},\"show_done\":{},\"records\":{},\"unassigned\":{},\"confirm\":{},\"undo\":{},\"notice\":{},\"title\":{},\"tray_tip\":{},\"tray_done\":{},\"editing\":{},\"session_target\":{},\"cycle\":{},\"quitting\":{},\"cursor\":{},\"help\":{},\"dark\":{},\"theme\":\"{}\",\"vim\":{},\"close\":\"{}\",\"sound_on\":{},\"volume\":{},\"focus_voice\":\"{}\",\"break_voice\":\"{}\",\"sounds_played\":{},\"last_sound\":{},\"clicks_played\":{},\"last_click\":{},\"click_on\":{},\"focus\":{},\"typing\":{},\"float\":{},\"palette\":{},\"colors\":{},\"autostart\":{},\"note\":{},\"discord\":{},\"update\":{}}}",
+            "{{\"pid\":{},\"startup_ms\":{:.1},\"mode\":\"{}\",\"status\":\"{}\",\"remaining_ms\":{},\"time\":{},\"page\":{},\"visible\":{},\"tasks\":{},\"done_tasks\":{},\"show_done\":{},\"records\":{},\"unassigned\":{},\"confirm\":{},\"undo\":{},\"notice\":{},\"title\":{},\"tray_tip\":{},\"tray_done\":{},\"editing\":{},\"session_target\":{},\"cycle\":{},\"quitting\":{},\"cursor\":{},\"help\":{},\"dark\":{},\"theme\":\"{}\",\"vim\":{},\"close\":\"{}\",\"sound_on\":{},\"volume\":{},\"focus_voice\":\"{}\",\"break_voice\":\"{}\",\"sounds_played\":{},\"last_sound\":{},\"clicks_played\":{},\"last_click\":{},\"click_on\":{},\"focus\":{},\"typing\":{},\"float\":{},\"palette\":{},\"colors\":{},\"autostart\":{},\"note\":{},\"discord\":{},\"update\":{},\"add_text\":{},\"edit_text\":{},\"preedit\":{}}}",
             std::process::id(),
             self.startup_ms,
             v.mode.as_str(),
@@ -1009,6 +1012,10 @@ impl App {
                 ),
                 None => "null".into(),
             },
+            // 입력기 시험용: 입력 칸의 글자와 조합 중인 글자
+            json_str(&self.main.get_add_text()),
+            json_str(&self.main.get_edit_text()),
+            json_str(&self.main.get_preedit()),
         );
         let tmp = path.with_extension("tmp");
         if std::fs::write(&tmp, json).is_ok() {
@@ -1420,12 +1427,12 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // ---- 한글 조합 유실 우회(Slint #10861, 04 문서 6절) ----
     // Slint 1.19는 창이 포커스를 잃으면 조합 중이던 글자를 버린다. Slint보다 먼저 창 이벤트를 받아
-    // 조합 중인 글자를 직접 입력 칸에 넣는다. 그 뒤 입력기가 같은 글자를 한 번 더 확정해 보내면 걸러 낸다.
+    // 조합 중인 글자를 직접 입력 칸에 넣는다. 그 뒤 입력기가 그 글자를 한 번 더 확정해 보내면 걸러 낸다([`ime`]).
     // (불안정 API `unstable-winit-030`. Slint를 올릴 때마다 한글 시험을 다시 돌린다.)
     {
         use slint::winit_030::{winit::event::Ime, winit::event::WindowEvent, EventResult, WinitWindowAccessor};
         let weak = main.as_weak();
-        let pending: Rc<RefCell<Option<(String, std::time::Instant)>>> = Default::default();
+        let mut rescued = ime::Rescued::default();
         main.window().on_winit_window_event(move |_, event| {
             // winit 창은 이벤트 루프가 돈 뒤에야 생긴다. 제목 표시줄 테마를 아직 못 맞췄으면 지금 맞춘다.
             if !THEME_DONE.with(|t| t.get()) {
@@ -1447,6 +1454,9 @@ fn main() -> Result<(), slint::PlatformError> {
                     }
                 }
                 WindowEvent::Resized(_) | WindowEvent::Focused(true) => {
+                    if matches!(event, WindowEvent::Focused(true)) {
+                        rescued.focused();
+                    }
                     later(|a| a.check_minimized());
                 }
                 WindowEvent::ThemeChanged(_) => {
@@ -1485,16 +1495,12 @@ fn main() -> Result<(), slint::PlatformError> {
                                 }
                             }
                             m.invoke_place_cursor(target, (at + pre.len()) as i32);
-                            *pending.borrow_mut() = Some((pre, std::time::Instant::now()));
+                            rescued.put(pre, std::time::Instant::now());
                         }
                     }
                 }
-                WindowEvent::Ime(Ime::Commit(text)) => {
-                    if let Some((done, at)) = pending.borrow_mut().take() {
-                        if &done == text && at.elapsed() < Duration::from_millis(1500) {
-                            return EventResult::PreventDefault;
-                        }
-                    }
+                WindowEvent::Ime(Ime::Commit(text)) if rescued.is_echo(text, std::time::Instant::now()) => {
+                    return EventResult::PreventDefault;
                 }
                 _ => {}
             }

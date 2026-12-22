@@ -1,4 +1,4 @@
-"""설치 프로그램 화면 그림: 시험용 앱 ID·이름·폴더로 설치 파일을 만들어 한국어와 영어로 한 번씩 눌러 보고 지운다.
+"""설치 프로그램 화면 그림: 시험용 앱 ID·이름·폴더로 설치 파일을 만들어 언어마다 한 번씩 눌러 보고 지운다.
 창이 앞으로 나오므로 사용자가 PC를 쓰지 않을 때만 시작한다. 단추는 설치 창에 메시지로만 누른다.
 
     py -3 tools/installshots.py <ISCC.exe> <fermatock.exe> <그림 폴더> [최대 대기 초=600]
@@ -45,8 +45,8 @@ def main():
         if time.time() > end:
             sys.exit("사용자가 PC를 계속 써서 시작하지 않음")
         time.sleep(3)
-    for lang in ("ko", "en"):
-        p = subprocess.Popen([str(inst), f"/LANG={lang}", f"/DIR={target}", "/NOICONS"])
+    for lang in sl.LANGS:
+        p = subprocess.Popen([str(inst), f"/LANG={lang.replace('-', '_')}", f"/DIR={target}", "/NOICONS"])
         shown = []
         try:
             t_end = time.time() + 40
@@ -63,10 +63,10 @@ def main():
                     shown.append(names)
                     grab(w["hwnd"]).save(out / f"{lang}-setup-{len(shown)}.png")
                     print(lang, names, flush=True)
-                finish = next((h for n, h in bs if "Finish" in n or "종료" in n or "완료" in n), None)
+                finish = next((h for n, h in bs if any(x in n for x in ("Finish", "종료", "완료", "完了", "完成"))), None)
                 if finish:
                     break
-                go = next((h for n, h in bs if any(x in n for x in ("Next", "Install", "다음", "설치"))), None)
+                go = next((h for n, h in bs if any(x in n for x in ("Next", "Install", "다음", "설치", "次へ", "インストール", "下一步", "安装", "安裝"))), None)
                 if go:
                     u32.PostMessageW(ctypes.c_void_p(go), 0x00F5, 0, 0)  # BM_CLICK
                 time.sleep(0.5)

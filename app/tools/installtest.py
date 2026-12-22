@@ -10,7 +10,7 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP / "tools"))
-from winproc import APP_ID, APP_NAME  # noqa: E402
+from winproc import APP_ID, APP_NAME, LANGS  # noqa: E402
 
 TITLE, DIRNAME, KEY = f"{APP_NAME} 시험", f"{APP_NAME}-installtest", r"Software\TaktTest-installtest"
 UNINST = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
@@ -83,7 +83,7 @@ def main():
             return
         code, s = setup("install")
         files = sorted(p.name for p in target.iterdir())
-        step("설치(관리자 권한 없이)", code == 0 and sha(target / "fermatock.exe") == sha(exe) and {"guide.en.html", "guide.ko.html", "licenses.txt"} <= set(files), code=code, secs=s, files=files)
+        step("설치(관리자 권한 없이)", code == 0 and sha(target / "fermatock.exe") == sha(exe) and {*(f"guide.{l}.html" for l in LANGS), "licenses.txt"} <= set(files), code=code, secs=s, files=files)
         step("시작 메뉴에 등록", lnk.is_file())
         step("설정의 설치된 앱에 등록(이 계정에만)", reg(winreg.HKEY_CURRENT_USER, uninst_key, "DisplayName") == TITLE and not reg(winreg.HKEY_LOCAL_MACHINE, uninst_key),
              version=reg(winreg.HKEY_CURRENT_USER, uninst_key, "DisplayVersion"))

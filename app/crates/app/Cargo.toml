@@ -25,7 +25,8 @@ takt-core.workspace = true
 takt-store.workspace = true
 takt-platform.workspace = true
 takt-service.workspace = true
-slint.workspace = true
+# 섞인 한자를 이어 그릴 글꼴 순서를 정하려고 켠다(src/fonts.rs). 새 크레이트는 늘지 않는다.
+slint = { workspace = true, features = ["unstable-fontique-012"] }
 
 [build-dependencies]
 slint-build.workspace = true

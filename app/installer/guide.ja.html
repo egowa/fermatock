@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fermatock 使い方ガイド</title>
+<style>
+  :root { --bg:#f5f4f0; --card:#fff; --ink:#1d2227; --muted:#4b545e; --line:#dddbd4; --accent:#2f6b5b; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16191c; --card:#1f2327; --ink:#e6e8ea; --muted:#a7b0b9; --line:#2f343a; --accent:#7fc3a9; } }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.65 "Yu Gothic UI", "Yu Gothic", system-ui, sans-serif; }
+  main { max-width:660px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:1.5rem; margin:0 0 4px; } h2 { font-size:1.1rem; margin:32px 0 8px; color:var(--accent); }
+  table { width:100%; border-collapse:collapse; background:var(--card); border-radius:8px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align:top; } th { color:var(--muted); font-weight:400; }
+  code, kbd { font:.9em Consolas, monospace; background:var(--card); border:1px solid var(--line); border-radius:4px; padding:1px 5px; overflow-wrap:anywhere; }
+  li { margin:.35em 0; } .muted { color:var(--muted); }
+</style>
+<main>
+<h1>Fermatock 使い方ガイド</h1>
+<p class="muted">タスクを選ばなくても始められます。アプリを開いて <kbd>Space</kbd> を押すと、25分の集中が始まります。</p>
+
+<h2>基本の使い方</h2>
+<ul>
+  <li><b>開始・一時停止・再開</b>は大きなボタンか <kbd>Space</kbd>、<b>リセット</b>は <kbd>Ctrl+R</kbd> です。最後まで終えた集中だけが記録されます。途中でリセットすると記録されません。</li>
+  <li>時間の両側にある −／+ で、<b>今回だけ</b>長さを変えられます。既定の長さは設定で変えます。</li>
+  <li>タスクをクリックすると、今回の集中がそのタスクに記録されます。選ばずに終えた集中は、あとから<b>記録</b>画面で割り当てられます。</li>
+  <li>集中を4回終えると、長い休憩の番です。次のセッションは自分で開始します（設定で自動開始に変えられます）。</li>
+  <li>表示言語はWindowsの優先する言語に合わせます。設定で日本語・英語・韓国語・中国語（簡体字・繁体字）から選ぶこともできます。</li>
+  <li>ウィンドウを閉じても（X）、画面右下のトレイで動き続けます。<b>完全に終了する</b>には、トレイアイコンを右クリックして「終了」を選びます。</li>
+</ul>
+
+<h2>よく使うキー</h2>
+<table>
+  <tr><th>操作</th><th>標準</th><th>Vim</th></tr>
+  <tr><td>開始・一時停止</td><td><kbd>Space</kbd></td><td><kbd>Space</kbd></td></tr>
+  <tr><td>リセット</td><td><kbd>Ctrl+R</kbd></td><td><kbd>r</kbd></td></tr>
+  <tr><td>タスクを追加</td><td><kbd>Ctrl+N</kbd></td><td><kbd>o</kbd></td></tr>
+  <tr><td>フローティングタイマー</td><td><kbd>Ctrl+Shift+F</kbd></td><td><kbd>f</kbd></td></tr>
+  <tr><td>コマンド</td><td><kbd>Ctrl+Shift+P</kbd></td><td><kbd>:</kbd></td></tr>
+  <tr><td>すべてのキーを見る</td><td><kbd>F1</kbd></td><td><kbd>?</kbd></td></tr>
+</table>
+<p class="muted">Vimキーは設定でオフにできます。集中しにくい日は、コマンドに <code>timer 5</code> と入力して、5分だけやってみてください。</p>
+
+<h2>スリープ・再起動したとき</h2>
+<ul>
+  <li>PCがスリープしたり電源が切れたりすると、進行中のセッションは<b>一時停止</b>になります。止まっていた時間は集中時間に入りません。</li>
+  <li>アプリが突然終了しても、戻る進み具合は最大30秒分です。終えた記録は消えません。</li>
+</ul>
+
+<h2>タスクと記録の保存場所</h2>
+<p><code>%APPDATA%\Fermatock</code> <span class="muted">（エクスプローラーのアドレスバーに貼り付けると開きます。設定の一番下の「Fermatockについて」からも開けます。）</span></p>
+<ul>
+  <li><code>takt.db</code> にタスク・記録・設定がすべて入っています。<code>backups</code> には直近3日分のコピーがあります。</li>
+  <li>データはこのPCにだけ保存します。すべての機能がインターネットなしで使えます。</li>
+  <li>インターネットに接続するのは、新しいバージョンを確認するときだけです。1日に1回ほど、GitHubに最新のリリース番号を問い合わせます。タスクと記録は送信しませんが、ほかのウェブサイトと同じように、GitHubにはIPアドレスが見えます。設定で<b>1日に1回、新しいバージョンを確認</b>をオフにすると、インターネットには一切接続しません。</li>
+  <li>設定で<b>Discordにタイマーの状態を表示</b>をオンにすると（既定はオフ）、集中・休憩の状態、終えた回数、残り時間をこのPCのDiscordアプリに渡し、Discordがアクティビティを見られる人に表示します。タスク名と記録は送信しません。</li>
+  <li>別のPCに移すには、アプリを終了してから、このフォルダーを丸ごとコピーしてください。</li>
+  <li>名前が変わる前からこのアプリを使っていた場合は、新しいバージョンを初めて開いたときに、それまでのタスクと記録がこのフォルダーにコピーされます。以前のフォルダーはそのまま残ります。</li>
+</ul>
+
+<h2>インストール・更新・アンインストール</h2>
+<ul>
+  <li>管理者権限なしで、自分のアカウントにだけインストールされます（<code>%LOCALAPPDATA%\Programs\Fermatock</code>）。</li>
+  <li>コード署名のないアプリなので、インストーラーを初めて実行するときに<b>「WindowsによってPCが保護されました」</b>と表示されることがあります。入手元が信頼できる場合は、「詳細情報」→「実行」を選んでください。</li>
+  <li>新しいバージョンが出ると、設定の横に小さな点が付き、設定の一番上からリリースページを開けます。アプリが勝手にダウンロードやインストールをすることはありません。</li>
+  <li>更新するには、新しいバージョンをそのまま上からインストールします。アプリが起動中なら、進行中のセッションを保存して終了してから入れ替えます。</li>
+  <li>アンインストールは、Windowsの設定 → アプリ → インストールされているアプリ → Fermatock から行います。サインイン時の自動起動も解除されます。<b>タスクと記録は残ります。</b>すべて消すには、アンインストールしたあとで <code>%APPDATA%\Fermatock</code> フォルダーを削除してください。</li>
+</ul>
+</main>
+</html>

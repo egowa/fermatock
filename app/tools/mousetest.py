@@ -127,7 +127,7 @@ class Mouse:
         time.sleep(0.3)
 
 
-SCAN = {"esc": 0x01, "ctrl": 0x1D}
+SCAN = {"esc": 0x01, "ctrl": 0x1D, "enter": 0x1C, "space": 0x39}
 for start, row in ((0x10, "qwertyuiop"), (0x1E, "asdfghjkl"), (0x2C, "zxcvbnm")):
     for i, ch in enumerate(row):
         SCAN[ch] = start + i
@@ -139,12 +139,17 @@ imm32.ImmGetDefaultIMEWnd.argtypes = [wt.HWND]
 
 def ime_set_hangul(on=True):
     """맨 앞 창(앱)의 입력기를 한글/영문으로(앱 창에만 보낸다)."""
+    return ime_set(on, 1 if on else 0)
+
+
+def ime_set(on, conversion):
+    """맨 앞 창(앱)의 입력기를 켜고 끄고, 입력 방식(IME_CMODE_*)을 정한다."""
     hw = imm32.ImmGetDefaultIMEWnd(u32.GetForegroundWindow())
     if not hw:
         return False
     r = ctypes.c_size_t()
-    u32.SendMessageTimeoutW(hw, 0x283, 0x006, 1 if on else 0, 2, 500, ctypes.byref(r))  # IMC_SETOPENSTATUS
-    u32.SendMessageTimeoutW(hw, 0x283, 0x002, 1 if on else 0, 2, 500, ctypes.byref(r))  # IMC_SETCONVERSIONMODE
+    u32.SendMessageTimeoutW(hw, 0x283, 0x006, int(bool(on)), 2, 500, ctypes.byref(r))  # IMC_SETOPENSTATUS
+    u32.SendMessageTimeoutW(hw, 0x283, 0x002, conversion, 2, 500, ctypes.byref(r))  # IMC_SETCONVERSIONMODE
     time.sleep(0.15)
     return True
 

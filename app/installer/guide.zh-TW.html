@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fermatock 使用說明</title>
+<style>
+  :root { --bg:#f5f4f0; --card:#fff; --ink:#1d2227; --muted:#4b545e; --line:#dddbd4; --accent:#2f6b5b; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16191c; --card:#1f2327; --ink:#e6e8ea; --muted:#a7b0b9; --line:#2f343a; --accent:#7fc3a9; } }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.65 "Microsoft JhengHei UI", "Microsoft JhengHei", system-ui, sans-serif; }
+  main { max-width:660px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:1.5rem; margin:0 0 4px; } h2 { font-size:1.1rem; margin:32px 0 8px; color:var(--accent); }
+  table { width:100%; border-collapse:collapse; background:var(--card); border-radius:8px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align:top; } th { color:var(--muted); font-weight:400; }
+  code, kbd { font:.9em Consolas, monospace; background:var(--card); border:1px solid var(--line); border-radius:4px; padding:1px 5px; overflow-wrap:anywhere; }
+  li { margin:.35em 0; } .muted { color:var(--muted); }
+</style>
+<main>
+<h1>Fermatock 使用說明</h1>
+<p class="muted">不選任務也能開始。開啟應用程式，按 <kbd>Space</kbd>，就會開始 25 分鐘的專注。</p>
+
+<h2>基本用法</h2>
+<ul>
+  <li><b>開始、暫停、繼續</b>：按大按鈕或 <kbd>Space</kbd>。<b>重設</b>：按 <kbd>Ctrl+R</kbd>。只有完整結束的專注才會留下紀錄，中途重設則不會。</li>
+  <li>用時間兩側的 − 和 + <b>只調整這次</b>的時間。預設時間在設定中變更。</li>
+  <li>點選任務後，這次專注會記錄到該任務。沒有選任務就完成的專注，之後可以在<b>紀錄</b>頁面指定。</li>
+  <li>完成四次專注後就是長休息。下一次計時要自己開始（可以在設定中改成自動開始）。</li>
+  <li>介面語言依照 Windows 的慣用語言，也可以在設定中選擇繁體中文、簡體中文、日文、英文或韓文。</li>
+  <li>關閉視窗（X）後，計時器仍會在畫面右下角的系統匣執行。要<b>完全結束</b>，請在系統匣圖示上按右鍵，選擇「結束」。</li>
+</ul>
+
+<h2>常用按鍵</h2>
+<table>
+  <tr><th>操作</th><th>標準鍵</th><th>Vim</th></tr>
+  <tr><td>開始 · 暫停</td><td><kbd>Space</kbd></td><td><kbd>Space</kbd></td></tr>
+  <tr><td>重設</td><td><kbd>Ctrl+R</kbd></td><td><kbd>r</kbd></td></tr>
+  <tr><td>新增任務</td><td><kbd>Ctrl+N</kbd></td><td><kbd>o</kbd></td></tr>
+  <tr><td>浮動計時器</td><td><kbd>Ctrl+Shift+F</kbd></td><td><kbd>f</kbd></td></tr>
+  <tr><td>指令</td><td><kbd>Ctrl+Shift+P</kbd></td><td><kbd>:</kbd></td></tr>
+  <tr><td>查看所有按鍵</td><td><kbd>F1</kbd></td><td><kbd>?</kbd></td></tr>
+</table>
+<p class="muted">Vim 按鍵可以在設定中關閉。今天很難專注嗎？在指令中輸入 <code>timer 5</code>，先試五分鐘就好。</p>
+
+<h2>睡眠或重新啟動後</h2>
+<ul>
+  <li>電腦進入睡眠或關機時，正在進行的計時會<b>暫停</b>。停止的時間不計入專注時間。</li>
+  <li>即使應用程式意外關閉，最多也只會少掉 30 秒的進度。已完成的紀錄不會消失。</li>
+</ul>
+
+<h2>任務和紀錄存放在哪裡</h2>
+<p><code>%APPDATA%\Fermatock</code> <span class="muted">（貼到檔案總管的網址列就能開啟，也可以從設定最下方的「關於 Fermatock」開啟。）</span></p>
+<ul>
+  <li><code>takt.db</code> 包含所有任務、紀錄和設定，<code>backups</code> 裡有最近三天的副本。</li>
+  <li>資料只儲存在這台電腦上。所有功能都可以離線使用。</li>
+  <li>只有檢查新版本時才會連上網路。應用程式大約每天一次向 GitHub 查詢最新的版本號碼。不會傳送任務和紀錄，但和瀏覽其他網站一樣，GitHub 看得到你的 IP 位址。在設定中關閉<b>每天檢查一次新版本</b>後，應用程式完全不會連上網路。</li>
+  <li>在設定中開啟<b>在 Discord 上顯示計時狀態</b>後（預設關閉），應用程式會把專注或休息狀態、完成次數和剩餘時間交給這台電腦上的 Discord，由 Discord 顯示給看得到你活動狀態的人。不會傳送任務名稱和紀錄。</li>
+  <li>要換到另一台電腦，請先結束應用程式，再複製整個資料夾。</li>
+  <li>如果在應用程式改名之前就在使用，第一次開啟新版本時，之前的任務和紀錄會複製到這個資料夾。原本的資料夾保持不變。</li>
+</ul>
+
+<h2>安裝、更新、解除安裝</h2>
+<ul>
+  <li>不需要系統管理員權限，只安裝在你的帳戶（<code>%LOCALAPPDATA%\Programs\Fermatock</code>）。</li>
+  <li>應用程式沒有程式碼簽章，第一次執行安裝程式時可能會出現<b>「Windows 已保護您的電腦」</b>。如果檔案來源可信，請選擇「其他資訊」，再選擇「仍要執行」。</li>
+  <li>有新版本時，設定旁邊會出現一個小圓點，可以從設定最上方開啟發布頁面。應用程式不會自行下載或安裝。</li>
+  <li>更新時，直接在原有版本上安裝新版本即可。如果應用程式正在執行，會先儲存正在進行的計時並結束，然後取代。</li>
+  <li>解除安裝：Windows 設定 → 應用程式 → 已安裝的應用程式 → Fermatock。登入時自動啟動的設定也會一併清除。<b>任務和紀錄會保留。</b>如需全部刪除，請在解除安裝後自行刪除 <code>%APPDATA%\Fermatock</code> 資料夾。</li>
+</ul>
+</main>
+</html>
