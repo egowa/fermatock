@@ -1,14 +1,14 @@
 # 빌드 결과
 target/
 target-*/
-app/dist/
+/dist/
 *.pdb
 *.exe
 *.exe.in-use-*
 
 # 밑줄로 시작하는 작업용 폴더, 시험 결과, 시제품
 /_*/
-app/tools/results/
+/tools/results/
 docs/stage4/
 /spike/
 

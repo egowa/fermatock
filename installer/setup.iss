@@ -126,7 +126,7 @@ Source: "guide.ja.html"; DestDir: "{app}"; Flags: ignoreversion
 Source: "guide.zh-CN.html"; DestDir: "{app}"; Flags: ignoreversion
 Source: "guide.zh-TW.html"; DestDir: "{app}"; Flags: ignoreversion
 Source: "licenses.txt"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 ; 공개 전의 초기 빌드는 설명이 한국어 하나(guide.html)였다.
 [InstallDelete]

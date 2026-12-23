@@ -16,14 +16,14 @@ ap = argparse.ArgumentParser()
 ap.add_argument("name")
 ap.add_argument("--id")
 ap.add_argument("--repo")
-ap.add_argument("--root", default=Path(__file__).resolve().parents[2])
+ap.add_argument("--root", default=Path(__file__).resolve().parents[1])
 a = ap.parse_args()
 if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", a.name) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", a.id or "x"):
     sys.exit("이름은 영문자와 숫자만(띄어쓰기 없이). 파일 이름과 폴더 이름으로도 쓴다.")
 if a.repo and not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+", a.repo):
     sys.exit("--repo는 주인/이름 꼴로.")
 root = Path(a.root)
-cfg = root / "app/.cargo/config.toml"
+cfg = root / ".cargo/config.toml"
 text = cfg.read_text(encoding="utf-8")
 old, old_id, past = (re.search(rf'^{k} = "([^"]*)"', text, re.M)[1] for k in ("APP_NAME", "APP_ID", "APP_OLD_IDS"))
 new, new_id = a.name, a.id or old_id
@@ -35,7 +35,7 @@ text = re.sub(r'^APP_OLD_IDS = .*$', f'APP_OLD_IDS = "{",".join(past)}"', text, 
 cfg.write_text(re.sub(r'^APP_ID = .*$', f'APP_ID = "{new_id}"', text, flags=re.M), encoding="utf-8", newline="\n")
 
 old_exe, new_exe = old.lower(), new.lower()
-cargo = root / "app/crates/app/Cargo.toml"
+cargo = root / "crates/app/Cargo.toml"
 cargo.write_text(re.sub(rf'^name = "{old_exe}"$', f'name = "{new_exe}"', cargo.read_text(encoding="utf-8"), flags=re.M), encoding="utf-8", newline="\n")
 
 
@@ -48,9 +48,9 @@ def edit(path, *subs):
 
 exe = (rf"(?<![A-Za-z]){old_exe}\.exe(?![A-Za-z])", f"{new_exe}.exe")  # \b는 "takt.exe를"처럼 조사가 붙으면 안 맞는다
 data = (rf"%APPDATA%\\{old_id}\b", "%APPDATA%\\\0")  # 이름을 바꾸는 동안 데이터 폴더 자리를 지켜 둔다
-for f in [*root.glob("app/installer/guide.*.html"), *root.glob("README*.md")]:
+for f in [*root.glob("installer/guide.*.html"), *root.glob("README*.md")]:
     edit(root / f, data, exe, (rf"\b{old}(?![A-Za-z])", new), ("\0", new_id))
-tracked = subprocess.run(["git", "ls-files", "app", ".github"], cwd=root, capture_output=True, text=True, check=True).stdout.split()
+tracked = subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True, check=True).stdout.split()
 for f in tracked:
     p = root / f
     if p.suffix in (".py", ".cmd", ".ps1", ".iss", ".rs", ".yml", ".toml", ".md") and p.name != "set_name.py" and p.is_file():
@@ -58,7 +58,7 @@ for f in tracked:
         changed = re.sub(exe[0].encode(), exe[1].encode(), raw)
         if changed != raw:
             p.write_bytes(changed)
-lic = root / "app/installer/licenses.txt"
+lic = root / "installer/licenses.txt"
 s = lic.read_bytes().decode("utf-8")
 head, rest = s[:400], s[400:]
 lic.write_bytes((re.sub(rf"\b{old}(?=[ 에])", new, head) + rest).encode("utf-8"))

@@ -78,17 +78,16 @@ Discordへの表示をオンにすると、集中・休憩の状態、終えた�
 Rust（MSVCツールチェーン）と、Visual Studio Build ToolsのC++コンポーネントが必要です。
 
 ```
-cd app
 cargo test
 cargo build --release
 ```
 
-`app\target\release\fermatock.exe` ができます。インストーラーを作るには、[Inno Setup 6](https://jrsoftware.org/isinfo.php) をインストールし、`app` フォルダーで `ISCC.exe installer\setup.iss` を実行します。
+`target\release\fermatock.exe` ができます。インストーラーを作るには、[Inno Setup 6](https://jrsoftware.org/isinfo.php) をインストールし、`ISCC.exe installer\setup.iss` を実行します。
 
 アプリはRustで書かれ、画面は[Slint](https://slint.dev/)で作られています。コードのコメントと `docs/` の設計メモは韓国語です。
 
 ## ライセンス
 
-[MIT](LICENSE)です。使用しているライブラリにはそれぞれのライセンスがあり、[`app/installer/licenses.txt`](app/installer/licenses.txt) にまとめてあります。
+[MIT](LICENSE)です。使用しているライブラリにはそれぞれのライセンスがあり、[`installer/licenses.txt`](installer/licenses.txt) にまとめてあります。
 
 画面にはSlintを[ロイヤリティフリーライセンス](https://slint.dev/legal/royalty-free/)で使っています。このライセンスでは、Slintで作られていることをアプリに表示する必要があります。改変版を配布する場合も、「Fermatockについて」の画面にあるSlintのバッジを残してください。

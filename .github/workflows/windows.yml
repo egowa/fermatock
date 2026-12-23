@@ -1,12 +1,12 @@
 name: Windows
 
-# 비공개 저장소의 무료 실행 시간을 아끼려고 앱이나 이 파일이 바뀐 때만 돈다.
+# 비공개 저장소의 무료 실행 시간을 아끼려고 문서만 바뀐 때는 돌지 않는다.
 on:
   push:
-    paths:
-      - "app/**"
-      - "!app/**/*.md"
-      - ".github/workflows/windows.yml"
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "LICENSE"
   workflow_dispatch:
 
 permissions:
@@ -31,9 +31,6 @@ jobs:
     runs-on: windows-2025
     # 캐시가 없는 첫 실행이 약 24분 걸린다. 멈춘 실행이 무료 시간을 다 쓰지 않게 끊는다.
     timeout-minutes: 40
-    defaults:
-      run:
-        working-directory: app
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,8 +48,8 @@ jobs:
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
-            app/target
-          key: windows-${{ env.RUST_VERSION }}-${{ hashFiles('app/Cargo.lock', 'app/Cargo.toml', 'app/.cargo/config.toml') }}
+            target
+          key: windows-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml') }}
 
       - name: clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings

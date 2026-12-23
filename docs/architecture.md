@@ -1,6 +1,6 @@
 # 앱 코드 (Rust 작업공간)
 
-Windows용 집중 타이머의 코드다. 설계와 검증 기록: [코어](../docs/05-stage3-core.md) · [화면](../docs/06-stage4-ui.md) · [키보드·소리·테마](../docs/07-stage5-keyboard-sound-theme.md) · [디자인](../docs/08-visual-design.md) · [플로팅·명령어·색·자동 실행](../docs/09-stage6-float-palette-color-autostart.md) · [설치·최종 검증](../docs/10-stage7-install-verify.md) · [언어와 이름](../docs/11-languages.md) · [Discord 상태 표시](../docs/12-discord-presence.md) · [새 버전 알림](../docs/13-update-notice.md) · [이름 바꾸기와 이어받기](../docs/14-rename.md) · [키보드만으로 쓰기](../docs/15-keyboard-only.md). 결정 번호(D-xx, P-xx)는 [결정 목록](../docs/decisions.md)에 있다.
+Windows용 집중 타이머의 코드다. 설계와 검증 기록: [코어](05-stage3-core.md) · [화면](06-stage4-ui.md) · [키보드·소리·테마](07-stage5-keyboard-sound-theme.md) · [디자인](08-visual-design.md) · [플로팅·명령어·색·자동 실행](09-stage6-float-palette-color-autostart.md) · [설치·최종 검증](10-stage7-install-verify.md) · [언어와 이름](11-languages.md) · [Discord 상태 표시](12-discord-presence.md) · [새 버전 알림](13-update-notice.md) · [이름 바꾸기와 이어받기](14-rename.md) · [키보드만으로 쓰기](15-keyboard-only.md). 결정 번호(D-xx, P-xx)는 [결정 목록](decisions.md)에 있다.
 
 | 크레이트 | 내용 |
 |---|---|
@@ -12,7 +12,7 @@ Windows용 집중 타이머의 코드다. 설계와 검증 기록: [코어](../d
 | `installer/` | 설치 프로그램 스크립트 `setup.iss`(Inno Setup 6), 함께 설치되는 사용 설명 `guide.<언어>.html`, 중국어 설치 문구 `lang/`, 외부 라이브러리 라이선스 `licenses.txt`(만든 것: `tools/licenses.py`) |
 | `crates/cli` | 개발용 명령줄 실행기 `takt-cli`(알림음 후보·단추 클릭음 WAV: `takt-cli sounds --out <폴더>`) |
 
-## 자주 쓰는 명령 (PowerShell, `app` 폴더에서)
+## 자주 쓰는 명령 (PowerShell, 저장소 폴더에서)
 
 ```
 cargo test                                   # 전체 테스트 265개

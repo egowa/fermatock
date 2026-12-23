@@ -11,13 +11,13 @@
 
 | 문구 | 자리 |
 |---|---|
-| 고정 화면 문구, 화면 낭독기가 읽는 이름 | `app/crates/app/ui/strings.slint` |
-| 값이 들어가는 문구, 안내, 오류 | `app/crates/app/src/text.rs` |
+| 고정 화면 문구, 화면 낭독기가 읽는 이름 | `crates/app/ui/strings.slint` |
+| 값이 들어가는 문구, 안내, 오류 | `crates/app/src/text.rs` |
 | 키 도움말, 명령어, 색 이름, 알림음 이름 | 각 표(`keymap.rs`, `command.rs`, `colors.rs`, `sound.rs`)에 `msg("한국어", "English")` |
 | 저장·타이머 오류 | 각 크레이트의 오류 표시(`tr!`) |
-| Discord에 보내는 글자 | `app/crates/app/src/presence.rs` |
+| Discord에 보내는 글자 | `crates/app/src/presence.rs` |
 
-- 일본어와 중국어는 번역 표 파일에 있다: `app/crates/core/src/lang/`의 `ja.rs`, `zh_cn.rs`, `zh_tw.rs`. 한 줄이 `(한국어, 영어, 번역)`이다. 문구가 빠지거나 남으면 `tests/translations.rs`가 실패한다. `tests/languages.rs`는 한국어가 남거나 간체와 번체가 섞인 것, 6절의 용어를 다르게 쓴 것, 설치 화면과 사용 설명에 빠진 언어를 찾는다.
+- 일본어와 중국어는 번역 표 파일에 있다: `crates/core/src/lang/`의 `ja.rs`, `zh_cn.rs`, `zh_tw.rs`. 한 줄이 `(한국어, 영어, 번역)`이다. 문구가 빠지거나 남으면 `tests/translations.rs`가 실패한다. `tests/languages.rs`는 한국어가 남거나 간체와 번체가 섞인 것, 6절의 용어를 다르게 쓴 것, 설치 화면과 사용 설명에 빠진 언어를 찾는다.
 - 한국어와 영어는 한 줄에 같이 적어 한쪽만 빠지지 않게 한다. `tests/english.rs`가 영어 화면에 한국어가 남지 않는지, 모든 고정 문구가 두 언어인지, 다른 화면 파일에 문구가 따로 없는지 본다.
 - 값이 들어갈 자리는 `{}` 또는 `{0}`만 쓴다. `{:02}` 같은 모양은 값 쪽에서 맞춘다.
 - 안내 줄은 글자가 아니라 뜻(`Notice`)으로 들고 있다가 그릴 때 문구로 만든다.
@@ -26,7 +26,7 @@
 
 ## 3. 이름
 
-앱 이름이 바뀔 수 있어 한곳에 둔다. `app/.cargo/config.toml`의 `APP_NAME`을 앱 화면, 창 제목, 트레이, 실행 파일 정보가 읽고, 설치 프로그램은 실행 파일에서 읽는다. 사용 설명과 소개 글, 실행 파일 이름까지 한 번에 바꾸려면 `py -3 tools\set_name.py <새 이름>`. GitHub 저장소 이름은 같은 파일의 `APP_REPO`이고 `--repo <주인/이름>`으로 함께 바꾼다([13](13-update-notice.md) §5).
+앱 이름이 바뀔 수 있어 한곳에 둔다. `.cargo/config.toml`의 `APP_NAME`을 앱 화면, 창 제목, 트레이, 실행 파일 정보가 읽고, 설치 프로그램은 실행 파일에서 읽는다. 사용 설명과 소개 글, 실행 파일 이름까지 한 번에 바꾸려면 `py -3 tools\set_name.py <새 이름>`. GitHub 저장소 이름은 같은 파일의 `APP_REPO`이고 `--repo <주인/이름>`으로 함께 바꾼다([13](13-update-notice.md) §5).
 
 데이터 폴더(`%APPDATA%` 아래)와 자동 실행 등록 이름은 `APP_ID`로 따로 두고 `--id`로 바꾼다. 전에 쓰던 이름은 `APP_OLD_IDS`에 남아, 새 버전을 처음 켤 때 기록과 자동 실행을 이어받는다([14](14-rename.md)).
 
@@ -36,17 +36,17 @@ Discord 활동에 보이는 이름은 앱이 보내지 않고 Discord 개발자 
 
 다섯 언어가 들어 있고 묻지 않는다. Windows 표시 언어를 따르고, 없는 언어면 영어다. 중국어는 홍콩·마카오면 번체, 싱가포르면 간체가 된다(Inno Setup이 간체와 번체를 서로 대신 고르지 않는다). 앱의 "시스템"과 기준이 달라(Inno Setup은 표시 언어만 본다) 표시 언어는 영어, 기본 설정 언어는 한국어인 PC에서는 설치 화면만 영어로 나온다.
 
-일본어 문구는 Inno Setup에 들어 있는 것을 쓴다. 중국어는 들어 있지 않아 `app/installer/lang/`에 직접 옮겨 두었다. 우리 설치 프로그램이 보이는 화면의 문구만 있으므로, `setup.iss`에서 새 화면(폴더 고르기, 사용권 계약 등)을 켜면 그 문구를 더한다. 빠진 문구는 영어로 나온다.
+일본어 문구는 Inno Setup에 들어 있는 것을 쓴다. 중국어는 들어 있지 않아 `installer/lang/`에 직접 옮겨 두었다. 우리 설치 프로그램이 보이는 화면의 문구만 있으므로, `setup.iss`에서 새 화면(폴더 고르기, 사용권 계약 등)을 켜면 그 문구를 더한다. 빠진 문구는 영어로 나온다.
 
 ## 5. 언어 더하기
 
 한국어와 영어는 코드에 나란히 적혀 있고, 그 밖의 언어는 번역 표 파일 하나로 더한다. 화면 파일(`ui/*.slint`)과 문구가 있는 코드는 고치지 않는다. 설정의 언어 줄에는 저절로 나온다.
 
-1. `app/crates/core/src/lang.rs`의 `Lang`과 `Lang::ALL` **끝에** 더하고(한국어 0, 영어 1 자리는 그대로), `info`에 저장 이름, 보이는 이름, 시스템 언어 이름, Windows 글꼴, 번역 표를 적는다. 시스템 언어 이름은 길게 맞는 쪽이 이긴다. 예: 중국어 번체 `["zh-hant", "zh-tw", "zh-hk", "zh-mo"]`.
+1. `crates/core/src/lang.rs`의 `Lang`과 `Lang::ALL` **끝에** 더하고(한국어 0, 영어 1 자리는 그대로), `info`에 저장 이름, 보이는 이름, 시스템 언어 이름, Windows 글꼴, 번역 표를 적는다. 시스템 언어 이름은 길게 맞는 쪽이 이긴다. 예: 중국어 번체 `["zh-hant", "zh-tw", "zh-hk", "zh-mo"]`.
 2. 번역 표 파일을 만든다. 한 줄은 `(한국어, 영어, 번역)`이고 처음에는 비워 둔다(`&[]`).
 3. `app`에서 `cargo test -p takt-app --test translations`를 돌리면 빠진 문구가 표에 붙여 넣을 꼴로 모두 나온다. 셋째 칸을 채운다. `{}`는 그대로 두고, 순서가 바뀌면 `{0}`, `{1}`로 적는다. 앞으로 문구가 바뀌거나 늘어도 이 시험이 알려 준다.
 4. 날짜 순서가 `월/일`과 다르면 `text.rs`의 `record_when`에 더한다.
-5. 사용 설명 `app/installer/guide.<저장 이름>.html`을 만들고 `setup.iss`의 `[Files]`에 더한다. 없으면 앱은 영어 설명을 연다. 설치 화면은 `setup.iss`의 `[Languages]`와 `[CustomMessages]`에 더한다.
+5. 사용 설명 `installer/guide.<저장 이름>.html`을 만들고 `setup.iss`의 `[Files]`에 더한다. 없으면 앱은 영어 설명을 연다. 설치 화면은 `setup.iss`의 `[Languages]`와 `[CustomMessages]`에 더한다.
 6. `py -3 tools\shots_lang.py <fermatock.exe> <폴더> <저장 이름>`으로 가장 좁은 창까지 잘리는 글자가 없는지 본다. 설정에서 한 줄이라도 창보다 넓으면 그 화면의 오른쪽 전체가 밀려 잘리므로, 그 줄의 번역을 줄인다.
 7. `tests/languages.rs`의 용어 표와 글자 검사, `tools/winproc.py`의 `LANGS`에 더하고, 아래 용어표에 칸을 더한다.
 8. 다 된 뒤에 소개 글 그림(아래)을 찍고 `README.<언어>.md`를 만들고, 모든 `README*.md` 맨 위의 언어 링크와 "다섯 언어" 안내, 사용 설명의 언어 안내를 고친다.

@@ -3,7 +3,7 @@
 앱이 새 버전이 나온 것을 조용히 알려 준다. 내려받기와 설치는 사용자가 직접 한다. **앱이 네트워크에 접속하는 것은 이 확인뿐이고, 설정에서 끄면 접속이 전혀 없다.** 기본은 켜짐.
 
 - 결정: D-26, P-87~P-91([decisions.md](decisions.md)). 새 크레이트 없음.
-- 코드: 언제 묻고 무엇을 보이는지 `crates/app/src/update.rs`, HTTPS 요청 하나 `crates/platform/src/https.rs`. 저장소 주소는 `app/.cargo/config.toml`의 `APP_REPO` 한 곳.
+- 코드: 언제 묻고 무엇을 보이는지 `crates/app/src/update.rs`, HTTPS 요청 하나 `crates/platform/src/https.rs`. 저장소 주소는 `.cargo/config.toml`의 `APP_REPO` 한 곳.
 
 ## 1. 보내는 것과 보이는 것
 

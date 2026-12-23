@@ -78,17 +78,16 @@ If you turn on Discord status, the app passes your focus or break status, finish
 You need Rust (the MSVC toolchain) and the C++ components of Visual Studio Build Tools.
 
 ```
-cd app
 cargo test
 cargo build --release
 ```
 
-The result is `app\target\release\fermatock.exe`. To make the installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run `ISCC.exe installer\setup.iss` in the `app` folder.
+The result is `target\release\fermatock.exe`. To make the installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run `ISCC.exe installer\setup.iss`.
 
 The app is written in Rust, and the interface is made with [Slint](https://slint.dev/). Code comments and the design notes in `docs/` are in Korean.
 
 ## License
 
-[MIT](LICENSE). The libraries it uses have their own licenses, listed in [`app/installer/licenses.txt`](app/installer/licenses.txt).
+[MIT](LICENSE). The libraries it uses have their own licenses, listed in [`installer/licenses.txt`](installer/licenses.txt).
 
 The interface uses Slint under its [royalty-free license](https://slint.dev/legal/royalty-free/), which asks the app to show that it's made with Slint. If you distribute a modified version, keep the Slint badge on the About screen.

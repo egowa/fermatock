@@ -78,17 +78,16 @@ Vim 键默认关闭，可以在设置中开启。标准键始终可用。
 需要 Rust（MSVC 工具链）和 Visual Studio Build Tools 的 C++ 组件。
 
 ```
-cd app
 cargo test
 cargo build --release
 ```
 
-生成的文件是 `app\target\release\fermatock.exe`。要制作安装程序，请安装 [Inno Setup 6](https://jrsoftware.org/isinfo.php)，然后在 `app` 文件夹中运行 `ISCC.exe installer\setup.iss`。
+生成的文件是 `target\release\fermatock.exe`。要制作安装程序，请安装 [Inno Setup 6](https://jrsoftware.org/isinfo.php)，然后运行 `ISCC.exe installer\setup.iss`。
 
 应用用 Rust 编写，界面使用 [Slint](https://slint.dev/) 制作。代码注释和 `docs/` 中的设计文档是韩语。
 
 ## 许可证
 
-[MIT](LICENSE)。应用使用的库各有自己的许可证，列在 [`app/installer/licenses.txt`](app/installer/licenses.txt) 中。
+[MIT](LICENSE)。应用使用的库各有自己的许可证，列在 [`installer/licenses.txt`](installer/licenses.txt) 中。
 
 界面按照 Slint 的[免版税许可证](https://slint.dev/legal/royalty-free/)使用 Slint，该许可证要求应用标明由 Slint 制作。如果你分发修改后的版本，请保留“关于 Fermatock”页面上的 Slint 标志。

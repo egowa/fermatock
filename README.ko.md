@@ -78,17 +78,16 @@ Discord 상태 표시를 켜면 집중·휴식 상태, 마친 집중 수, 끝나
 Rust(MSVC)와 Visual Studio Build Tools의 C++ 구성 요소가 필요합니다.
 
 ```
-cd app
 cargo test
 cargo build --release
 ```
 
-결과는 `app\target\release\fermatock.exe`입니다. 설치 파일은 [Inno Setup 6](https://jrsoftware.org/isinfo.php)을 설치하고 `app` 폴더에서 `ISCC.exe installer\setup.iss`를 실행하면 만들어집니다.
+결과는 `target\release\fermatock.exe`입니다. 설치 파일은 [Inno Setup 6](https://jrsoftware.org/isinfo.php)을 설치하고 `ISCC.exe installer\setup.iss`를 실행하면 만들어집니다.
 
-Rust와 [Slint](https://slint.dev/)로 만들었습니다. 개발 문서: [앱 코드와 시험 도구](app/README.md) · [기획](docs/PRD.md) · [결정 목록](docs/decisions.md).
+Rust와 [Slint](https://slint.dev/)로 만들었습니다. 개발 문서: [앱 코드와 시험 도구](docs/architecture.md) · [기획](docs/PRD.md) · [결정 목록](docs/decisions.md).
 
 ## 라이선스
 
-[MIT](LICENSE)입니다. 앱이 쓰는 라이브러리에는 각자의 라이선스가 있고, [`app/installer/licenses.txt`](app/installer/licenses.txt)에 모아 두었습니다.
+[MIT](LICENSE)입니다. 앱이 쓰는 라이브러리에는 각자의 라이선스가 있고, [`installer/licenses.txt`](installer/licenses.txt)에 모아 두었습니다.
 
 화면은 Slint의 [무료 사용 조건](https://slint.dev/legal/royalty-free/)으로 쓰며, 이 조건은 Slint로 만들었다는 표시를 요구합니다. 앱을 고쳐서 내는 사람도 정보 화면의 Slint 표시를 그대로 두어야 합니다.
