@@ -4,7 +4,7 @@ All notable changes to Fermatock are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
-## [0.2.0]
+## [0.2.0] - 2026-12-23
 
 The first public release. Version 0.1.0 was used for builds before the project was published.
 
