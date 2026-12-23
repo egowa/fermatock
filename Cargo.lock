@@ -4255,7 +4255,7 @@ dependencies = [
 
 [[package]]
 name = "takt-app"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "slint",
  "slint-build",
@@ -4268,7 +4268,7 @@ dependencies = [
 
 [[package]]
 name = "takt-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "takt-core",
  "takt-platform",
@@ -4278,18 +4278,18 @@ dependencies = [
 
 [[package]]
 name = "takt-core"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "takt-platform"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "takt-core",
 ]
 
 [[package]]
 name = "takt-service"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rusqlite",
  "takt-core",
@@ -4298,7 +4298,7 @@ dependencies = [
 
 [[package]]
 name = "takt-store"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rusqlite",
  "takt-core",

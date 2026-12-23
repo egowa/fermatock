@@ -4,6 +4,14 @@ All notable changes to Fermatock are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.3.0] -
+
+### Added
+
+- Do not disturb while focusing (experimental, off by default). Windows' Do not disturb is on while a focus session runs and is put back when the session is paused or ends. If it was already on, or you change it yourself, your choice stays.
+- A shortcut that starts and pauses the timer from any program (off by default). It is Ctrl+Alt+Shift+Space at first and can be changed in Settings.
+- A right-click menu on the floating timer to start or pause, open the window, or hide the timer.
+
 ## [0.2.0] - 2026-12-23
 
 The first public release. Version 0.1.0 was used for builds before the project was published.
@@ -23,5 +31,6 @@ The first public release. Version 0.1.0 was used for builds before the project w
 - An installer that needs no administrator rights and keeps your data when the app is uninstalled.
 - Data from the earlier name of the app, Takt, is carried over on first run.
 
-[Unreleased]: https://github.com/egowa/fermatock/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/egowa/fermatock/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/egowa/fermatock/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/egowa/fermatock/releases/tag/v0.2.0
