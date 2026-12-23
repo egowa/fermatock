@@ -1,63 +1,154 @@
-# 앱 코드 (Rust 작업공간)
+# Architecture
 
-Windows용 집중 타이머의 코드다. 설계와 검증 기록: [코어](05-stage3-core.md) · [화면](06-stage4-ui.md) · [키보드·소리·테마](07-stage5-keyboard-sound-theme.md) · [디자인](08-visual-design.md) · [플로팅·명령어·색·자동 실행](09-stage6-float-palette-color-autostart.md) · [설치·최종 검증](10-stage7-install-verify.md) · [언어와 이름](11-languages.md) · [Discord 상태 표시](12-discord-presence.md) · [새 버전 알림](13-update-notice.md) · [이름 바꾸기와 이어받기](14-rename.md) · [키보드만으로 쓰기](15-keyboard-only.md). 결정 번호(D-xx, P-xx)는 [결정 목록](decisions.md)에 있다.
+How the code is organized, why it is built with Rust and Slint, and what it is expected to cost in memory and CPU. Rules of behavior are in [behavior.md](behavior.md), and the reasons behind individual choices are in [decisions.md](decisions.md). Numbers such as D-11 or P-46 in the code and in these documents refer to that list.
 
-| 크레이트 | 내용 |
+## Overview
+
+```
+┌─────────── Interface (main window · floating timer · tray menu) ───────────┐
+│  Only draws the state. Mouse, standard keys, Vim keys and commands all     │
+│  turn into the same actions and go down one path.                          │
+└──────────────────────────────────┬─────────────────────────────────────────┘
+                                   │ action ↓        ↑ state
+┌──────────────────────────────────┴─────────────────────────────────────────┐
+│  Timer service (one per process)                                           │
+│  ┌── core: pure rules ─────────────┐   ┌── store: SQLite ───────────────┐  │
+│  │ timer state machine, cycle      │   │ settings, tasks, session       │  │
+│  │ counter, completion             │ → │ records, timer state           │  │
+│  │ the clock is passed in          │   │ transactions, schema versions  │  │
+│  └─────────────────────────────────┘   └────────────────────────────────┘  │
+└──────────────────────────────────┬─────────────────────────────────────────┘
+                                   │
+┌──────────────────────────────────┴─────────────────────────────────────────┐
+│  platform (Windows): sleep and shutdown notifications, a clock that counts │
+│  awake time, single instance, sounds, autostart, Discord, one HTTPS call   │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
+- There is one timer per process. The main window, the floating timer and the tray read the same state, and the timer keeps running when no window is open.
+- The interface and the keyboard produce the same actions, so a button and its shortcut cannot behave differently.
+- Only the `platform` crate is specific to Windows. There is no abstraction layer for other systems, but the other crates do not depend on Windows. The `portability.yml` workflow shows how much of the code builds on Linux and macOS.
+
+## Crates
+
+All crates are named `takt-*`. Takt was the app's earlier name, and it remains in internal names ([rename.md](rename.md)).
+
+| Crate | What it holds |
 |---|---|
-| `crates/core` | 순수 규칙(상태 기계, 순환 카운터, 완료 판정)과 화면 언어(`lang.rs`)와 번역 표(`lang/`), 앱 이름. 의존성 없음 |
-| `crates/store` | SQLite 저장(스키마 v1, 마이그레이션, 완료 트랜잭션, 백업, 손상 격리) |
-| `crates/platform` | Windows: 시스템 언어, 시계, 절전·종료 통지 → Action, 날짜·현지 시각, 데이터 폴더, 단일 실행, 알림음·단추 클릭음 합성·재생, 시스템 테마·다크 제목 표시줄·제목 표시줄 모드 색, 플로팅 창 성질·자리(`floating.rs`), 자동 실행(`autostart.rs`), Discord 활동 상태(`discord.rs`), 새 버전 확인에 쓰는 HTTPS 요청(`https.rs`) |
-| `crates/service` | 타이머 서비스(core + store). 화면이 쓰는 유일한 입구 |
-| `crates/app` | 실행 파일 `fermatock.exe`: Slint 화면(`ui/`, 색·움직임 길이는 `ui/theme.slint`)과 트레이. 화면과 무관한 동작 로직은 `src/controller.rs`, 키맵 표 `src/keymap.rs`, 화면 설정 `src/prefs.rs`, 플로팅 자리 `src/float.rs`, 명령어 `src/command.rs`, 색 `src/colors.rs`, 모드 색을 창과 제목 표시줄에 함께 칠하기 `src/fade.rs`·`src/paint.rs`, Discord에 보일 내용과 앱 ID `src/presence.rs`, 새 버전 알림 `src/update.rs`, 이름이 바뀌기 전의 기록 이어받기 `src/import.rs` |
-| `installer/` | 설치 프로그램 스크립트 `setup.iss`(Inno Setup 6), 함께 설치되는 사용 설명 `guide.<언어>.html`, 중국어 설치 문구 `lang/`, 외부 라이브러리 라이선스 `licenses.txt`(만든 것: `tools/licenses.py`) |
-| `crates/cli` | 개발용 명령줄 실행기 `takt-cli`(알림음 후보·단추 클릭음 WAV: `takt-cli sounds --out <폴더>`) |
+| `crates/core` | The pure rules: timer state machine, cycle counter, completion. Also the interface languages (`lang.rs`, translation tables in `lang/`) and the app name. No dependencies, and no access to files, clocks or windows. |
+| `crates/store` | SQLite storage: schema and migrations, the completion transaction, checkpoints, daily backups, quarantine of a damaged file. |
+| `crates/platform` | Windows integration, calling Win32 directly: system language, clock, sleep and shutdown notifications, dates and local time, data folder, single instance, sound synthesis and playback, system theme and title bar color, floating window (`floating.rs`), autostart (`autostart.rs`), Discord status (`discord.rs`), the HTTPS request for the update check (`https.rs`). |
+| `crates/service` | The timer service: core rules plus the store. The only entry point the interface uses. |
+| `crates/app` | The executable `fermatock.exe`: the Slint interface (`ui/`; colors and animation lengths in `ui/theme.slint`) and the tray. Behavior that does not depend on the interface is in `src/controller.rs`, and is tested without Slint. Other modules: key table `keymap.rs`, interface settings `prefs.rs`, floating timer position `float.rs`, commands `command.rs`, colors `colors.rs`, painting the mode color on the window and the title bar together `fade.rs` and `paint.rs`, Discord content `presence.rs`, update notice `update.rs`, carrying over data from the old name `import.rs`. |
+| `crates/cli` | `takt-cli`, a command-line runner for development. It drives the timer without the interface, checks the rules end to end with real processes (`takt-cli check`), and writes the sounds as WAV files (`takt-cli sounds --out <folder>`). |
+| `installer/` | The Inno Setup 6 script `setup.iss`, the user guides installed with the app (`guide.<language>.html`), Chinese installer messages (`lang/`), and third-party licenses (`licenses.txt`, generated by `tools/licenses.py`). |
+| `tools/` | Release build, test tools that drive the real executable, screenshot tools, performance measurements. See [tools/README.md](../tools/README.md). |
 
-## 자주 쓰는 명령 (PowerShell, 저장소 폴더에서)
+Direct dependencies from crates.io are few and pinned: `rusqlite` (with bundled SQLite), `slint`, `slint-build` and `winresource`. Sounds, click sounds, title bar colors, the registry, named pipes and the update check (WinHTTP) are done by declaring the Win32 functions directly, without more crates.
+
+## Time
+
+- Remaining time = session length − the awake time spent running so far. The app does not count one-second ticks, so a stalled interface or a late wake-up cannot make the timer drift.
+- The reference clock does not advance while the PC sleeps. The wall clock is used only to stamp finished sessions and to notice downtime.
+- The process wakes up once when a session is due to end and once every 30 seconds for a checkpoint. It redraws every second only while a window is visible. With only the tray icon it does not wake up every second.
+
+## Storage
+
+Everything is in one SQLite file, `takt.db`, in `%APPDATA%\Fermatock`. The schema version is SQLite's `user_version`, and a migration that has been released is never edited ([`crates/store/src/schema.rs`](../crates/store/src/schema.rs)).
+
+| Table | Holds |
+|---|---|
+| `settings` | Key and value pairs: session lengths, auto-start, sounds, theme, keys, colors, language. |
+| `tasks` | Title, done, position, estimated sessions. Deleting marks the row and removes it after the undo period. |
+| `focus_records` | One row per finished focus session: a unique `session_id`, the task (may be empty), length, completion time. Totals per task are computed from this table and are not stored separately (P-06). |
+| `timer_state` | A single row: mode, status, remaining time, cycle counter, selected task, time of the last checkpoint. |
+
+- Finishing a session adds the record, updates the cycle counter and moves the timer state to the next mode in one transaction. The sound plays after the commit. The unique `session_id` makes a duplicate record impossible.
+- If the saved status is `running` when the app starts, the previous run did not end normally. The session is restored as paused with the remaining time of the last checkpoint, so at most 30 seconds of progress are lost and time spent not running is never counted (D-04).
+- The file is backed up once a day and the copies of the last three days are kept. A file that fails the integrity check is moved aside, not deleted, and the app starts with an empty one.
+
+## Why Rust and Slint
+
+The stack was chosen by measuring (D-01, D-11). Three small prototypes with the same content (timer, tray, floating window, SQLite, Korean text input) were built with Rust + Slint, Tauri 2 (Rust + WebView2) and WPF (.NET), and measured on the same PC in the same way.
+
+| | Slint | Tauri | WPF |
+|---|---|---|---|
+| Memory with only the tray icon / only the floating timer (private bytes) | 7.0 / 7.1 MB | 155.9 / 192.4 MB | 100.7 / 106.0 MB |
+| Idle CPU in the same states (share of one core) | 0.03% / 0.41% | 0.13% / 1.93% | 0.07% / 0.66% |
+| Startup to first frame (median) | 54 ms | 796 ms | 858 ms |
+| Distribution | one executable, no runtime needed | needs WebView2 | needs the .NET Desktop Runtime |
+
+A focus timer spends most of its life in the tray or as a small floating window, so those two states decided the choice. Slint with its software renderer used less than a tenth of the memory of the other two and started more than ten times faster. The timer and storage code is independent of the interface, so the interface could be replaced without touching the rules.
+
+Slint has costs, and the code works around them:
+
+- **Korean input.** Slint 1.19 loses the last character of a Hangul composition when keyboard focus moves to another window ([slint-ui/slint#10861](https://github.com/slint-ui/slint/issues/10861)). `crates/app/src/ime.rs` commits the composition itself at that moment. The workaround depends on an unstable API (`unstable-winit-030`), so the Slint version is pinned, and `tools/test_ime.py` must be run again after every upgrade.
+- **Key events carry characters, not physical keys.** Vim keys pressed while the Korean input method is on arrive as Hangul. `crates/app/src/command.rs` and `keymap.rs` map them back to the key in the same position.
+- **Window properties for the floating timer** (not in the taskbar, never takes focus) are not in Slint's stable API. `crates/platform/src/floating.rs` sets them on the window handle, and positions are computed from the system's display scaling.
+- **The tray icon disappears without an error** if the `system-tray` feature is left out. `tools/test_system.py` checks that it is there.
+- **License.** Slint is used under its royalty-free license, which asks the app to show that it is made with Slint. The About screen does.
+- **Build size.** A full release build compiles several hundred crates and takes about five minutes.
+
+## Performance targets
+
+The targets (D-12) were set from the prototype measurements plus an allowance for the real features. The "measured" column is a release build of the full app on one development PC, measured with `tools/perf.py`, `tools/perf_floating.py` and `tools/perf_cold_start.py`. Run the tools for current numbers on your own PC. CPU is a share of one core.
+
+| | Target | Measured |
+|---|---:|---:|
+| Warm startup to first frame (median) | 150 ms | 60 ms |
+| Startup with the file cache dropped | 1 s | 78 ms |
+| Memory (private bytes), window shown | 30 MB | 11 to 12 MB |
+| Memory, tray only | 20 MB | 5 to 12 MB |
+| Memory, floating timer shown | 25 MB | 11 to 13 MB |
+| Working set, largest | 60 MB | 39 MB |
+| CPU, ready, window shown | 0.05% | 0.02% |
+| CPU, running, window shown | 1% | 0.8% |
+| CPU, running, tray only | 0.05% | 0.04% |
+| CPU, running, floating timer shown | 1% | 0.7 to 0.8% |
+| Wake-ups with only the tray icon | once per 30 s | once per 30 s |
+| Executable size | 20 MiB | about 15 MiB |
+| Processes | 1 | 1 |
+
+CPU shares this small cannot be read from Task Manager. The tools divide the process's cycle count by the cycles one core runs per second.
+
+## Running the app for development
 
 ```
-cargo test                                   # 전체 테스트 265개
-cargo build --release                        # target\release\fermatock.exe (약 14 MiB, 처음 빌드 5분 안팎)
-py -3 tools\release.py                       # 배포용: 같은 빌드에 PC 경로를 지우고 남은 것이 없는지 검사
-.\target\release\fermatock.exe                    # 실제 앱(데이터 %APPDATA%\<APP_ID>)
-.\target\release\fermatock.exe --data $env:TEMP\takt-try --demo   # 시험용 폴더 + 예시 할 일·기록
-.\target\release\fermatock.exe --cmd quit         # 떠 있는 앱 끝내기(트레이 메뉴 "종료"와 같음). show/hide/toggle/float/about도 됨
-py -3 tools\test_system.py <fermatock.exe> tools\results\systest.json      # 창 메시지만 쓰는 시스템 시험(입력 장치 안 씀)
-py -3 tools\perf.py <fermatock.exe> tools\results\perf.json 120        # 성능(기동·메모리·유휴 CPU)
-py -3 tools\test_mouse.py <fermatock.exe> tools\results\ui.json <그림 폴더>  # 마우스만 시험(실제 마우스를 쓴다. 입력이 30초 이상 없을 때만 시작)
-py -3 tools\test_keyboard.py <fermatock.exe> tools\results\keytest.json   # 키보드만 시험: 화면마다 마우스 없이 일을 끝까지(앱 창에 키 메시지만, 입력 장치 안 씀)
-py -3 tools\shots_keys.py <fermatock.exe> <그림 폴더>                  # 키보드 커서와 포커스가 보이는지(라이트·다크·세 모드 색)
-py -3 tools\test_accessibility.py <fermatock.exe> tools\results\a11y.json         # 화면 낭독기가 읽는 이름·역할(UI Automation) 점검
-py -3 tools\shots_themes.py <fermatock.exe> <그림 폴더>                      # 5단계 화면 그림(라이트·다크·도움말·설정)
-py -3 tools\shots_modes.py <fermatock.exe> <그림 폴더>                 # 디자인 그림(라이트·다크 × 세 모드, 기록·설정·도움말)
-py -3 tools\shots_lang.py <fermatock.exe> <그림 폴더>                  # 언어별 화면 그림(가장 좁은 창, 섞인 글자. --scale로 배율)
-py -3 tools\test_language.py <fermatock.exe> <결과.json> <그림 폴더>        # 켜 둔 채로 언어 바꾸기, 다시 켜기(키 메시지만)
-py -3 tools\test_ime.py <fermatock.exe> <결과.json> <그림 폴더>         # 한국어·일본어·중국어 입력기(실제 키보드, PC를 90초 안 쓸 때만 시작)
-py -3 tools\shots_installer.py <ISCC.exe> <fermatock.exe> <그림 폴더> [방식] [언어]   # 설치·제거 화면을 언어·배율마다 찍고 잘림·겹침을 검사한다(보이지 않는 데스크톱, 시험용 이름·폴더). setup.iss나 Inno Setup을 바꾸면 돌린다
-py -3 tools\test_motion.py <fermatock.exe> <그림 폴더> [결과.json]          # 움직임 확인(창을 잇달아 찍음, 키 메시지만)
-py -3 tools\test_color_sync.py <fermatock.exe> <결과.json>                  # 모드를 바꿀 때 본문과 제목 표시줄 색을 화면에 나온 장면마다 견준다
-py -3 tools\test_floating.py <fermatock.exe> tools\results\floattest.json  # 6단계 시험(플로팅·팔레트·색·자동 실행, 시험용 레지스트리 키)
-py -3 tools\perf_floating.py <새 fermatock.exe> <옛 fermatock.exe> <결과.json> 60   # 플로팅 켬·끔 성능을 옛 실행 파일과 함께 비교
-py -3 tools\shots_float.py <fermatock.exe> <그림 폴더>                 # 6단계 그림(플로팅·팔레트·색)
-py -3 tools\test_about_recovery.py <fermatock.exe> <결과.json>                 # 7단계: 정보 화면, 설치용 인자, 강제 종료 복원
-py -3 tools\test_mouse_messages.py <fermatock.exe> <결과.json> <그림 폴더>           # 마우스만으로 한 바퀴(앱 창에 마우스 메시지만, 실제 마우스 안 씀)
-py -3 tools\test_network.py <fermatock.exe> <결과.json> <초>              # 네트워크 접속이 0인지 관찰(다른 시험과 함께 돌린다). 끝에 주소를 주면 그곳에만 접속하는지
-cargo build --release -p takt-app --features update-test --target-dir target\update-test   # 새 버전 알림 시험용(배포 금지)
-py -3 tools\test_update.py target\update-test\release\fermatock.exe <결과.json> [그림 폴더]   # 새 버전 알림(가짜 GitHub에만 묻는다)
-py -3 tools\perf_cold_start.py <fermatock.exe> <결과.json>                      # 캐시를 비운 첫 실행, 트레이에서 깨어나는 횟수
-py -3 tools\test_discord.py <fermatock.exe> <결과.json> 60              # Discord 상태 표시(가짜 Discord에만 보냄, 60은 성능을 잴 초)
-py -3 tools\soak.py start <fermatock.exe> <폴더> 8                    # 8시간 연속 실행(report·stop으로 보고 끝내기). 밤에는 tools\soak-night.cmd
-py -3 tools\licenses.py installer\licenses.txt                   # 크레이트를 바꾸면 라이선스 목록을 다시 만든다
-py -3 tools\set_name.py <새 이름> [--repo <주인/저장소>]         # 앱 이름(과 저장소 주소)을 한 번에 바꾼다
-ISCC.exe installer\setup.iss                                      # 설치 파일 → dist\<앱 이름>-Setup-<버전>.exe
-py -3 tools\test_install.py <ISCC.exe> <fermatock.exe> <결과.json>      # 설치·다시 설치·제거 시험(별도 앱 ID·폴더·데이터)
-py -3 tools\test_rename.py <옛 이름의 실행 파일> <fermatock.exe> <결과.json> [<ISCC.exe> <옛 설치 스크립트>]   # 이름이 바뀔 때 기록·자동 실행·설치판 이어받기(가짜 APPDATA)
+cargo run -p takt-app -- --data %TEMP%\fermatock-try --demo
 ```
 
-- 빌드는 크레이트를 한 번 받아 두면 `--offline`으로도 된다. 외부 크레이트(직접): `rusqlite =0.44.0`, `slint =1.19.1`, `slint-build =1.19.1`, `winresource =0.1.34`. 소리·클릭음·제목 표시줄 색·레지스트리·새 버전 확인(WinHTTP)은 크레이트 없이 Win32 함수를 직접 선언해 쓴다.
-- Slint 버전은 고정한다. 한글 조합 유실(#10861) 우회가 불안정 API에 기대므로, 올릴 때마다 한글 입력 시험을 다시 돌린다(D-11). `system-tray` 기능을 빼면 트레이가 오류 없이 사라진다.
-- 실행 인자(그림·시연용, 저장 안 함): `--theme light|dark|system`, `--lang ko|en|ja|zh-CN|zh-TW`, `--help-screen`, `--cursor`, `--page 0|1|2|3`, `--palette <글자>`, `--demo`. `--tray`는 창 없이 트레이로 시작. 설치 프로그램용: `--quit-wait`(떠 있는 앱을 정상 종료시키고 기다림), `--forget-autostart`(이 실행 파일의 자동 실행 등록만 지움), `--take-autostart`(옛 이름의 자동 실행 등록을 이 실행 파일로 옮김). 시험용 환경 변수: `TAKT_PROBE=<파일>`(상태 JSON), `TAKT_PROBE_POLL=1`(0.1초마다도 씀, 성능 측정 때는 끈다), `TAKT_SILENT=1`(알림음을 세기만), `TAKT_LANG`(`--lang`과 같음, 시험 도구는 ko로 띄운다), `TAKT_AUTOSTART_KEY=<HKCU 아래 경로>`(자동 실행 시험을 진짜 Run 키 대신 여기에. `--data`만 주면 자동 실행 설정을 숨긴다).
-- 시험 도구가 함께 쓰는 프로세스·창·측정 함수는 `tools/winproc.py`에 있다.
-- `takt-cli`와 시험 도구는 실제 앱 데이터(`%APPDATA%\<APP_ID>`)를 건드리지 않도록 임시 폴더를 쓴다. 단일 실행은 저장 파일 경로마다 따로라 시험용 실행은 실제 앱과 서로 막지 않는다.
-- `.cargo/config.toml`: VC++ 런타임을 실행 파일에 넣고(`crt-static`), 앱 이름(`APP_NAME`), 데이터 폴더 이름(`APP_ID`)과 전에 쓰던 이름(`APP_OLD_IDS`), GitHub 저장소(`APP_REPO`)를 정한다.
-- 설치 파일에 넣을 실행 파일은 `tools\release.py`로 만든다. 그냥 빌드하면 사용자 폴더 이름이 든 소스 경로가 실행 파일에 남는다. 중간 파일 폴더(cargo 설정의 `build-dir`)도 스스로 찾아 바꿔 적고, 드라이브 글자로 시작하는 경로가 하나라도 남으면 실패한다.
-- 자동 빌드(`.github/workflows`): `windows.yml`은 앱이 바뀔 때마다 clippy·테스트·배포용 빌드를 돌린다. `portability.yml`은 리눅스·맥에서 어디까지 빌드되는지 보는 용도로, 무료 실행 시간을 아끼려고 손으로 실행한다.
+`--data <folder>` uses a separate data folder, so a development build never touches your real tasks and history. The single-instance check is per database file, so a test run and the installed app do not block each other.
+
+| Argument | Effect |
+|---|---|
+| `--data <folder>` | Use this data folder instead of `%APPDATA%\Fermatock`. Autostart settings are hidden. |
+| `--demo` | Fill an empty data folder with sample tasks and history. |
+| `--theme light\|dark\|system`, `--lang ko\|en\|ja\|zh-CN\|zh-TW` | Override the theme or the language for this run without saving. |
+| `--page 0\|1\|2\|3`, `--help-screen`, `--palette <text>`, `--cursor` | Open on a given screen or state. Used by the screenshot tools. |
+| `--tray` | Start in the tray without a window. Autostart uses this. |
+| `--cmd show\|hide\|toggle\|float\|about\|quit` | Send a command to the running instance and exit. |
+| `--quit-wait`, `--forget-autostart`, `--take-autostart` | Used by the installer: close a running app and wait, remove this executable's autostart entry, take over the autostart entry of the old name. |
+
+Environment variables for tests:
+
+| Variable | Effect |
+|---|---|
+| `TAKT_PROBE=<file>` | Write the interface state to this file as JSON whenever it changes. `TAKT_PROBE_POLL=1` also writes it every 0.1 s (turn it off when measuring performance). |
+| `TAKT_SILENT=1` | Count sounds without playing them. |
+| `TAKT_LANG` | The same as `--lang`. The test tools start the app in Korean. |
+| `TAKT_AUTOSTART_KEY=<path under HKCU>` | Write the autostart entry to this registry key and not to the real `Run` key. |
+| `TAKT_DISCORD_PIPE`, `TAKT_DISCORD_APP_ID` | Talk to a fake Discord ([discord-presence.md](discord-presence.md)). |
+| `TAKT_UPDATE_URL` and other `TAKT_UPDATE_*` | Ask a fake server for the latest version. Only in builds with the `update-test` feature, which must never be released ([update-notice.md](update-notice.md)). |
+
+## Build configuration
+
+- `.cargo/config.toml` links the VC++ runtime into the executable (`crt-static`) and sets the app name (`APP_NAME`), the data folder name (`APP_ID`), earlier names (`APP_OLD_IDS`) and the GitHub repository (`APP_REPO`). `tools/set_name.py` changes them together with the documents.
+- `rust-toolchain.toml` pins the Rust version, so that a new compiler or a new clippy lint cannot break a build whose code did not change.
+- The executable for the installer is built with `tools/release.py`. A plain `cargo build --release` leaves source paths, including the name of your user folder, inside the executable. The script remaps them and fails if any path is left.
+- After adding, removing or upgrading a crate, regenerate the license list: `py -3 tools/licenses.py installer/licenses.txt`.
+
+## Tests
+
+- `cargo test` runs the unit and integration tests of every crate. Timer rules are tested with a manual clock in `crates/core/tests` and `crates/service/tests`; storage, including a damaged file and a failed transaction, in `crates/store/tests`; everything the interface does, without Slint, in `crates/app/tests`. `crates/cli/tests/kill.rs` kills a real process during writes and checks the file every time.
+- `takt-cli check` runs the timer rules end to end with real processes, the real clock, and simulated sleep and shutdown notifications.
+- The tools in `tools/` drive the real `fermatock.exe`: keyboard, mouse, input methods, accessibility names, installer, renaming, network use, Discord, update notice. Most of them send messages only to the app's own windows and use a temporary data folder, so they can run while you use the PC. See [tools/README.md](../tools/README.md).

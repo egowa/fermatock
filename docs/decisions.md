@@ -1,185 +1,193 @@
-# 결정 목록
+# Decisions
 
-무엇을 왜 그렇게 정했는지 모은 표다. 코드 주석과 다른 문서는 이 번호(D-xx, P-xx)로 가리킨다. D는 제품의 방향과 큰 동작, P는 구현 세부다. "단계"는 [PRD](PRD.md) 12절의 개발 단계다.
+This is the list of what was decided for Fermatock and why. `D-xx` decisions are about the product's direction and its major behavior; `P-xx` decisions are implementation details. Code comments and the other documents cite these numbers, so the numbers do not change. A decision that was later replaced stays in the list and names the decision that replaced it.
 
-근거와 자세한 설명: [01 동작 규칙](01-behavior-rules.md) · [02 기술 스택 비교](02-tech-stack.md) · [03 아키텍처](03-architecture-plan.md) · [04 시제품 측정](04-prototype-measurements.md) · [05 코어](05-stage3-core.md) · [06 화면](06-stage4-ui.md) · [07 키보드·소리·테마](07-stage5-keyboard-sound-theme.md) · [08 디자인](08-visual-design.md) · [09 플로팅·명령어·색·자동 실행](09-stage6-float-palette-color-autostart.md) · [10 설치·최종 검증](10-stage7-install-verify.md) · [13 새 버전 알림](13-update-notice.md)
+The rules and the details behind the decisions are in [behavior.md](behavior.md) (behavior rules), [design.md](design.md) (visual design), [keyboard.md](keyboard.md) (using the app with the keyboard only), [translating.md](translating.md) (interface languages and the app name), [discord-presence.md](discord-presence.md) (Discord status), [update-notice.md](update-notice.md) (update notice), [rename.md](rename.md) (the rename and carrying over data) and [architecture.md](architecture.md) (code structure and measurements).
 
-## 제품과 동작
+## Product and behavior
 
-| 번호 | 주제 | 결정 | 근거 | 버린 대안 |
+| No. | Topic | Decision | Reason | Rejected alternatives |
 |---|---|---|---|---|
-| D-01 | 기술 스택을 정하는 방법 | **Slint · Tauri · WPF 시제품 셋을 같은 조건으로 직접 측정**한 뒤 정한다 | 공개 측정값은 앱·기기·메모리 정의가 달라 서로 비교할 수 없다 | Slint와 Tauri 둘만 측정 / 측정 없이 하나로 확정 |
-| D-02 | 진행 중 할 일을 바꾸면 | 세션은 통째로 **완료 순간에 선택된 할 일**에 기록. 화면에 "이번 세션 → 할 일" 표시 | 시간을 쪼개지 않아 중복·묵시적 배분이 없고, 화면에 보이는 것과 기록이 같다 | 시작 순간의 할 일로 고정하고 사후 수정 |
-| D-03 | 순환 카운터 초기화 | 규칙 C1~C6(01 §2.1). 긴 휴식 완료·건너뛰기 때 0. **마지막 집중 완료 후 2시간 넘게 쉬면 새 순환** | 오래 쉰 뒤에 어제의 횟수로 긴 휴식이 나오지 않게 한다 | 날짜가 바뀌면 초기화 / 자동 초기화 없음 |
-| D-04 | 절전·비정상 종료 | 절전 진입 시 일시정지로 저장하고 **복귀 후에도 일시정지 유지**. Running 중 **30초마다** checkpoint, 비정상 종료 시 최대 30초 진행분 손실 | 자리에 없던 시간을 집중으로 세지 않는다. 매초 저장하지 않아도 손실 범위가 분명하다 | 복귀 후 남은 시간부터 자동으로 이어 가기 |
-| D-05 | Vim 모드 기본값 | **OFF**. 설정에서 켠다. 기본이 ON이던 때 만든 저장 파일은 쓰던 대로 둔다(`ui.vim` 값이 없으면 ON, 새 파일에는 처음부터 0을 적음). 버리는 조작은 확인, 삭제는 실행 취소로 보호 | Vim을 모르는 사람이 글자 키를 잘못 눌러 할 일이 바뀌지 않게 한다. 표준 키는 Vim을 켜도 그대로 듣는다 | 기본 ON(공개 준비 전까지의 값) |
-| D-06 | "5분만" 빠른 길이 조정 | **P0에 포함**. Ready 상태에서 이번 세션 길이만 조정, 기본값 불변, 프리셋 버튼 없음 | 시작의 부담을 낮추는 것이 핵심 가치라 명령어(P1)까지 미루지 않는다 | P1의 `:timer`까지 미룸 |
-| D-07 | UI 언어 | **한국어와 영어**(공개 전의 초기 빌드는 한국어만). 처음에는 시스템 언어, 설정에서 바꿈 | 공개하면 한국어를 모르는 사람도 쓴다. 문구를 모아 두어 더하기 쉬웠다 | 한국어만 / 영어만 |
-| D-08 | 소리를 못 들었을 때의 보조 신호 | **트레이 아이콘 모양과 툴팁만** 바뀜. 창을 띄우거나 깜빡이지 않음 | 하던 일을 방해하지 않는다(PRD 7절) | "완료 시 메인 창 띄우기" 설정(기본 OFF) |
-| D-09 | 완료 기록 삭제 | **넣는다**. 기록 화면에서 한 줄씩, 실행 취소 가능 | 실수로 돌린 세션을 정리할 길이 필요하다 | 넣지 않음 |
-| D-10 | 빌드 도구 | Rust(MSVC), Visual Studio Build Tools의 C++ 구성 요소. WPF 시제품에만 .NET SDK 10 | Slint와 Tauri 모두 MSVC 링커가 필요하다 | WPF를 빼면 .NET SDK는 불필요 |
+| D-01 | How the technology stack is chosen | **Build three prototypes (Slint, Tauri, WPF) and measure them directly under the same conditions**, then decide | Published measurements differ in the app, the machine and the definition of memory, so they cannot be compared with each other | Measure only Slint and Tauri / Settle on one without measuring |
+| D-02 | Changing the task while a session is in progress | The whole session is recorded on **the task that is selected at the moment the session completes**. The window shows "This session → task" | The time is not split, so there is no double counting and no implicit allocation, and what the window shows is what gets recorded | Fix the task at the moment the session starts and correct it afterwards |
+| D-03 | Resetting the cycle counter | Rules C1 to C6 (see [behavior.md](behavior.md)). The counter goes to 0 when a long break completes or is skipped. **A pause of more than 2 hours after the last finished focus session starts a new cycle** | After a long pause, yesterday's count should not bring up a long break | Reset when the date changes / No automatic reset |
+| D-04 | Sleep and abnormal termination | When the PC goes to sleep the session is saved as paused, and **it stays paused after the PC wakes**. While a session is running, a checkpoint is saved **every 30 seconds**; after an abnormal termination at most 30 seconds of progress are lost | Time away from the desk is not counted as focus. The possible loss is clearly bounded without saving every second | Continue automatically from the remaining time after waking |
+| D-05 | Default for Vim keys | **Off**. They are turned on in Settings. A database file created while the default was on keeps working as before (a missing `ui.vim` value means on; a new file gets 0 written from the start). Actions that discard something ask for confirmation, and deletion is protected by undo | Someone who does not know Vim should not change their tasks by pressing a letter key by mistake. The standard keys keep working when Vim keys are on | On by default (the value until the app was prepared for public release) |
+| D-06 | Quick length adjustment ("just 5 minutes") | **Part of the first version**. In the ready state it changes the length of this session only; the default is unchanged; there are no preset buttons | Lowering the barrier to starting is the core value, so this does not wait for the command palette, which was added later | Postpone it until the `:timer` command, which was added later |
+| D-07 | Interface language | **Korean and English** (early builds before the public release were Korean only). The app starts in the system language, and the language is changed in Settings. Japanese, Simplified Chinese and Traditional Chinese were added later; see [translating.md](translating.md) | Once the app is public, people who do not read Korean use it too. The strings were kept together, which made adding a language easy | Korean only / English only |
+| D-08 | Fallback signal when the sound was not heard | **Only the shape of the tray icon and its tooltip** change. No window is shown and nothing flashes | It does not interrupt what the user is doing | A setting "show the main window when a session ends" (off by default) |
+| D-09 | Deleting session records | **Included**. One record at a time on the History screen, with undo | There has to be a way to clean up a session that ran by mistake | Not included |
+| D-10 | Build tools | Rust (MSVC) and the C++ components of Visual Studio Build Tools. .NET SDK 10 only for the WPF prototype | Both Slint and Tauri need the MSVC linker | Without the WPF prototype, the .NET SDK is not needed |
 
-## 기술 스택과 성능 (근거: [04-prototype-measurements.md](04-prototype-measurements.md))
+## Technology stack and performance
 
-| 번호 | 주제 | 결정 | 근거 | 버린 대안 |
+The measurements are summarized in [architecture.md](architecture.md).
+
+| No. | Topic | Decision | Reason | Rejected alternatives |
 |---|---|---|---|---|
-| D-11 | 기술 스택 | **Rust + Slint 1.19, 소프트웨어 렌더러**. 한글 조합 유실 버그(#10861)는 우회 코드로 막고 Slint 버전을 고정한다(올릴 때마다 한글 시험 재실행). 타이머·저장 코어는 화면과 분리한다(`crates/core·store·platform·service`) | 오래 머무는 상태의 메모리·유휴 CPU가 가장 낮고 기동이 가장 빠르다. 코어를 분리해 두면 화면만 Tauri로 바꿀 수 있다 | Tauri 2: 한글·화면 자유도가 가장 안전하지만 가장 무겁다 / WPF: 중간, .NET 런타임 필요 |
-| D-12 | 성능 목표 | 04 문서 9절의 표(웜 기동 150 ms, 트레이만 private 20 MB 등)를 임시 목표로 쓴다 | 시제품 측정값에 본 구현에서 늘어날 몫을 더했다. 7단계 측정은 모두 목표 안(10 §6) | 측정 없이 정한 수치 |
-| D-13 | 자동으로 확인하지 못하는 것 | 트레이 아이콘 실제 클릭과 한글 직접 타자(조합 중 포커스 이동, Esc 뒤 한글 상태의 Space·i)는 시제품에서 손으로 확인했고 문제가 없었다. **실제 절전 1회는 아직 확인하지 않았다** | 셸 UI, 입력기, 전원 상태는 창 메시지로 흉내 내는 데 한계가 있다 | |
+| D-11 | Technology stack | **Rust + Slint 1.19 with the software renderer**. The bug that loses Hangul composition (Slint issue #10861) is blocked with workaround code, and the Slint version is pinned (the Hangul tests are run again on every upgrade). The timer and storage core is kept separate from the interface (`crates/core`, `crates/store`, `crates/platform`, `crates/service`) | It has the lowest memory use and idle CPU in the states the app stays in for a long time, and the fastest startup (see [architecture.md](architecture.md)). With the core kept separate, the interface alone can be replaced with Tauri | Tauri 2: the safest for Hangul input and for freedom in the interface, but the heaviest / WPF: in between, and needs the .NET runtime |
+| D-12 | Performance targets | The table of targets (warm start 150 ms, 20 MB of private memory when only the tray icon is showing, and so on; see [architecture.md](architecture.md)) is used as the provisional targets | The targets are the prototype measurements plus an allowance for what the full implementation adds. The measurements of the finished app are all within the targets | Figures set without measuring |
+| D-13 | What cannot be checked automatically | Real clicks on the tray icon and real Hangul typing (moving keyboard focus during composition; Space and `i` in Korean input mode after Esc) were checked by hand on the prototypes and showed no problems. **One real sleep has not been checked yet** | The shell UI, the input method and the power state can be imitated with window messages only up to a point | |
 
-## 화면 (근거: [06-stage4-ui.md](06-stage4-ui.md))
+## Interface
 
-| 번호 | 주제 | 결정 | 근거 | 버린 대안 |
+| No. | Topic | Decision | Reason | Rejected alternatives |
 |---|---|---|---|---|
-| D-14 | 메인 화면 배치 | **한 열**(400×660, 타이머 위·할 일 아래) | 화면 구석에 두기 좋은 작은 창 | 두 칸(760×470, 왼쪽 타이머·오른쪽 할 일) |
-| D-15 | 저장 파일 손상 때 | 격리 안내 줄에 **"백업(날짜)에서 되살리기"** 버튼. 누를 때만 동작하고, 되살리기 전 지금 파일도 보관. P-25를 대신한다. 격리한 날은 빈 새 파일을 백업하지 않는다(P-42) | 자동 복원은 옛 데이터로 조용히 되돌아갈 수 있다 | 안내만 |
-| D-16 | 진행 중 집중을 버릴 때(P-03) | **"진행 중인 집중을 버릴까요? 이 세션은 기록되지 않습니다." [버리기] [계속하기]**, 창 아래 한 줄, 묻는 동안 타이머 계속 | 무엇을 잃는지 한 줄로 알린다 | |
-| D-17 | C3-(b)와 간격 줄이기 | 간격을 줄여 횟수가 넘친 경우에도 **C3-(b)를 그대로 적용** | 드문 경우이고 순환 표시를 눌러 직접 맞출 수 있다(코어 표 C5-4 행) | 0으로 만들지 않고 다음 완료 때 긴 휴식 |
+| D-14 | Layout of the main window | **One column** (400×660, timer on top, tasks below) | A small window that is easy to keep in a corner of the screen | Two panes (760×470, timer on the left, tasks on the right) |
+| D-15 | When the database file is damaged | The quarantine notice has a **"Restore backup (date)"** button. It acts only when pressed, and the current file is kept as well before restoring. Replaces P-25. On the day a file is quarantined, the new empty file is not backed up (P-42) | An automatic restore could silently go back to old data | A notice only |
+| D-16 | Discarding a focus session in progress (P-03) | **"Discard this focus session? It won't be recorded." [Discard] [Keep going]**, as one line at the bottom of the window. The timer keeps running while the question is shown | One line tells the user what will be lost | |
+| D-17 | Rule C3-(b) when the number of focus sessions per long break is lowered | When lowering the setting leaves the count above it, **rule C3-(b) applies unchanged**: the counter goes to 0 when the next focus session starts (see [behavior.md](behavior.md)) | It is a rare case, and the user can set the count directly by pressing the cycle indicator | Do not set it to 0, and give a long break at the next completion |
 
-## 소리와 디자인 (근거: [07-stage5-keyboard-sound-theme.md](07-stage5-keyboard-sound-theme.md), [08-visual-design.md](08-visual-design.md))
+## Sound and design
 
-| 번호 | 주제 | 결정 | 근거 | 버린 대안 |
+Details: [design.md](design.md).
+
+| No. | Topic | Decision | Reason | Rejected alternatives |
 |---|---|---|---|---|
-| D-18 | 기본 알림음 | 집중·휴식 완료 둘 다 **"부드러운 벨"**(`soft`). 같은 음색이라도 집중 완료는 내려가는 세 음, 휴식 완료는 올라가는 두 음 | 합성한 음색 네 가지(나무, 유리 종, 부드러운 벨, 짧은 신호)를 들어 비교했다 | 집중·휴식에 서로 다른 음색 |
-| D-19 | Pomofocus 참고 범위 | **느낌은 참고, 복제는 금지**: 큰 타이머·모드별 배경색·단순한 카드·입체 단추·클릭음·부드러운 전환은 참고하고 로고·이름·정확한 색·배치는 복제하지 않는다 | 알아보기 쉬운 상태 표시와 독자적인 디자인을 함께 얻는다 | 시각 요소를 전혀 참고하지 않음 |
-| D-20 | 시각 디자인 | **모드 색 창**(창 바탕이 모드 색: 집중 소나무 초록·짧은 휴식 호박·긴 휴식 자두, 타이머는 짙은 판 위 큰 흰 숫자, 흰 입체 시작 단추, 할 일은 카드). 창 배치(D-14)는 그대로 | 지금 모드를 한눈에 알 수 있다 | 종이 + 색 카드(바탕은 차분, 타이머 카드만 모드 색) |
-| D-21 | 시작·초기화 클릭음 | **딸깍**(누름·걸림 두 번, 기계식 스위치, 직접 합성) | 기계식 스위치처럼 누름과 걸림이 나뉘어 들린다 | 톡(한 번, 나무 단추) |
+| D-18 | Default notification sound | **"Soft bell"** (`soft`) both when a focus session ends and when a break ends. The timbre is the same, but the end of a focus session plays three descending notes and the end of a break two ascending notes | Four synthesized timbres (Wood, Glass bell, Soft bell, Short beep) were compared by ear | Different timbres for focus and break |
+| D-19 | How far Pomofocus is used as a reference | **The feel is a reference; copying is not allowed**: the large timer, a background color per mode, simple cards, raised buttons, a click sound and smooth transitions are taken as a reference, while the logo, the name, the exact colors and the layout are not copied | This gives a state display that is easy to recognize together with a design of its own | Not referring to any visual element at all |
+| D-20 | Visual design | **Mode-colored window** (the window background is the mode color: pine green for focus, amber for short break, plum for long break; the timer is large white digits on a dark panel; the Start button is white and raised; tasks are cards). The window layout (D-14) is unchanged | The current mode is visible at a glance | Paper with a colored card (a calm background, with only the timer card in the mode color) |
+| D-21 | Click sound for Start and Reset | **A two-part click** (press and latch, like a mechanical switch, synthesized for the app) | The press and the latch are heard separately, as with a mechanical switch | A single tap (one sound, like a wooden button) |
 
-## 플로팅·테마·설치 (근거: [09](09-stage6-float-palette-color-autostart.md), [10](10-stage7-install-verify.md))
+## Floating timer, themes and installation
 
-| 번호 | 주제 | 결정 | 근거 | 버린 대안 |
+| No. | Topic | Decision | Reason | Rejected alternatives |
 |---|---|---|---|---|
-| D-22 | JSON 테마 교환 | **넣지 않음** | 색이 네 개뿐이라 `#rrggbb`를 옮겨 적으면 된다 | 여러 PC에서 쓰거나 테마를 나누게 되면 추가 |
-| D-23 | "최소화하거나 닫으면 플로팅 띄우기" 기본값 | **꺼짐** | PRD가 플로팅을 선택적인 보조 기능으로 둔다. 닫으면 트레이로 간다는 동작(P-31)이 말없이 바뀌지 않게 | 켜짐 |
-| D-24 | 설치 파일을 만드는 도구 | **Inno Setup 6.7.3** | 한국어 화면·제거 프로그램이 들어 있고 스크립트가 짧다 | NSIS 3.13 / 설치 프로그램 없이 실행 파일만 |
+| D-22 | Exchanging themes as JSON | **Not included** | There are only four colors, so copying the `#rrggbb` values by hand is enough | Add it if the app comes to be used on several PCs or themes come to be shared |
+| D-23 | Default of the floating timer setting "Show it when minimized or closed" | **Off** | The floating timer is an optional, secondary feature. The behavior that closing the window sends the app to the tray (P-31) should not change without the user being told | On |
+| D-24 | Tool that builds the installer | **Inno Setup 6.7.3** | It comes with a Korean interface and an uninstaller, and the script is short | NSIS 3.13 / No installer, only the executable |
 
-## 다른 앱과 나누기 (근거: [12-discord-presence.md](12-discord-presence.md))
+## Sharing with other apps
 
-| 번호 | 주제 | 결정 | 근거 | 버린 대안 |
+Details: [discord-presence.md](discord-presence.md).
+
+| No. | Topic | Decision | Reason | Rejected alternatives |
 |---|---|---|---|---|
-| D-25 | Discord에 타이머 상태 보이기 | **넣되 기본은 꺼짐**. 이 PC의 Discord 앱에 파이프로 상태만 건넨다. 로컬 우선 원칙(PRD 1.1의 6)과는 이렇게 맞춘다: Takt는 이 기능 때문에 네트워크에 연결하지 않고, 계정·서버가 필요 없고, Discord가 없어도 모든 기능이 그대로이며, 할 일 이름과 기록은 보내지 않는다. 다만 켜면 **Discord가** 그 상태를 인터넷으로 다른 사람에게 보이므로, 사용자가 직접 켜야 하고 무엇이 누구에게 보이는지 설정 화면에 적는다 | 함께 공부하는 사람이 서로 언제 쉬는지 알 수 있다 | 함께 시작하는 공유 타이머(서버 필요) / 봇 / 기본 켜짐 |
+| D-25 | Showing the timer status on Discord | **Included, but off by default**. Only the status is handed to the Discord app on this PC, through a pipe. It is reconciled with the local-first principle in this way: the app does not connect to the network for this feature, no account or server is needed, every feature works the same without Discord, and task names and history are not sent. However, once it is on, **Discord** shows that status to other people over the internet, so the user has to turn it on themselves, and the Settings screen states what is shown to whom | People who study together can see when each other is on a break | A shared timer that everyone starts together (needs a server) / A bot / On by default |
 
-## 새 버전 (근거: [13-update-notice.md](13-update-notice.md))
+## Updates
 
-| 번호 | 주제 | 결정 | 근거 | 버린 대안 |
+Details: [update-notice.md](update-notice.md). The rename (D-27) is described in [rename.md](rename.md).
+
+| No. | Topic | Decision | Reason | Rejected alternatives |
 |---|---|---|---|---|
-| D-26 | 새 버전 알림 | **하루에 한 번 GitHub에 번호만 묻고 알리기만 한다. 내려받기와 설치는 사용자가 한다. 기본은 켜짐**, 끄면 접속이 전혀 없다. 앱이 네트워크를 쓰는 곳은 여기뿐이다 | 공개하면 고친 버전이 나온 것을 알 길이 필요하다. 번호만 물으면 보내는 것이 없고, 스스로 파일을 바꾸지 않으면 서명 없는 앱이 잘못된 파일을 실행할 위험이 없다 | 자동 업데이트(서명과 되돌리기가 필요. 나중에 눌러서 업데이트하는 기능으로 넓힐 수 있음) / 알리지 않음 |
-| D-27 | 앱 이름 | **Fermatock**. 어느 언어에서나 이렇게 쓰고, 데이터 폴더와 저장소 이름도 함께 바꾼다. 쓰던 기록은 처음 켤 때 복사해 이어 쓴다 | Takt는 같은 일을 하는 앱과 등록된 소프트웨어 상표가 이미 있다. 공개하기 전이 바꾸기 가장 쉽다 | Takt를 그대로 쓰기 / 폴더 이름만 Takt로 남기기 |
-| D-28 | 라이선스 | **MIT**, 저작권 표시는 `Copyright (c) 2026 egowa` | 짧고 널리 쓰이며 Slint 무료 사용 조건과 부딪히지 않는다 | Apache-2.0(글이 길고 개인 앱에는 차이가 작음) / GPL-3.0(Slint를 GPL 조건으로 바꿔 써야 함) |
+| D-26 | Update notice | **Once a day the app asks GitHub for the version number only, and it only notifies. The user downloads and installs. On by default**; when it is off there is no connection at all. This is the only place where the app uses the network | Once the app is public, there has to be a way to learn that a fixed version is out. Asking for the number alone sends nothing, and because the app never replaces its own files, there is no risk that an unsigned app runs the wrong file | Automatic update (needs signing and rollback; could be widened later into an update that the user starts with a click) / No notice |
+| D-27 | App name | **Fermatock**. It is written this way in every language, and the data folder and the repository are renamed with it. Existing records are copied on the first start and carried over | Takt is already the name of an app that does the same job and of a registered software trademark. Before the public release is the easiest time to change it | Keep Takt / Keep Takt only as the folder name |
+| D-28 | License | **MIT**, with the copyright notice `Copyright (c) 2026 egowa` | It is short and widely used, and it does not conflict with Slint's royalty-free license | Apache-2.0 (a long text, and little difference for a personal app) / GPL-3.0 (Slint would have to be used under its GPL terms instead) |
 
-## 구현 세부
+## Implementation details
 
-| 번호 | 내용 | 문서 위치 | 비고 |
+| No. | Decision | See | Notes |
 |---|---|---|---|
-| P-01 | 완료는 상태가 아니라 한 번의 트랜잭션. 저장 상태는 Ready/Running/Paused | 01 §1.3 |  |
-| P-02 | 키 도움말은 P0, 명령어 팔레트는 P1 | 01 §1.4 |  |
-| P-03 | 진행 중 집중을 버릴 때만 확인. 휴식은 확인 없이 전환(건너뛰기 버튼 없음) | 01 §1.7 |  |
-| P-04 | 사용자 정의 테마는 P1 | 01 §1.8 |  |
-| P-05 | 설정 변경은 진행 중 세션에 적용하지 않음. 시간 1~180분, 간격 1~12회 | 01 §2.3 |  |
-| P-06 | 기록 길이는 세션 목표 길이. 집계는 완료 기록에서 계산 | 01 §2.4 |  |
-| P-07 | `:timer`는 한 세션만, Reset은 임시 길이 유지 | 01 §2.5 | 구현: P-65 |
-| P-08 | Normal 단축키는 물리 키 기준(한글 입력 상태 대응) | 01 §3.1 | Slint·Tauri 모두 한글 상태에서 Normal 키가 동작함을 확인(04 §6). 구현: Slint보다 먼저 winit 창 이벤트에서 물리 키 자리를 받아 쓰고, 그래도 모르면 두벌식 자모를 같은 자리 영문으로 바꾼다(P-48) |
-| P-09 | 커서와 선택을 구분. Space/Enter/Esc 문맥 규칙. Vim 편집 중 Esc는 확정 | 01 §3.2~3.4 |  |
-| P-10 | 키맵 추가(순서 변경, 완료 전환 표준 키, 실행 취소, 설정 등) | 01 §3.5 | P-46으로 확정 |
-| P-11 | 트레이: 왼쪽 클릭 창 열기, 메뉴에 시작·일시정지 포함, 툴팁은 분 단위 | 01 §4.1 |  |
-| P-12 | 닫기는 트레이로(설정으로 변경 가능), 최소화는 작업표시줄, 첫 닫기 때 1회 안내, 창 제목에 남은 시간 | 01 §4.2 | 구현: P-31, P-53 |
-| P-13 | 두 번째 실행은 기존 창을 앞으로 | 01 §4.3 | 예외: P-69 |
-| P-14 | 대상 Windows 11 x64, 사용자 단위 설치, 코드 서명 없음 | 01 §4.5 |  |
-| P-15 | 기록 화면 하나(최근순, 미할당 필터)로 할당·변경·해제 | 01 §5.1 |  |
-| P-16 | 알림음은 내장 음원만, 직접 합성 | 01 §5.4 |  |
-| P-17 | 데이터는 `%APPDATA%\Takt\`, 일일 백업 3개, 손상 시 격리 후 알림 | 01 §5.5 |  |
-| P-18 | 저장은 SQLite 파일 하나, 완료 처리는 한 트랜잭션 | 03 §1.3 |  |
-| P-19 | 경과 시간은 절전 시간을 세지 않는 시계로 계산 | 03 §1.2, 02 §6 | 시계 API와 테스트로 확인(04 §7), `takt-platform::SystemClock`으로 구현. 실제 절전 시험은 D-13 |
-| P-20 | 절전 감지 안전망은 벽시계 대신 절전 포함 단조 시계(`GetTickCount64`)와 절전 제외 시계의 차이로 판단(기준 30초 그대로). 시스템 시각 변경을 절전으로 오인하지 않음 | 05 §7 |  |
-| P-21 | Windows 종료 질문(`WM_QUERYENDSESSION`)에는 일시정지하지 않고, 종료 확정(`WM_ENDSESSION`) 때 일시정지·저장 | 05 §7 |  |
-| P-22 | 모든 동작 앞에서 밀린 완료를 먼저 처리. 완료 시각과 자동 시작된 다음 세션은 실제로 끝난 순간 기준 | 05 §7 |  |
-| P-23 | 저장 스키마 v1 확정: ms 단위, UTC ms 정수 시각, `override_ms`·`last_completed`·삭제 표시 열 추가 | 05 §3, §7 |  |
-| P-24 | 손상 판정은 머리말 검사 + `quick_check`. 마이그레이션 실패·새 버전 파일은 손상으로 보지 않고 파일을 그대로 둔 채 오류 | 05 §3 |  |
-| P-25 | 손상 시 격리 + 새로 시작 + 알림만(백업 자동 복원 없음) | 05 §7, §9 | **D-15로 대체**(누를 때만 되살림) |
-| P-26 | D-06 길이 조정은 휴식 모드에도(Ready에서만). Running·Paused에서는 거절. `:timer`의 "다음 집중부터"는 6단계 | 05 §7 | `:timer`는 P-65 |
-| P-27 | 같은 모드로의 전환은 아무 일도 하지 않음(진행 중 세션을 버리지 않음) | 05 §7 |  |
-| P-28 | 할 일 제목 1~500자, 예상 세션 수 1~99 | 05 §7 |  |
-| P-29 | 저장 실패는 사건으로 알리고 완료 기록은 메모리에 두었다가 다음 저장 때 다시 넣음 | 05 §7 |  |
-| P-30 | 실행 취소는 한 칸, 10초. 새로 지우면 앞의 것은 확정. 기간이 지나면 실제로 지우고, 실행할 때 남은 삭제 표시도 정리 | 06 §7 |  |
-| P-31 | 첫 닫기(X)는 창을 닫지 않고 창 안에 안내 + [트레이로 숨기기]. 두 번째부터 바로 트레이로(설정 키 `ui.close_hint_shown`). | 06 §7 |  |
-| P-32 | 순서 변경은 줄의 ↑/↓ 버튼(마우스). 끌어 놓기는 넣지 않음 | 06 §7 |  |
-| P-33 | 할 일 줄을 누르면 이번 세션 대상 선택·해제. 줄의 동작 버튼(↑ ↓ 수정 ×)은 마우스를 올린 줄과 선택된 줄에만 | 06 §7 |  |
-| P-34 | 기록 화면의 할당 목록에 완료한 할 일도 넣는다("(완료)" 표시). 삭제한 할 일은 뺀다 | 06 §7 |  |
-| P-35 | 트레이 툴팁과 메뉴 상태 줄은 진행 중이면 분 단위(창이 숨으면 30초마다만 깨어남) | 06 §7 |  |
-| P-36 | D-08 트레이 완료 표시: 창이 숨은 채 완료되면 아이콘 가운데 점이 체크 모양으로. 창을 열거나 시작하면 원래대로 | 06 §7 |  |
-| P-37 | 4단계 최소 키: 입력 칸 밖 Space = 시작/일시정지, Enter = 추가·저장, Esc = 수정 취소·입력 칸 나가기. 나머지는 5단계 | 06 §7 | 5단계에서 P-46으로 넓힘 |
-| P-38 | 설정 화면 최소판(세 길이, 간격, 자동 시작 둘). 테마·키맵·소리·닫기 동작은 5단계 | 06 §7 | 5단계에서 P-49·P-54로 넓힘 |
-| P-39 | 단일 실행 이름은 저장 파일 경로에서 만든다. 시험용 다른 데이터 폴더는 실제 앱과 서로 막지 않는다 | 06 §7 |  |
-| P-40 | 다크 색표는 먼저 넣고 전환 화면은 5단계에서 더함 | 06 §7 | 5단계에서 P-51로 구현 |
-| P-41 | 이번 세션 길이(D-06) 조정은 시간 양옆 −/+ 버튼, 1분 단위, 1~180분, "기본으로" 버튼 | 06 §7 |  |
-| P-42 | 손상 파일을 격리한 날에는 일일 백업을 만들지 않는다(빈 새 파일의 백업이 멀쩡한 옛 백업을 밀어내지 않게, D-15의 전제). takt-service 변경 | 06 §7 |  |
-| P-43 | 확인 질문(D-16)을 기다리는 사이 그 집중이 끝났거나 다른 세션이 되면 질문을 거두고, 늦게 눌러도 아무것도 버리지 않는다 | 06 §7 |  |
-| P-44 | `--cmd show/hide/toggle/quit`: 이미 떠 있는 Takt에 명령만 보낸다(트레이 메뉴와 같은 동작). 떠 있지 않으면 아무것도 하지 않음 | 06 §7 |  |
-| P-45 | 화면 동작 로직은 Slint와 무관한 `takt-app::controller`에 둔다(화면은 `Cmd`를 보내고 `View`를 그리기만). 화면을 Tauri로 바꿔도 그대로 쓴다 | 06 §2 |  |
-| P-46 | **키맵 확정**(P-10). 표 하나(`keymap::BINDINGS`)가 키 처리와 키 도움말을 함께 만든다. PRD 잠정안에서 바꾼 것: ① 모드 이동 표준 키 ←/→를 "모드 탭 문맥"이 아니라 입력 칸 밖 어디서나(다른 데서 ←/→를 쓰지 않음) ② 완료 전환 표준 키 Ctrl+Enter(줄 안 체크 상자는 Tab으로 가지 않음) ③ 이번 세션 길이는 표준도 −/+(↑/↓는 목록 이동이라 시간 숫자에 ↑/↓를 주면 겹침) ④ 기록 Ctrl+U·Shift+U, 설정 Ctrl+,·`,`는 다시 누르면 할 일 화면으로 ⑤ 도움말 표준 키 F1 + "?" 단추 ⑥ 할 일 목록 접기(z, Ctrl+L)는 뺌: 접기 기능이 아직 없다(FR-U01, 남은 것) ⑦ 완료한 할 일 펼치기·예상 세션 수 편집은 단추(Tab·Space/Enter) | 07 §2 | 모드 키와 좌우 키는 P-97·P-98로 바꿈 |
-| P-47 | 포커스: 앱을 열면 시작 단추. 마우스로 눌러도 키보드 포커스는 옮기지 않는다(Space가 계속 타이머). 포커스 테두리는 키보드를 쓴 뒤에만. 할 일 목록은 Tab 자리 하나(커서 줄), 줄 안 체크·단추는 Tab 제외. 확인 질문이 뜨면 포커스는 "계속하기". 키로 누른 단추가 사라지면(안내 줄, 팝업) 포커스를 기본 자리로 되돌린다 | 07 §2 | 예외: P-74 |
-| P-48 | 한글 입력 상태의 Vim 키: winit 물리 키(KeyA~KeyZ) → 없으면 두벌식 자모 대응표 → 글자. Shift 자리 자모(ㄲ 등)는 Shift로 | 07 §2 |  |
-| P-49 | 설정·키 도움말은 창 전체를 쓴다(항목이 늘어 한 열 배치의 아래 칸에 들어가지 않음). 메인 화면 배치(D-14)는 그대로 | 07 §3 |  |
-| P-50 | 알림음: 직접 합성한 음색 4개, 집중 완료·휴식 완료에 따로 고름. 음량 0~100%(10% 칸, 제곱 곡선, 기본 70%), 끔·음량 0이면 안 울림, 미리 듣기는 끔이어도 울림, 고르면 바로 한 번. 한 번의 처리에서 완료가 여럿이면 마지막 하나만. 재생은 `PlaySoundW`(winmm은 처음 울릴 때 불러옴). 새 크레이트 없음 | 07 §4 |  |
-| P-51 | 테마 기본값 "시스템". 다크 제목 표시줄은 문서화된 `DWMWA_USE_IMMERSIVE_DARK_MODE` + winit `set_theme`. 시스템일 때 Windows 설정이 바뀌면 따라감 | 07 §5 |  |
-| P-52 | 색 대비: 흐린 글자·보조 글자를 라이트·다크 모두 배경 대비 4.5:1 이상으로 조정(라이트 faint 2.9 → 5.1 등) | 07 §5 |  |
-| P-53 | "창을 닫으면 종료" 설정(기본 끔). 켜면 X·Alt+F4 = 트레이 메뉴 "종료"와 같음(일시정지로 저장, AC-10) | 07 §5 |  |
-| P-54 | 화면 설정은 settings 표에 글자로(`ui.theme`, `ui.vim`, `ui.close`, `sound.on`, `sound.volume`, `sound.focus`, `sound.break`). 스키마 변경 없음 | 07 §3 |  |
-| P-55 | 시험용: `TAKT_SILENT=1`(알림음을 세기만), probe에 포커스 요소 이름. 키 시험은 Takt 창에 키 메시지만 보낸다(`tools/test_keyboard.py`) | 07 §6 |  |
-| P-56 | 클릭음: 화면의 시작·일시정지·재개 단추와 초기화 단추를 마우스나 그 키(Space, Ctrl+R, r)로 누를 때만(확인 질문이 떠도 소리는 남). 트레이 메뉴·다른 단추·완료는 조용함. 설정 "시작·초기화 단추 클릭음"(`sound.click`, 기본 켜짐)은 알림음 켜기와 따로, 음량은 같이 씀(0이면 안 남). 알림음과 같은 순간이면 알림음을 남긴다. 최고 크기는 알림음보다 약 6 dB 작게, 0.11초. 새 크레이트 없음 | 08 §3 |  |
-| P-57 | 움직임: 모드 색 0.2초, 열쇠 눌림 0.07초(키로 누르면 0.11초 눌린 모양), 탭·화면 바꾸기·안내 줄 0.15초, 설정·키 도움말 밀려 들어옴 0.2초, 새 할 일 0.18초, 완료·삭제 줄 0.12초 뒤 0.2초 접힘(체크가 튀어나옴 0.16초). 진행 중 계속 도는 움직임은 없다. 앱을 연 직후(0.3초)는 줄 움직임 없음 | 08 §4 |  |
-| P-58 | 창 제목 표시줄도 모드 색(Windows 11 문서화된 `DWMWA_CAPTION_COLOR`·`DWMWA_TEXT_COLOR`), 단추는 흰색(다크 모양). 못 바꾸는 Windows에서는 테마 그대로. DWM 호출은 앱 상태 밖(이벤트 루프)에서 | 08 §5 |  |
-| P-59 | 글자 대비: 모드 색 위 흰 글자·88% 흰 글자, 카드 위 글자 모두 4.5:1 이상. 다크 흐린 글자 #858e97 → #959ea7(고른 줄 배경 위 4.9:1) | 08 §6 |  |
-| P-60 | 할 일 목록 모델: 줄 하나가 들어오거나 빠지면 그 자리에 넣고 뺀다(새 줄만 새로 만들어 움직이고, 다른 줄과 포커스는 그대로). 빠지는 줄은 0.34초 남겨 접힌 뒤 뺀다(마우스·키 같은 길) | 08 §4 |  |
-| P-61 | 설정·키 도움말은 모드 색 바탕 위 카드(8px 안쪽). 키 도움말 줄 높이 20 → 19px로 한 화면에 그대로 들어감 | 08 §2 |  |
-| P-62 | 플로팅: 128×48, 남은 시간만, 모드 색, 두 번 누르면 메인 창. 켜기 `f`·Ctrl+Shift+F·메인 아이콘·트레이·설정 | 09 §1 |  |
-| P-63 | 저절로 뜬 플로팅은 메인 창을 열면 사라지고 직접 켠 것은 남는다. 저절로 뜬 것을 끄면 메인 창을 다시 열 때까지 안 뜬다. `--tray` 시작 때는 안 뜬다 | 09 §1 |  |
-| P-64 | 플로팅 자리는 물리 픽셀로 저장. 어느 모니터에도 다 들어가지 않으면 가까운 모니터 안으로 당김(작업 표시줄 위에 놓는 것은 막지 않음) | 09 §1 |  |
-| P-65 | `:timer`는 준비 중인 집중이면 이번, 아니면 다음 집중 한 번만(`timer.next_focus_ms`에 저장). 기본 길이는 바꾸지 않음 | 09 §2 |  |
-| P-66 | `:start`는 멈추지 않고, `:stop`은 일시정지. 하나로 정해지는 줄임말과 한글 입력 상태로 친 명령도 받음. 오류는 팔레트 안에 | 09 §2 |  |
-| P-67 | 사용자 색: 배경 셋 + 강조색 하나. 고른 값은 그대로 저장하고 그릴 때만 대비를 맞춤 | 09 §3 |  |
-| P-68 | 자동 실행: HKCU Run 키, `--tray`. 켜짐 여부는 레지스트리에서 읽음(작업 관리자에서 끈 것도 반영). 시험용 `--data`에서는 설정을 숨김 | 09 §4 |  |
-| P-69 | 떠 있을 때 `--tray`로 또 실행하면 창을 띄우지 않음(그냥 실행하면 P-13대로 창을 앞으로) | 09 §4 |  |
-| P-70 | 설정 화면은 Tab 포커스를 따라 스크롤 | 09 §5 |  |
-| P-71 | "추가" 단추: 라이트의 흰 겹침 18% → 10%, 올리면 밝아지지 않고 어두워짐. 사용자 색의 최저 대비도 4.5(6단계의 3.88 대신) | 10 §1 |  |
-| P-72 | "Takt 정보" 화면: 트레이 메뉴와 설정 맨 아래. Slint 무료 사용 조건 2조 (a)를 이것으로 채운다. 사용 설명·라이선스는 실행 파일 옆의 파일을 연다(없으면 단추를 숨김) | 10 §3 |  |
-| P-73 | 설치: 계정 단위 `%LOCALAPPDATA%\Programs\Takt`, 할 일·기록은 설치·제거가 건드리지 않음. 떠 있으면 `--quit-wait`로 정상 종료, 제거 때 `--forget-autostart`로 이 실행 파일의 등록만 지움 | 10 §2 |  |
-| P-74 | 화면(할 일·기록·설정·정보)이 바뀌면 키보드 포커스도 그 화면으로. 마우스로 바꿨을 때도(P-47의 예외) | 10 §4 |  |
-| P-75 | 첫 공개 번호는 0.2.0, 태그는 `v0.2.0`. 0.1.0은 공개 전의 여러 빌드에 쓴 번호라 공개하지 않는다. `Cargo.toml`의 버전 하나가 정보 화면·실행 파일·설치 파일에 쓰인다 | 10 §2 |  |
-| P-76 | 언어: `ui.lang`(`system` 기본, `ko`, `en`). 시스템 언어는 Windows 기본 설정 언어 목록에서 한국어·영어 중 먼저 나오는 것, 목록이 없으면 표시 언어, 둘 다 아니면 영어. 바꾸면 열린 창·트레이·보이던 안내까지 바로 바뀐다 | 11 §1 |  |
-| P-77 | 두 언어 문구를 같은 자리에 나란히 적는다(`strings.slint`의 `en ? … : …`, Rust의 `tr!`·`pick`·`Msg`). 번역 파일과 번역 크레이트는 쓰지 않는다 | 11 §2 |  |
-| P-78 | 글꼴: 한국어 화면은 맑은 고딕, 영어 화면은 Segoe UI(한글 제목은 시스템이 이어 그림) | 11 §2 |  |
-| P-79 | 앱 이름은 `.cargo/config.toml`의 `APP_NAME` 한 곳. 데이터 폴더와 자동 실행 등록 이름은 `APP_ID`로 따로 둔다. 문서까지 바꾸는 도구 `tools/set_name.py` | 11 §3 |  |
-| P-80 | 설치 프로그램 언어는 묻지 않고 Windows 표시 언어를 따른다(한국어가 아니면 영어). 사용 설명은 두 언어 파일을 다 넣고 앱의 언어에 맞는 것을 연다 | 11 §4 |  |
-| P-81 | Discord 연결은 공식 문서의 로컬 IPC(`SET_ACTIVITY`)를 직접 쓴다. Social SDK와 외부 크레이트는 쓰지 않는다 | 12 §2 |  |
-| P-82 | 보내는 것은 모드, 일시정지, 마친 집중 수, 끝나는 시각뿐. 일시정지는 시간 없이, 준비 상태·종료·끔이면 지운다. 마친 집중 수는 앱 화면의 순환 표시와 같은 수 | 12 §1 |  |
-| P-83 | 바뀔 때만 보내고 20초에 5번을 넘기지 않는다(밀리면 마지막 것만). 끝나는 시각이 2초 넘게 달라지면 다시 보낸다 | 12 §3, §4 |  |
-| P-84 | Discord가 없으면 보일 것이 있을 때만 15초마다 찾는다. 화면 스레드는 Discord를 기다리지 않는다. 꺼져 있으면 스레드도 연결도 없다 | 12 §3 |  |
-| P-85 | 앱 ID는 `presence.rs` 한 곳(비밀값 아님). 비우면 기능과 설정이 사라진다. `--data` 실행은 시험용 파이프를 주지 않으면 Discord를 쓰지 않는다 | 12 §5 |  |
-| P-86 | 모드 색은 `fade.rs` 한 곳에서 정해 본문·제목 표시줄·플로팅에 같은 화면 갱신 안에 칠한다. Windows의 합성에 맞춰 한 걸음씩. 테마를 바꿀 때와 애니메이션 효과를 껐을 때는 섞지 않는다. 제목 표시줄을 직접 그리지는 않는다 | 08 §5 |  |
-| P-87 | 새 버전은 `api.github.com`의 `releases/latest`에 WinHTTP로 묻는다. DLL은 물을 때만 불러오고 새 크레이트는 없다. JSON은 이미 있는 SQLite로 읽는다 | 13 §2 |  |
-| P-88 | 켠 뒤 3분부터, 마지막으로 물은 때에서 24시간마다. 물은 때를 묻기 전에 적어 실패하거나 여러 번 켜도 하루 한 번 | 13 §3 |  |
-| P-89 | 넘기기는 같은 서버의 저장소 API로만 두 번까지. 여는 주소는 `APP_REPO`와 확인한 번호로 만든다 | 13 §4 |  |
-| P-90 | 저장소 주소는 `.cargo/config.toml`의 `APP_REPO` 한 곳 | 13 §5 |  |
-| P-91 | `--data` 실행은 새 버전을 묻지 않는다. 가짜 서버로 돌리는 길은 `update-test` 기능을 켠 빌드에만 있고, `tools/release.py`가 배포용 실행 파일에 없는지 검사한다 | 13 §6 |  |
-| P-92 | 옛 데이터 폴더는 통째로 복사하고 원본에 쓰지 않는다(SQLite로 열지도 않는다). 옆 폴더에 다 복사한 뒤 이름을 한 번에 바꾼다. 실패하면 알리고 켜지 않는다 | 14 §2 |  |
-| P-93 | 새 폴더에 무엇이든 있으면 이어받지 않고, 두 폴더의 기록을 합치지 않는다 | 14 §2 |  |
-| P-94 | 새 앱은 옛 이름의 단일 실행 표식과 파이프도 쥔다. 옛 앱이 떠 있으면 정상 종료시키고, 나중에 켜면 새 창이 나온다 | 14 §3 |  |
-| P-95 | 설치 프로그램의 앱 ID는 이름이 바뀌어도 그대로. 새것을 설치한 뒤에 옛 프로그램 파일과 바로 가기를 이름으로 지운다 | 14 §4 |  |
-| P-96 | 저장 파일 이름(`takt.db`), 크레이트, `TAKT_*` 환경 변수는 앱 이름과 상관없이 그대로 둔다 | 14 §5 |  |
-| P-97 | 키 규칙 하나: 좌우(h l)는 영역 사이, 위아래(k j)는 영역 안의 항목, Enter는 실행·열기, Esc는 닫기·취소. 영역은 할 일 → 미할당 → 전체 기록이고 끝에서 멈춘다. P-46의 "모드 이동 ←/→"를 바꾼다 | 15 §1 |  |
-| P-98 | 모드는 숫자 1 2 3(집중, 짧은 휴식, 긴 휴식). Vim을 꺼도 되고 입력 칸에서는 글자로 들어간다 | 15 §1 |  |
-| P-99 | 확인 질문: 좌우·Tab으로 단추를 옮기고 Enter로 누른다. Y 버리기, N·Esc 계속하기. 물을 때마다 계속하기가 골라져 있고 답하기 전에는 다른 키를 듣지 않는다 | 15 §2 |  |
-| P-100 | 기록 화면에도 커서. Enter로 붙일 할 일을 고르는 목록을 연다(팝업 창 대신 같은 창 안). 커서는 붙어 있는 할 일, 없으면 방금 붙인 할 일에서 시작한다 | 15 §2 |  |
-| P-101 | 설정은 항목마다 커서 자리 하나(Tab 자리도 하나). 위아래로 항목, 좌우로 값, Enter·Space로 켜고 끄기와 단추. 바꾸면 바로 저장한다 | 15 §2 |  |
-| P-102 | 설정·정보·키 도움말이 타이머를 가리는 동안에는 초기화와 모드 키를 듣지 않는다 | 15 §2 |  |
-| P-103 | "완료한 할 일 보기" 단추는 할 일 목록의 커서 자리 하나. 키 도움말과 정보 화면은 위아래 키로 넘긴다 | 15 §2 |  |
-| P-104 | 시험용 probe에 `keys`(기록 커서, 고르는 목록, 설정 커서, 질문에서 고른 단추). 화면마다 "마우스 없이 끝낼 수 있다"를 `keyboard_only.rs`와 `tools/test_keyboard.py`에 남긴다 | 15 §4 |  |
+| P-01 | Completion is not a state but a single transaction. The stored states are Ready, Running and Paused | [behavior.md](behavior.md) |  |
+| P-02 | The keyboard shortcuts screen is in the first version; the command palette is added later | [behavior.md](behavior.md) |  |
+| P-03 | Confirmation is asked only when a focus session in progress would be discarded. A break is left without confirmation (there is no skip button) | [behavior.md](behavior.md) |  |
+| P-04 | Custom themes are added later, not in the first version | [behavior.md](behavior.md) |  |
+| P-05 | A changed setting does not apply to a session in progress. Lengths are 1 to 180 minutes; focus sessions per long break are 1 to 12 | [behavior.md](behavior.md) |  |
+| P-06 | The length of a record is the target length of the session. Totals are computed from the session records | [behavior.md](behavior.md) |  |
+| P-07 | `:timer` applies to one session only; Reset keeps the temporary length | [behavior.md](behavior.md) | Implementation: P-65 |
+| P-08 | Normal-mode shortcuts go by the physical key (so that they work in Korean input mode) | [behavior.md](behavior.md) | Both the Slint and the Tauri prototype were confirmed to handle Normal-mode keys in Korean input mode. Implementation: the physical key position is taken from the winit window event before Slint sees the key, and if it is still unknown, the Dubeolsik jamo is replaced with the Latin letter on the same key (P-48) |
+| P-09 | The cursor and the selection are distinct. Space, Enter and Esc follow context rules. While editing with Vim keys, Esc confirms the edit | [behavior.md](behavior.md) |  |
+| P-10 | Additions to the key map (reordering, a standard key for toggling completion, undo, Settings and others) | [behavior.md](behavior.md) | Finalized by P-46 |
+| P-11 | Tray: a left click opens the window, the menu includes start and pause, and the tooltip is in minutes | [behavior.md](behavior.md) |  |
+| P-12 | Closing the window sends the app to the tray (can be changed in Settings), minimizing goes to the taskbar, a notice is shown once on the first close, and the window title shows the remaining time | [behavior.md](behavior.md) | Implementation: P-31, P-53 |
+| P-13 | A second launch brings the existing window to the front | [behavior.md](behavior.md) | Exception: P-69 |
+| P-14 | The target is Windows 11 x64, the install is per user, and there is no code signing | [behavior.md](behavior.md) |  |
+| P-15 | A single History screen (newest first, with an unassigned filter) is used to assign, change and unassign | [behavior.md](behavior.md) |  |
+| P-16 | Notification sounds are built in only, and they are synthesized for the app | [behavior.md](behavior.md) |  |
+| P-17 | Data is kept in `%APPDATA%\Takt\`, with three daily backups; a damaged file is quarantined and the user is told | [behavior.md](behavior.md) | The folder is `%APPDATA%\Fermatock\` since the rename (D-27) |
+| P-18 | Storage is a single SQLite file, and completion is handled in one transaction |  |  |
+| P-19 | Elapsed time is computed with a clock that does not count the time spent asleep |  | Confirmed with the clock API and with tests; implemented as `takt-platform::SystemClock`. For a test with a real sleep, see D-13 |
+| P-20 | The safety net that detects sleep does not use the wall clock; it judges by the difference between a monotonic clock that includes sleep (`GetTickCount64`) and the clock that excludes sleep (the threshold is still 30 seconds). A change of the system time is not mistaken for sleep |  |  |
+| P-21 | The app does not pause on the Windows shutdown query (`WM_QUERYENDSESSION`); it pauses and saves when the shutdown is confirmed (`WM_ENDSESSION`) |  |  |
+| P-22 | Before every action, overdue completions are handled first. The completion time and the automatically started next session are based on the moment the session actually ended |  |  |
+| P-23 | Storage schema v1 is fixed: milliseconds as the unit, times as integer UTC milliseconds, and added `override_ms`, `last_completed` and deletion-mark columns |  |  |
+| P-24 | Damage is detected by a header check plus `quick_check`. A failed migration and a file from a newer version are not treated as damage: the file is left as it is and an error is reported |  |  |
+| P-25 | On damage: quarantine, start fresh and notify only (no automatic restore from a backup) |  | **Superseded by D-15** (restores only when the button is pressed) |
+| P-26 | The length adjustment of D-06 also works in the break modes (in the ready state only). It is refused while running or paused. The "from the next focus session" behavior of `:timer` was added later |  | `:timer`: P-65 |
+| P-27 | Switching to the mode that is already active does nothing (the session in progress is not discarded) |  |  |
+| P-28 | A task title is 1 to 500 characters; estimated sessions are 1 to 99 |  |  |
+| P-29 | A failed save is reported as an event, and the session record is kept in memory and inserted again at the next save |  |  |
+| P-30 | Undo holds one item, for 10 seconds. A new deletion makes the previous one final. When the time is up the item is really deleted, and deletion marks that were left behind are cleaned up when the app starts |  |  |
+| P-31 | The first close (X) does not close the window; it shows a notice inside the window with a [Hide to tray] button. From the second time on, the window goes straight to the tray (settings key `ui.close_hint_shown`). |  |  |
+| P-32 | Reordering uses the ↑/↓ buttons on the row (mouse). Drag and drop is not included |  |  |
+| P-33 | Clicking a task row selects it as the target of this session, or deselects it. The action buttons of a row (↑ ↓ Edit ×) appear only on the row under the mouse and on the selected row |  |  |
+| P-34 | The list of tasks to assign on the History screen also includes completed tasks (marked "(done)"). Deleted tasks are left out |  |  |
+| P-35 | The tray tooltip and the status line of the tray menu are in minutes while a session is running (when the window is hidden, the app wakes only every 30 seconds) |  |  |
+| P-36 | The tray signal of D-08: when a session ends while the window is hidden, the dot in the middle of the icon turns into a check mark. Opening the window or starting a session turns it back |  |  |
+| P-37 | The minimal keys of the first interface: outside a text field Space = start/pause, Enter = add or save, Esc = cancel the edit or leave the text field. The rest was added later |  | Extended by P-46 |
+| P-38 | A minimal Settings screen (the three lengths, focus sessions per long break, the two auto-start options). Theme, key map, sound and close behavior were added later |  | Extended by P-49 and P-54 |
+| P-39 | The single-instance name is derived from the path of the database file. A test run with a different data folder and the real app do not block each other |  |  |
+| P-40 | The dark palette was put in first, and the interface for switching themes was added afterwards |  | Implemented by P-51 |
+| P-41 | The length of this session (D-06) is adjusted with − / + buttons on either side of the time, in steps of 1 minute, from 1 to 180 minutes, with a "Use default" button |  |  |
+| P-42 | On the day a damaged file is quarantined, no daily backup is made (so that the backup of a new empty file does not push out a good old backup; D-15 depends on this). A change in `takt-service` |  |  |
+| P-43 | If, while the confirmation prompt (D-16) is waiting, that focus session ends or becomes a different session, the prompt is withdrawn, and pressing the button late discards nothing |  |  |
+| P-44 | `--cmd show/hide/toggle/quit`: only sends a command to the instance of the app that is already running (the same actions as the tray menu). If none is running, it does nothing |  |  |
+| P-45 | The logic behind the interface is in `takt-app::controller`, which does not depend on Slint (the interface only sends `Cmd` and draws `View`). It can be used as it is if the interface is replaced with Tauri |  |  |
+| P-46 | **The key map is finalized** (P-10). One table (`keymap::BINDINGS`) produces both the key handling and the keyboard shortcuts screen. Changes from the first draft of the key map: (1) the standard keys ←/→ for switching modes work anywhere outside a text field, not in a "mode tabs" context (←/→ are not used anywhere else); (2) the standard key for toggling completion is Ctrl+Enter (the check box inside a row is not a Tab stop); (3) the length of this session uses −/+ with the standard keys too (↑/↓ move in the list, so giving ↑/↓ to the time digits would overlap); (4) History (Ctrl+U, Shift+U) and Settings (Ctrl+, and `,`) go back to the Tasks screen when pressed again; (5) the standard key for the keyboard shortcuts screen is F1, plus a "?" button; (6) collapsing the task list (z, Ctrl+L) is left out, because the collapse feature does not exist yet (see Open items); (7) expanding completed tasks and editing estimated sessions are buttons (Tab, then Space/Enter) |  | The mode keys and the left/right keys were changed by P-97 and P-98 |
+| P-47 | Keyboard focus: when the app opens it is on the Start button. Clicking with the mouse does not move keyboard focus (Space keeps controlling the timer). The focus outline appears only after the keyboard has been used. The task list is a single Tab stop (the cursor row); the check box and the buttons inside a row are not Tab stops. When the confirmation prompt appears, keyboard focus is on "Keep going". When a button that was pressed with a key disappears (notice, popup), keyboard focus goes back to the default place |  | Exception: P-74 |
+| P-48 | Vim keys in Korean input mode: the winit physical key (KeyA to KeyZ) → if there is none, the Dubeolsik jamo mapping table → the character. A jamo on the Shift layer (such as ㄲ) counts as the key with Shift |  |  |
+| P-49 | Settings and the keyboard shortcuts screen use the whole window (the items grew and no longer fit in the lower part of the one-column layout). The layout of the main window (D-14) is unchanged |  |  |
+| P-50 | Notification sounds: four timbres synthesized for the app, chosen separately for the end of a focus session and the end of a break. The volume is 0 to 100% (steps of 10%, a square curve, 70% by default). Nothing plays when the sound is off or the volume is 0; the preview plays even when the sound is off; choosing a sound plays it once right away. When several sessions complete in one pass, only the last one plays. Playback uses `PlaySoundW` (winmm is loaded the first time a sound plays). No new crate |  |  |
+| P-51 | The default theme is "System". The dark title bar uses the documented `DWMWA_USE_IMMERSIVE_DARK_MODE` plus winit `set_theme`. With "System", the app follows the Windows setting when it changes |  |  |
+| P-52 | Color contrast: faint text and secondary text were adjusted to at least 4.5:1 against the background in both light and dark (for example, `faint` in light went from 2.9 to 5.1) |  |  |
+| P-53 | The setting "Closing the window quits the app" (off by default). When it is on, X and Alt+F4 are the same as "Quit" in the tray menu (a session in progress is saved as paused) |  |  |
+| P-54 | Interface settings are stored as text in the settings table (`ui.theme`, `ui.vim`, `ui.close`, `sound.on`, `sound.volume`, `sound.focus`, `sound.break`). No schema change |  |  |
+| P-55 | For tests: `TAKT_SILENT=1` (notification sounds are only counted), and the name of the focused element in the probe. The keyboard test only sends key messages to the app window (`tools/test_keyboard.py`) |  |  |
+| P-56 | Click sound: only when the Start, Pause or Resume button or the Reset button in the window is pressed with the mouse or with its key (Space, Ctrl+R, r); it sounds even when a confirmation prompt appears. The tray menu, other buttons and the end of a session are silent. The setting "Click sound on Start and Reset" (`sound.click`, on by default) is separate from the switch for the notification sound, and it shares the volume (silent at 0). When it falls at the same moment as a notification sound, the notification sound is the one that plays. Its peak level is about 6 dB below the notification sound, and it lasts 0.11 seconds. No new crate | [design.md](design.md) |  |
+| P-57 | Motion: mode color 0.2 s; a raised button going down 0.07 s (when pressed with a key it stays down for 0.11 s); tabs, switching screens and the notice 0.15 s; Settings and the keyboard shortcuts screen slide in over 0.2 s; a new task 0.18 s; a completed or deleted row collapses over 0.2 s after 0.12 s (the check mark pops in over 0.16 s). Nothing moves continuously while a session is running. Rows do not animate right after the app opens (0.3 s) | [design.md](design.md) |  |
+| P-58 | The title bar of the window is in the mode color too (the documented Windows 11 `DWMWA_CAPTION_COLOR` and `DWMWA_TEXT_COLOR`), with white buttons (the dark appearance). On a Windows version that cannot change it, the title bar follows the theme. DWM calls are made outside the app state (in the event loop) | [design.md](design.md) |  |
+| P-59 | Text contrast: white text and 88% white text on the mode color, and text on cards, are all at least 4.5:1. Faint text in dark went from #858e97 to #959ea7 (4.9:1 on the background of the selected row) | [design.md](design.md) |  |
+| P-60 | Task list model: when one row comes in or goes out, it is inserted or removed in place (only the new row is created and animated; the other rows and keyboard focus stay as they are). A row that goes out stays for 0.34 s while it collapses and is then removed (the same path for mouse and keys) | [design.md](design.md) |  |
+| P-61 | Settings and the keyboard shortcuts screen are cards on the mode-color background (8px inset). The row height of the keyboard shortcuts screen went from 20 to 19px so that it still fits on one screen | [design.md](design.md) |  |
+| P-62 | Floating timer: 128×48, the remaining time only, in the mode color; a double click opens the main window. It is turned on with `f`, Ctrl+Shift+F, the icon in the main window, the tray or Settings |  |  |
+| P-63 | A floating timer that appeared by itself disappears when the main window is opened, and one that the user turned on stays. When the user turns off one that appeared by itself, it does not appear again until the main window has been opened again. It does not appear when the app starts with `--tray` |  |  |
+| P-64 | The position of the floating timer is saved in physical pixels. If it does not fit completely inside any monitor, it is pulled into the nearest monitor (placing it over the taskbar is not prevented) |  |  |
+| P-65 | `:timer` applies to this session if a focus session is ready, and otherwise to the next focus session, once only (stored in `timer.next_focus_ms`). The default length is not changed |  |  |
+| P-66 | `:start` never stops a session, and `:stop` pauses. Abbreviations that match a single command are accepted, and so are commands typed in Korean input mode. Errors are shown inside the palette |  |  |
+| P-67 | User colors: three backgrounds plus one accent color. The chosen value is stored as it is, and the contrast is adjusted only when drawing |  |  |
+| P-68 | Start with Windows: the HKCU `Run` key, with `--tray`. Whether it is on is read from the registry (so turning it off in Task Manager is reflected too). With `--data` for tests, the setting is hidden |  |  |
+| P-69 | Launching again with `--tray` while the app is running does not show the window (a plain launch brings the window to the front, as in P-13) |  |  |
+| P-70 | The Settings screen scrolls to follow Tab focus |  |  |
+| P-71 | "Add" button: the white overlay in light went from 18% to 10%, and on hover the button gets darker instead of lighter. The minimum contrast for user colors is 4.5 as well (instead of the earlier 3.88) |  |  |
+| P-72 | About screen: opened from the tray menu and from the bottom of Settings. This is how section 2(a) of Slint's royalty-free license is met. The user guide and the licenses open files that are next to the executable (the button is hidden when the file is missing) |  |  |
+| P-73 | Installation: per account in `%LOCALAPPDATA%\Programs\Takt`; installing and uninstalling do not touch tasks and records. If the app is running, it is shut down cleanly with `--quit-wait`; on uninstall, `--forget-autostart` removes only the registration of this executable |  | The folder is `%LOCALAPPDATA%\Programs\Fermatock` since the rename (D-27) |
+| P-74 | When the screen changes (Tasks, History, Settings, About), keyboard focus moves to that screen as well, also when the change was made with the mouse (an exception to P-47) |  |  |
+| P-75 | The first public version is 0.2.0, with the tag `v0.2.0`. 0.1.0 was used for several builds before the public release and is not published. The one version in `Cargo.toml` is used by the About screen, the executable and the installer |  |  |
+| P-76 | Language: `ui.lang` (`system` by default, `ko`, `en`). The system language is whichever of Korean and English comes first in the Windows preferred languages list; if there is no list, the display language; if it is neither of the two, English. A change takes effect at once in open windows, the tray and notices that are already showing | [translating.md](translating.md) | `ja`, `zh-CN` and `zh-TW` were added later |
+| P-77 | The strings of the two languages are written side by side in the same place (`en ? … : …` in `strings.slint`; `tr!`, `pick` and `Msg` in Rust). No translation files and no translation crate are used | [translating.md](translating.md) | `strings.slint` now writes the pair as `t("…", "…")`. The languages added later use translation tables in `crates/core/src/lang/`, still without a translation crate |
+| P-78 | Fonts: Malgun Gothic for the Korean interface, Segoe UI for the English interface (the system falls back to another font for Hangul task titles) | [translating.md](translating.md) | The fonts of the languages added later are listed in translating.md |
+| P-79 | The app name is in one place, `APP_NAME` in `.cargo/config.toml`. The name of the data folder and of the autostart registration is kept separately as `APP_ID`. `tools/set_name.py` is the tool that changes the documents as well | [translating.md](translating.md) |  |
+| P-80 | The installer does not ask for a language; it follows the Windows display language (English if that is not Korean). The user guide is installed in both languages, and the app opens the one that matches its own language | [translating.md](translating.md) | The installer and the user guide now come in five languages; an unsupported display language gives English |
+| P-81 | The Discord connection uses the local IPC from the official documentation (`SET_ACTIVITY`) directly. The Social SDK and external crates are not used | [discord-presence.md](discord-presence.md) |  |
+| P-82 | Only the mode, whether the session is paused, the number of finished focus sessions and the end time are sent. A paused session is sent without a time; in the ready state, on quit and when the feature is off, the activity is cleared. The number of finished focus sessions is the same number as the cycle indicator in the app | [discord-presence.md](discord-presence.md) |  |
+| P-83 | The app sends only when something changes, and never more than 5 times in 20 seconds (when it falls behind, only the last update is sent). It sends again when the end time differs by more than 2 seconds | [discord-presence.md](discord-presence.md) |  |
+| P-84 | When Discord is not there, the app looks for it every 15 seconds, and only while there is something to show. The UI thread does not wait for Discord. When the feature is off there is neither a thread nor a connection | [discord-presence.md](discord-presence.md) |  |
+| P-85 | The application ID is in one place, `presence.rs` (it is not a secret). If it is left empty, the feature and its setting disappear. A run with `--data` does not use Discord unless it is given a test pipe | [discord-presence.md](discord-presence.md) |  |
+| P-86 | The mode color is decided in one place, `fade.rs`, and painted on the body, the title bar and the floating timer within the same screen update, one step at a time in step with Windows composition. It is not blended when the theme changes or when animation effects are turned off. The app does not draw the title bar itself | [design.md](design.md) |  |
+| P-87 | The update check asks `releases/latest` at `api.github.com` through WinHTTP. The DLL is loaded only when asking, and there is no new crate. The JSON is read with SQLite, which is already there | [update-notice.md](update-notice.md) |  |
+| P-88 | The first check is 3 minutes after the app starts, and then every 24 hours counted from the last check. The time of the check is written down before asking, so a failure or several starts still mean once a day | [update-notice.md](update-notice.md) |  |
+| P-89 | Redirects are followed only to the repository API on the same server, and at most twice. The address that is opened is built from `APP_REPO` and the version number that was checked | [update-notice.md](update-notice.md) |  |
+| P-90 | The repository address is in one place, `APP_REPO` in `.cargo/config.toml` | [update-notice.md](update-notice.md) |  |
+| P-91 | A run with `--data` does not check for updates. The path that runs against a fake server exists only in a build with the `update-test` feature, and `tools/release.py` checks that it is not in the release executable | [update-notice.md](update-notice.md) |  |
+| P-92 | The old data folder is copied as a whole, and the original is never written to (it is not even opened with SQLite). Everything is copied into a sibling folder first, and that folder is then renamed in one step. On failure the user is told and the app does not start | [rename.md](rename.md) |  |
+| P-93 | If the new folder contains anything at all, nothing is carried over, and the records of the two folders are not merged | [rename.md](rename.md) |  |
+| P-94 | The new app also holds the single-instance marker and the pipe of the old name. If the old app is running, it is shut down cleanly; if the old app is started later, the window of the new app appears | [rename.md](rename.md) |  |
+| P-95 | The app ID of the installer stays the same when the name changes. After the new version is installed, the old program files and shortcuts are removed by name | [rename.md](rename.md) |  |
+| P-96 | The name of the database file (`takt.db`), the crates and the `TAKT_*` environment variables stay as they are, whatever the app is called | [rename.md](rename.md) |  |
+| P-97 | One rule for the keys: left/right (h l) move between areas, up/down (k j) between the items inside an area, Enter runs or opens, Esc closes or cancels. The areas are Tasks → Unassigned → All history, and movement stops at the ends. This changes "←/→ switch modes" in P-46 | [keyboard.md](keyboard.md) |  |
+| P-98 | The modes are on the digits 1 2 3 (focus, short break, long break). They work with Vim keys off too, and in a text field they are typed as characters | [keyboard.md](keyboard.md) |  |
+| P-99 | Confirmation prompt: left/right and Tab move between the buttons, and Enter presses the selected one. Y discards; N and Esc keep going. "Keep going" is selected every time the prompt appears, and no other key is handled until it is answered | [keyboard.md](keyboard.md) |  |
+| P-100 | The History screen has a cursor too. Enter opens a list for choosing the task to assign (inside the same window, instead of a popup window). The cursor starts on the task the record is assigned to, or, if there is none, on the task that was assigned most recently | [keyboard.md](keyboard.md) |  |
+| P-101 | In Settings every item is one cursor position (and one Tab stop). Up/down move between items, left/right change the value, Enter and Space switch on and off and press buttons. A change is saved at once | [keyboard.md](keyboard.md) |  |
+| P-102 | While Settings, the About screen or the keyboard shortcuts screen covers the timer, the Reset key and the mode keys are not handled | [keyboard.md](keyboard.md) |  |
+| P-103 | The "Show completed tasks" button is one cursor position in the task list. The keyboard shortcuts screen and the About screen are scrolled with the up/down keys | [keyboard.md](keyboard.md) |  |
+| P-104 | The test probe has `keys` (the History cursor, the list for choosing a task, the Settings cursor, the button selected in the prompt). For every screen, "it can be finished without the mouse" is recorded in `keyboard_only.rs` and `tools/test_keyboard.py` | [keyboard.md](keyboard.md) |  |
 
-## 열린 항목
+## Open items
 
-| 내용 | 상태 |
+| Item | Status |
 |---|---|
-| 할 일 목록 전체 접기·펼치기(FR-U01) | 아직 없다. 키 z / Ctrl+L은 비워 둠 |
-| 실제 절전 1회(D-13), 실제 재부팅 1회 | 확인하지 않음(10 §7) |
-| 공개 배포 | 정한 것: 코드 서명 없이 내고(P-14) 첫 번호는 0.2.0이다(P-75). 경고를 넘기는 방법과 SHA-256 확인은 README에 적었다. 남은 것: Discord 개발자 페이지에 등록한 앱 이름 확인(12 §1), 첫 릴리스 확인(13 §7) |
+| Collapsing and expanding the whole task list | Not there yet. The keys z and Ctrl+L are kept free |
+| One real sleep (D-13), one real reboot | Not checked |
+| Public release | Decided: the app is released without code signing (P-14), and the first version is 0.2.0 (P-75). How to get past the warning and how to check the SHA-256 are in the README. Remaining: confirm the app name registered on the Discord developer page (see [discord-presence.md](discord-presence.md)), and check the first release (see [update-notice.md](update-notice.md)) |
