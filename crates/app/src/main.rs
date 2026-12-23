@@ -1,33 +1,42 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-//! 앱 실행 파일: Slint 화면 + 트레이를 controller에 연결한다.
+//! The app executable: connects the Slint interface and the tray to the controller.
 //!
-//! - 동작은 모두 [`Cmd`] 하나로 controller에 간다(마우스, 최소 키, 트레이, 두 번째 실행, 절전·종료 통지).
-//! - 남은 시간 계산은 화면에 없다. 창이 보이고 진행 중일 때만 초마다 깨어난다. 창이 숨으면 완료·checkpoint(30초)
-//!   때만 깨어난다(03 문서 1.2절).
-//! - 한글 조합 유실 우회(Slint #10861)를 넣는다(04 문서 6절). Slint 버전은 1.19.1 고정.
+//! - Every action goes to the controller as one [`Cmd`] (mouse, the basic keys, tray, a second launch, sleep and shutdown
+//!   notifications).
+//! - The interface does not compute the remaining time. It wakes every second only while the window is visible and a session is
+//!   running. While the window is hidden it wakes only for completion and the checkpoint (30 seconds).
+//! - It contains the workaround for lost Hangul composition (Slint #10861). The Slint version is pinned to 1.19.1.
 //!
-//! - 5단계: 입력 칸 밖의 키는 `Ui.key` → [`Controller::key`](keymap 표). 물리 키 자리는 winit 창 이벤트에서 먼저 받아 둔다
-//!   (한글 입력 상태 대응, P-08). 테마(시스템·라이트·다크)와 창 제목 표시줄, 알림음 재생, "닫으면 종료".
-//! - 6단계: 플로팅 창(`FloatWindow`)은 처음 켤 때 만든다. 보이기·숨기기·옮기기는 앱 상태를 빌리지 않은 채 한다
-//!   ([`sync_float`]): Windows가 그 자리에서 창 메시지를 처리하며 Slint 콜백을 부를 수 있다. 색은 `takt_app::colors`가
-//!   정해 두 창의 `Theme`에 넣는다. 명령어 팔레트의 글자는 controller가 갖고 입력 칸과 맞춘다.
+//! - Keys outside text fields go `Ui.key` → [`Controller::key`] (the keymap tables). The physical key position is taken first from
+//!   the winit window event (so that keys work while the Korean input method is on, P-08). Also: the theme (system, light, dark)
+//!   and the window title bar, playing the notification sound, and "closing the window quits".
+//! - The floating window (`FloatWindow`) is created the first time it is turned on. Showing, hiding and moving it are done without
+//!   borrowing the app state ([`sync_float`]): Windows may handle a window message on the spot and call a Slint callback. The
+//!   colors are decided by `takt_app::colors` and put into the `Theme` of both windows. The controller holds the command palette
+//!   text and keeps it in step with the text field.
 //!
-//! 인자: `--data <폴더>`(기본 `%APPDATA%\<APP_ID>`), `--tray`(창 없이 트레이로 시작),
-//! `--cmd <show|hide|toggle|float|about|quit>`(이미 떠 있는 앱에 명령만 보냄. 두 번째 실행은 인자가 없으면 show).
-//! 설치·제거 프로그램용(7단계): `--quit-wait`(떠 있는 앱을 정상 종료시키고 끝날 때까지 기다림. 끝났거나 없으면 0, 못 끝내면 1),
-//! `--forget-autostart`(이 실행 파일로 된 자동 실행 등록만 지움), `--take-autostart`(옛 이름의 자동 실행 등록을 이 실행 파일로 옮김).
-//! 앱 이름이 바뀐 뒤 처음 켜면 옛 이름의 앱을 끝내고 그 데이터 폴더를 복사해 이어 쓴다(docs/14-rename.md). 떠 있는 동안에는 옛 이름의
-//! 단일 실행 표식도 쥐고 있어, 옛 앱을 켜면 이 창이 나온다. `--data`를 준 실행은 옛 폴더를 보지 않는다.
-//! 화면 그림·시연용(저장하지 않음): `--theme <light|dark|system>`(`--dark`는 `--theme dark`), `--lang <ko|en|ja|zh-CN|zh-TW>`, `--demo`(새 저장 파일에
-//! 예시 할 일·기록), `--page <0|1|2|3>`, `--help-screen`(키 도움말을 연 채로), `--cursor`(첫 할 일에 키보드 커서),
-//! `--palette <글자>`(명령어 팔레트를 연 채로).
-//! 시험용: 환경 변수 `TAKT_PROBE=<파일>`이면 화면을 그릴 때마다 상태를 JSON으로 쓴다(`TAKT_PROBE_POLL=1`이면 0.1초마다도).
-//! `TAKT_AUTOSTART_KEY=<HKCU 아래 키>`이면 자동 실행을 진짜 Run 키 대신 그 키에 쓴다(`--data`를 준 실행은 이것이 없으면
-//! 자동 실행 설정을 보이지 않는다: 시험이 사용자의 자동 실행을 건드리지 않게).
-//! 새 버전 확인은 `--data`를 준 실행에서는 하지 않는다. 가짜 서버로 하는 시험은 `update-test`를 켜고 빌드한 실행 파일로만 한다(docs/13).
-//! `TAKT_LANG`은 `--lang`과 같다(시험 도구가 화면 글자를 한국어로 견주므로 시험할 때 켠다).
-//! `TAKT_VIM=1`이면 `--data`를 준 실행에서 Vim 키를 켠다(기본은 꺼짐. 글자 키로 시험하는 도구가 켠다).
-//! `TAKT_SILENT=1`이면 알림음을 세기만 하고 울리지 않는다.
+//! Arguments: `--data <folder>` (default `%APPDATA%\<APP_ID>`), `--tray` (start in the tray without a window),
+//! `--cmd <show|hide|toggle|float|about|quit>` (only sends a command to the app that is already running; a second launch without
+//! arguments means show).
+//! For the installer and uninstaller: `--quit-wait` (makes the running app quit normally and waits until it has ended; exits with 0
+//! if it ended or was not running, 1 if it could not be ended), `--forget-autostart` (removes the start-with-Windows entry only if
+//! it points to this executable), `--take-autostart` (moves the start-with-Windows entry of the old name to this executable).
+//! On the first start after the app was renamed, it quits the app with the old name and copies that data folder to carry on from
+//! it (docs/rename.md). While running it also holds the single-instance marker of the old name, so starting the old app brings up
+//! this window. A run with `--data` does not look at the old folder.
+//! For screenshots and demos (nothing is saved): `--theme <light|dark|system>` (`--dark` is `--theme dark`),
+//! `--lang <ko|en|ja|zh-CN|zh-TW>`, `--demo` (sample tasks and records in a new database file), `--page <0|1|2|3>`,
+//! `--help-screen` (with the keyboard shortcuts screen open), `--cursor` (keyboard cursor on the first task),
+//! `--palette <text>` (with the command palette open).
+//! For tests: with the environment variable `TAKT_PROBE=<file>`, the state is written as JSON every time the interface is drawn
+//! (with `TAKT_PROBE_POLL=1`, also every 0.1 seconds).
+//! With `TAKT_AUTOSTART_KEY=<key under HKCU>`, start with Windows is written to that key instead of the real Run key (without it, a
+//! run with `--data` does not show the start-with-Windows setting, so that tests do not touch the user's autostart).
+//! The update check is not done in a run with `--data`. Tests against a fake server use only an executable built with
+//! `update-test` enabled (docs/update-notice.md).
+//! `TAKT_LANG` is the same as `--lang` (the test tools compare interface text in Korean, so it is set when testing).
+//! `TAKT_VIM=1` turns Vim keys on in a run with `--data` (off by default; tools that test with letter keys turn it on).
+//! With `TAKT_SILENT=1`, notification sounds are only counted and not played.
 
 slint::include_modules!();
 
@@ -72,52 +81,53 @@ struct App {
     probe: Option<PathBuf>,
     startup_ms: f64,
     quitting: bool,
-    /// 할 일 목록 모델. 줄을 그 자리에서 고쳐 줄 요소(와 그 포커스)를 살려 둔다.
+    /// The task list models. Rows are updated in place so that the row elements (and their keyboard focus) stay alive.
     tasks_model: Rc<VecModel<TaskItem>>,
     done_model: Rc<VecModel<TaskItem>>,
     records_model: Rc<VecModel<RecordItem>>,
-    /// 실행 인자로 정한 테마(그림용, 저장하지 않음).
+    /// The theme set by a command-line argument (for screenshots; not saved).
     theme_override: Option<ThemePref>,
-    /// 실행 인자로 정한 언어(그림용, 저장하지 않음).
+    /// The language set by a command-line argument (for screenshots; not saved).
     lang_override: Option<Lang>,
-    /// 창들에 넣은 언어(같으면 다시 하지 않음).
+    /// The language put into the windows (not done again if unchanged).
     applied_lang: Option<Lang>,
-    /// 마지막으로 정한 다크 여부와 제목 표시줄 설정(같으면 다시 하지 않음).
+    /// The dark flag and title bar setting decided last (not done again if unchanged).
     applied_theme: Option<(bool, ThemePref)>,
-    /// 사라지는 단추(안내 줄 등)의 모양: 바뀌면 그 단추에 있던 키보드 포커스를 되돌린다.
+    /// The signature of the buttons that can disappear (the notice row and so on): when it changes, keyboard focus that was on such
+    /// a button is moved back.
     transient_sig: (bool, bool, bool, bool, bool),
-    /// 시험용: 울린 알림음 수와 마지막 소리.
+    /// For tests: the number of notification sounds played, and the last sound.
     sounds_played: u32,
     last_sound: String,
-    /// 시험용: 울린 단추 클릭음 수와 마지막 단추.
+    /// For tests: the number of button click sounds played, and the last button.
     clicks_played: u32,
     last_click: String,
-    /// 플로팅 창(처음 켤 때 만든다).
+    /// The floating window (created the first time it is turned on).
     float: Option<FloatWindow>,
-    /// 플로팅 창의 창 핸들(플로팅 처리까지 끝난 뒤).
+    /// The floating window's window handle (set once the window has been made floating).
     float_hwnd: Option<isize>,
     float_shown: bool,
-    /// 메인 창이 최소화돼 있는지, 닫혀 트레이에 있는지(`--tray`로 시작한 것은 아니다).
+    /// Whether the main window is minimized, and whether it was closed to the tray (starting with `--tray` does not count).
     minimized: bool,
     closed_to_tray: bool,
-    /// Discord 활동 상태. 이 실행에서 다룰 수 없으면 `None`(설정도 보이지 않는다).
+    /// Discord Rich Presence. `None` if this run cannot use it (the setting is not shown either).
     discord: Option<Presence>,
-    /// 새 버전을 물을 서버. 이 실행이 묻지 않으면 `None`(설정도 보이지 않는다).
+    /// The server to ask about new versions. `None` if this run does not ask (the setting is not shown either).
     update_site: Option<Site>,
     update_timer: Timer,
-    /// 묻고 있는 스레드에게 그만두라고 알린다.
+    /// Tells the thread that is asking to stop.
     update_stop: Arc<AtomicBool>,
 }
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
-    /// 방금 눌린 키의 물리 자리(영문 글자). winit 창 이벤트가 Slint보다 먼저 받아 둔다(P-08).
+    /// The physical position of the key just pressed (as a Latin letter). The winit window event captures it before Slint (P-08).
     static PHYS: Cell<Option<char>> = const { Cell::new(None) };
-    /// 제목 표시줄 테마를 맞췄는지(아니면 다음 창 이벤트 때 다시).
+    /// Whether the title bar theme has been set (if not, try again on the next window event).
     static THEME_DONE: Cell<bool> = const { Cell::new(false) };
 }
 
-/// winit 물리 키 → 영문 소문자(A~Z 자리만).
+/// winit physical key → lowercase Latin letter (A to Z positions only).
 fn physical_letter(code: &slint::winit_030::winit::keyboard::PhysicalKey) -> Option<char> {
     use slint::winit_030::winit::keyboard::PhysicalKey;
     let PhysicalKey::Code(c) = code else { return None };
@@ -128,9 +138,9 @@ fn physical_letter(code: &slint::winit_030::winit::keyboard::PhysicalKey) -> Opt
     (it.next().is_none() && ch.is_ascii_uppercase()).then(|| ch.to_ascii_lowercase())
 }
 
-/// 모델을 새 줄들에 맞춘다. 같은 자리의 줄은 그 자리에서 고친다(줄 요소를 다시 만들지 않음).
-/// 줄 하나가 들어오거나 빠진 것이면 그 자리에 넣고 빼서, 새 줄만 새로 만들어지고(나타나는 움직임) 다른 줄 요소와
-/// 그 포커스는 그대로 둔다.
+/// Brings the model in line with the new rows. A row at the same position is updated in place (the row element is not recreated).
+/// When one row was added or removed, it is inserted or removed at that position, so that only the new row is created (the appear
+/// animation) and the other row elements and their keyboard focus are left as they are.
 fn sync_model<T: Clone + PartialEq + 'static>(m: &VecModel<T>, rows: Vec<T>, id: impl Fn(&T) -> i32) {
     let cur: Vec<i32> = m.iter().map(|r| id(&r)).collect();
     let new: Vec<i32> = rows.iter().map(&id).collect();
@@ -161,7 +171,8 @@ fn sync_model<T: Clone + PartialEq + 'static>(m: &VecModel<T>, rows: Vec<T>, id:
     }
 }
 
-/// probe의 `keys`: 키보드 커서가 선 자리들(기록, 고르는 목록, 설정, 확인 질문)과 키로 바꾼 설정 값 둘.
+/// `keys` in the probe: where the keyboard cursor stands (records, the pick list, settings, the confirmation prompt) and two
+/// setting values changed by keys.
 fn keys_json(v: &View) -> String {
     format!(
         "{{\"focus_min\":{},\"auto_breaks\":{},\"record_cursor\":{},\"done_cursor\":{},\"unassigned_only\":{},\"assign\":{},\"setting\":{},\"confirm_discard\":{}}}",
@@ -193,7 +204,7 @@ fn keys_json(v: &View) -> String {
     )
 }
 
-/// 목록에서 줄 하나만 빠졌으면 그 자리와 줄.
+/// If exactly one row left the list, its position and the row.
 fn leaving_row<'a>(old: &'a [TaskRow], new: &[TaskRow]) -> Option<(usize, &'a TaskRow)> {
     if new.len() + 1 != old.len() {
         return None;
@@ -214,7 +225,7 @@ fn preset_items() -> Vec<PresetItem> {
     colors::PRESETS.iter().map(|(n, c)| PresetItem { name: s(n.get()), color: slint_color(*c) }).collect()
 }
 
-/// 이 창의 고정 문구(`ui/strings.slint`)에 언어와 앱 이름을 넣는다.
+/// Puts the language and the app name into this window's fixed text (`ui/strings.slint`).
 fn set_strings(st: Str, l: Lang) {
     st.on_translate(|_, ko, en, a, b| lang::fill(lang::find(lang::current(), &ko, &en), &[&a, &b]).into());
     st.set_font(l.font().into());
@@ -222,7 +233,7 @@ fn set_strings(st: Str, l: Lang) {
     st.set_lang(l.index() as i32);
 }
 
-/// 설정 화면의 줄: controller의 이름 ↔ 화면의 이름. 한쪽에만 줄을 더하면 여기서 빌드가 멈춘다.
+/// Settings screen rows: the controller's names ↔ the interface's names. Adding a row on one side only stops the build here.
 fn srow(r: SettingRow) -> SRow {
     match r {
         SettingRow::UpdateFound => SRow::UpdateFound,
@@ -263,8 +274,9 @@ fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
     APP.with(|a| a.try_borrow_mut().ok().and_then(|mut g| g.as_mut().map(f)))
 }
 
-/// 지금 처리가 끝난 뒤에 한다. 창을 띄우는 동안에는 Windows가 창 메시지를 그 자리에서 처리하면서 타이머가 앱 상태를
-/// 빌린 채로 불릴 수 있다. 그때 버리지 않고 곧 다시 한다(기동 기록이 가끔 빠지던 원인).
+/// Runs after the current handling is done. While a window is being shown, Windows may handle window messages on the spot and a
+/// timer can be called while the app state is borrowed. In that case the call is not dropped but tried again shortly (this is why
+/// the startup record was sometimes missing).
 fn later(f: impl Fn(&mut App) + 'static) {
     fn run(f: impl Fn(&mut App) + 'static, wait_ms: u64, left: u32) {
         Timer::single_shot(Duration::from_millis(wait_ms), move || {
@@ -348,7 +360,7 @@ fn slint_color(c: Rgb) -> slint::Color {
     slint::Color::from_rgb_u8(c.0, c.1, c.2)
 }
 
-/// Slint 창의 Win32 핸들. 창이 아직 만들어지지 않았으면 `None`.
+/// The Win32 handle of a Slint window. `None` if the window has not been created yet.
 fn hwnd_of(w: &slint::Window) -> Option<isize> {
     use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use slint::winit_030::WinitWindowAccessor;
@@ -359,10 +371,12 @@ fn hwnd_of(w: &slint::Window) -> Option<isize> {
     .flatten()
 }
 
-/// 플로팅 창을 controller가 말한 상태(보임·숨김)에 맞춘다. 앱 상태를 빌리지 않은 채 창을 다룬다(맨 위 설명).
+/// Brings the floating window in line with the state the controller reports (shown or hidden). The window is handled without
+/// borrowing the app state (see the description at the top).
 ///
-/// 처음에는 창만 만들어 두고(숨은 채) 이벤트 루프가 실제 창을 만든 다음에 이어서 한다: 보이기 전에 "활성화하지 않음"을
-/// 걸고 자리를 잡아야 포커스를 뺏거나 엉뚱한 곳에 번쩍이지 않는다(04 문서 5절).
+/// At first only the window object is created (hidden), and the rest continues after the event loop has created the real window:
+/// "do not activate" must be set and the position chosen before the window is shown, or it would steal keyboard focus or flash
+/// in the wrong place.
 fn sync_float() {
     enum Do {
         Nothing,
@@ -396,7 +410,7 @@ fn sync_float() {
         Do::Nothing
     });
     let Some(step) = step else {
-        // 다른 처리가 앱 상태를 빌린 중이다(위 `later`와 같은 경우). 곧 다시 한다.
+        // Something else is borrowing the app state (the same case as `later` above). Try again shortly.
         Timer::single_shot(Duration::from_millis(5), sync_float);
         return;
     };
@@ -437,8 +451,8 @@ fn sync_float() {
     }
 }
 
-/// 플로팅 창의 바깥 크기를 배율에 맞춘다. winit은 창을 제목 표시줄이 있는 크기로 만든 뒤 테두리만 없애서, 만든 직후에는
-/// 창이 그만큼(200%에서 26×71 px) 크다.
+/// Fits the floating window's outer size to the display scaling. winit creates the window at the size it would have with a title
+/// bar and then only removes the frame, so right after creation the window is larger by that much (26×71 px at 200%).
 fn fit_float(h: isize) {
     let (w, ht) = float::size_at(floating::window_dpi(h));
     if floating::window_rect(h).is_some_and(|r| (r.width(), r.height()) != (w, ht)) {
@@ -446,7 +460,7 @@ fn fit_float(h: isize) {
     }
 }
 
-/// 끌어서 옮기기: 누른 점이 마우스를 따라오게 창을 옮긴다(논리 px만큼).
+/// Dragging: moves the window so that the pressed point follows the mouse (by this many logical px).
 fn drag_float(dx: f32, dy: f32) {
     let Some(Some((h, scale))) = with_app(|a| Some((a.float_hwnd?, a.float.as_ref()?.window().scale_factor()))) else { return };
     let Some(r) = floating::window_rect(h) else { return };
@@ -456,7 +470,8 @@ fn drag_float(dx: f32, dy: f32) {
     }
 }
 
-/// 끌기를 놓음: 화면 밖으로 나갔으면 안으로 들이고 자리를 기억한다. 누르기만 했으면(자리가 그대로면) 쓰지 않는다.
+/// Drag released: if the window has left the screen it is pulled back in, and the position is remembered. A plain press (the
+/// position is unchanged) writes nothing.
 fn drop_float() {
     let Some(Some(h)) = with_app(|a| a.float_hwnd) else { return };
     let Some(r) = floating::window_rect(h) else { return };
@@ -474,7 +489,8 @@ fn drop_float() {
     });
 }
 
-/// 모니터를 꽂거나 뽑았거나 해상도·배율이 바뀜: 저장한 자리를 기준으로 다시 놓는다(그 모니터가 돌아오면 제자리로).
+/// A monitor was plugged in or unplugged, or the resolution or display scaling changed: places the window again from the saved
+/// position (back to its spot when that monitor returns).
 fn replace_float() {
     let Some(Some((h, saved))) = with_app(|a| a.float_hwnd.filter(|_| a.float_shown).map(|h| (h, a.ctl.float_place()))) else { return };
     if let Some((x, y)) = float::place(saved, &floating::monitors()) {
@@ -485,7 +501,7 @@ fn replace_float() {
 }
 
 impl App {
-    /// 새로 만든 플로팅 창을 앱에 붙인다: 동작 연결, 지금 시간과 색.
+    /// Attaches a newly created floating window to the app: wires up its actions and gives it the current time and color.
     fn adopt_float(&mut self, w: FloatWindow) {
         w.on_open_main(|| window_cmd("show"));
         w.on_drag(drag_float);
@@ -509,13 +525,14 @@ impl App {
         mode_of(self.main.global::<Ui>().get_mode())
     }
 
-    /// 지금 모드·테마·사용자 색을 창들에 칠한다. `smooth`면 서서히([`paint`]).
+    /// Paints the windows with the current mode, theme and custom colors. Gradually if `smooth` ([`paint`]).
     fn apply_colors(&self, mode: Mode, smooth: bool) {
         let dark = self.main.global::<Theme>().get_dark();
         paint::set(colors::palette(&self.ctl.prefs().colors, mode, dark), smooth);
     }
 
-    /// 화면 언어: 실행 인자 → 설정 → 시스템. 바뀌었으면 창·트레이의 고정 문구를 바꾼다(값이 든 문구는 다음 refresh가).
+    /// Interface language: command-line argument → setting → system. If it changed, the fixed text of the windows and the tray is
+    /// changed (text that contains values is handled by the next refresh).
     fn apply_lang(&mut self) {
         let l = self.lang_override.or(self.ctl.prefs().lang).unwrap_or_else(takt_platform::system_language);
         lang::set(l);
@@ -532,7 +549,7 @@ impl App {
         self.main.global::<Ui>().set_presets(model(preset_items()));
     }
 
-    /// 메인 창이 자리를 비웠는지(최소화·닫힘) controller에 알린다. 바뀌었으면 다시 그린다.
+    /// Tells the controller whether the main window is away (minimized or closed). Redraws if that changed.
     fn update_away(&mut self) {
         let before = self.ctl.float_visible();
         self.ctl.set_main_away(self.minimized || self.closed_to_tray);
@@ -541,7 +558,7 @@ impl App {
         }
     }
 
-    /// 최소화·되돌리기는 따로 알려 주는 창 사건이 없어 크기·포커스 사건 뒤에 물어본다.
+    /// No window event reports minimizing and restoring, so the state is queried after size and focus events.
     fn check_minimized(&mut self) {
         use slint::winit_030::WinitWindowAccessor;
         let now = self.main.window().with_winit_window(|w| w.is_minimized().unwrap_or(false)).unwrap_or(false);
@@ -555,21 +572,21 @@ impl App {
         self.main.window().is_visible()
     }
 
-    /// 동작 하나 → controller → 다시 그리기.
+    /// One action → controller → redraw.
     fn cmd(&mut self, cmd: Cmd) {
         let is_add = matches!(cmd, Cmd::AddTask(_)) || matches!(&cmd, Cmd::EscapeInput { editing: false, text } if !text.trim().is_empty() && self.ctl.prefs().vim);
         let prefs_before = self.ctl.prefs().clone();
         let palette_before = self.ctl.palette_open();
         let page_before = self.ctl.page();
-        // 기록 화면에서 마우스로 한 일(할 일 고르기 열고 닫기, 할당, 삭제)은 줄을 없애거나 키를 받을 자리를 바꾼다.
-        // 설정의 새 버전 줄도 건너뛰면 사라진다.
+        // What the mouse does on the History screen (opening and closing the task picker, assigning, deleting) removes rows or
+        // changes where keys are received. The new-version row in Settings also disappears when it is skipped.
         let row_moved =
             matches!(cmd, Cmd::AssignOpen(_) | Cmd::AssignChoose(_) | Cmd::AssignClose | Cmd::DeleteRecord(_) | Cmd::RecordFilter { .. } | Cmd::SkipUpdate);
         let is_begin_edit = if let Cmd::BeginEdit(id) = cmd { Some(id) } else { None };
         let is_update = matches!(cmd, Cmd::SetUpdateCheck(_) | Cmd::CheckUpdate | Cmd::RestoreBackup);
         let is_toggle = cmd == Cmd::Toggle || cmd == Cmd::Press(ClickKey::Start);
         let events = self.ctl.handle(cmd);
-        // 마우스로 누른 단추는 Slint가 이미 눌린 모양을 보였다.
+        // For a button pressed with the mouse, Slint has already shown the pressed look.
         self.ctl.take_pressed();
         if is_add && self.ctl.last_ok {
             self.main.set_add_text(SharedString::new());
@@ -590,16 +607,18 @@ impl App {
         if self.ctl.prefs() != &prefs_before {
             self.apply_theme();
         }
-        // 화면이 바뀌면 포커스도 그 화면으로: 가려진 단추에 남으면 다음 키(Esc 등)가 사라진다(마우스로 설정을 연 경우 등, 7단계에서 고침).
+        // When the screen changes, keyboard focus goes to that screen too: if it stays on a covered button, the next key (Esc and
+        // so on) is lost (for example when Settings is opened with the mouse).
         if (palette_before && !self.ctl.palette_open()) || self.ctl.page() != page_before || row_moved {
             self.main.invoke_focus_normal();
         }
         if self.ctl.take_quit() {
-            // 팔레트의 `:quit`: 트레이 메뉴의 종료와 같은 길(이 처리가 끝난 뒤에).
+            // `:quit` from the palette: the same path as Quit in the tray menu (after this handling is done).
             Timer::single_shot(Duration::ZERO, || window_cmd("quit"));
         }
-        // 키로 누른 단추가 사라지는 단추(안내 줄, 팝업의 할 일 등)였으면 포커스를 기본 자리로.
-        // 팝업은 닫힐 때 연 단추로 포커스를 돌려주므로(그 줄은 곧 사라질 수 있다) 이 처리가 끝난 뒤에 한다.
+        // If the button pressed by key was one that disappears (the notice row, a task in the popup and so on), keyboard focus goes
+        // to the default place. A popup gives focus back to the button that opened it when it closes (that row may disappear
+        // shortly), so this is done after the current handling.
         if self.main.global::<FocusTrack>().get_transient() && self.visible() {
             Timer::single_shot(Duration::from_millis(0), || {
                 with_app(|a| a.main.invoke_focus_normal());
@@ -607,7 +626,8 @@ impl App {
         }
     }
 
-    /// 새 버전을 물을 때면 묻고, 아니면 그때 다시 본다. 묻는 일은 다른 스레드가 하므로 화면은 기다리지 않는다.
+    /// Asks if it is time to check for a new version; otherwise looks again at that time. Another thread does the asking, so the
+    /// interface does not wait.
     fn drive_update(&mut self) {
         self.update_timer.stop();
         if !self.ctl.prefs().update_on {
@@ -617,7 +637,7 @@ impl App {
         match self.ctl.next_update() {
             Next::Idle => {}
             Next::Wait(ms) => {
-                // PC 시각이 바뀌거나 오래 잠들어도 맞도록 적어도 한 시간에 한 번은 다시 센다.
+                // Recount at least once an hour so that it stays right when the PC clock changes or the PC sleeps for a long time.
                 let ms = ms.clamp(1, 3_600_000) as u64;
                 self.update_timer.start(TimerMode::SingleShot, Duration::from_millis(ms), || later(|a| a.drive_update()));
             }
@@ -641,7 +661,7 @@ impl App {
         self.refresh(true);
     }
 
-    /// 수정 칸에 제목을 넣고 포커스를 준다.
+    /// Puts the title into the edit field and gives it keyboard focus.
     fn begin_edit_ui(&mut self) {
         if let Some(v) = &self.last {
             if let Some((_, title, _)) = &v.editing {
@@ -651,7 +671,7 @@ impl App {
         }
     }
 
-    /// 입력 칸 밖의 키 하나(Normal). 처리했으면 true.
+    /// One key outside a text field (Normal). Returns true if it was handled.
     fn key(&mut self, text: &str, ctrl: bool, alt: bool, shift: bool) -> bool {
         let input = KeyInput { text: text.to_string(), ctrl, alt, shift, physical: PHYS.with(|p| p.get()) };
         let help_before = self.ctl.help_open();
@@ -661,14 +681,14 @@ impl App {
         if outcome == KeyOutcome::Ignored {
             return false;
         }
-        // 설정을 키로 바꿨으면 마우스로 바꿨을 때와 같은 뒷일을 한다(언어, 테마, 새 버전 확인).
+        // If a setting was changed by key, do the same follow-up as when it is changed by mouse (language, theme, update check).
         if self.ctl.prefs().lang != prefs_before.lang {
             self.apply_lang();
         }
         if on_settings {
             self.drive_update();
         }
-        // 키(Space, Ctrl+R, r)로 시작·초기화를 눌렀으면 그 단추를 잠깐 눌린 모양으로.
+        // If start or reset was pressed by key (Space, Ctrl+R, r), show that button as pressed for a moment.
         if let Some(k) = self.ctl.take_pressed() {
             let ui = self.main.global::<Ui>();
             match k {
@@ -687,7 +707,7 @@ impl App {
             KeyOutcome::Scroll(lines) => self.main.invoke_scroll_by(lines),
             KeyOutcome::Handled | KeyOutcome::Ignored => {}
         }
-        // 도움말을 열고 닫을 때는 포커스를 그 화면으로(가려진 단추에 포커스가 남으면 다음 키가 사라진다)
+        // When the key help is opened or closed, keyboard focus goes to that screen (if it stays on a covered button, the next key is lost)
         if self.ctl.help_open() != help_before {
             self.main.invoke_focus_normal();
         }
@@ -697,7 +717,7 @@ impl App {
         true
     }
 
-    /// 테마: 설정(또는 실행 인자) + Windows 앱 모드 → 색표와 창 제목 표시줄(다크면 어둡게).
+    /// Theme: setting (or command-line argument) + Windows app mode → the color table and the window title bar (dark when dark).
     fn apply_theme(&mut self) {
         let pref = self.theme_override.unwrap_or(self.ctl.prefs().theme);
         let dark = pref.is_dark(takt_platform::system_prefers_dark());
@@ -705,10 +725,10 @@ impl App {
             return;
         }
         self.main.global::<Theme>().set_dark(dark);
-        // 카드·글자가 그 자리에서 바뀌므로 바탕도 함께 바로 바꾼다.
+        // Cards and text change on the spot, so the background changes at once along with them.
         self.apply_colors(self.mode(), false);
         use slint::winit_030::{winit::window::Theme as WTheme, WinitWindowAccessor};
-        // 시스템을 따를 때는 winit에 맡긴다(Windows 설정이 바뀌면 제목 표시줄도 따라 바뀐다).
+        // When following the system, leave it to winit (the title bar follows when the Windows setting changes).
         let wt = match pref {
             ThemePref::System => None,
             _ if dark => Some(WTheme::Dark),
@@ -719,7 +739,7 @@ impl App {
             .window()
             .with_winit_window(|w| {
                 w.set_theme(wt);
-                // winit은 문서에 없는 방법으로 칠한다. 문서에 있는 DWM 속성도 직접 맞춘다(Windows 11).
+                // winit paints it in an undocumented way. The documented DWM attribute is set directly as well (Windows 11).
                 use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
                 if let Ok(h) = w.window_handle() {
                     if let RawWindowHandle::Win32(h) = h.as_raw() {
@@ -728,21 +748,22 @@ impl App {
                 }
             })
             .is_some();
-        // 창이 아직 없으면(트레이로 시작) 창을 보일 때 다시 한다.
+        // If there is no window yet (started in the tray), this is done again when the window is shown.
         self.applied_theme = applied.then_some((dark, pref));
-        // 다크 여부를 다시 정했으니 제목 표시줄 모드 색도 다시 칠한다.
+        // The dark flag was decided again, so the mode color on the title bar is repainted too.
         if applied {
             paint::redo_caption();
         }
     }
 
-    /// 울릴 소리가 있으면 울린다(AC-18: 완료 한 번에 한 번). 단추 클릭음도.
+    /// Plays a sound if one is due (once per completion). The button click sound too.
     fn play_sound(&mut self) {
-        // 시험용 TAKT_SILENT: 세기만 하고 실제로 울리지 않는다(시험이 사용자 PC에서 소리를 내지 않게).
+        // TAKT_SILENT for tests: only counts and does not actually play (so that tests make no sound on the user's PC).
         let silent = std::env::var_os("TAKT_SILENT").is_some();
         let bell = self.ctl.take_sound();
         let click = self.ctl.take_click();
-        // 같은 처리에서 둘 다 나오면(누른 순간 마침 완료) 알림음을 남긴다: 한 번에 하나만 울리므로 클릭음이 끊지 않게.
+        // If both come out of the same handling (a session completes at the moment of the press), the notification sound is kept:
+        // only one sound plays at a time, so the click sound must not cut it off.
         if let (Some(c), None) = (click, bell) {
             if !silent {
                 takt_platform::sound::play_click(c.key, c.volume);
@@ -773,16 +794,17 @@ impl App {
         self.after(events, false);
     }
 
-    /// 화면·트레이를 맞추고 다음에 깨어날 때를 정한다. `full`이 아니면 초마다 바뀌는 부분만.
+    /// Brings the interface and the tray up to date and decides when to wake next. If not `full`, only the parts that change every second.
     fn refresh(&mut self, full: bool) {
         let visible = self.visible();
         if visible && self.applied_theme.is_none() {
-            self.apply_theme(); // 창(winit)이 늦게 만들어지면 여기서 제목 표시줄을 맞춘다
+            self.apply_theme(); // if the window (winit) is created late, the title bar is set here
         }
         if full || self.last.is_none() {
             let v = self.ctl.view();
             self.apply_view(&v);
-            // 키로 눌러 포커스가 있던 안내 줄 단추가 사라졌으면 포커스를 기본 자리로(Slint는 사라진 요소에 포커스를 남긴다).
+            // If a notice-row button that had keyboard focus from a key press has disappeared, focus goes to the default place
+            // (Slint leaves focus on an element that is gone).
             let sig = (v.confirm.is_some(), v.undo.is_some(), v.notice.is_some(), v.length_note.is_empty(), v.editing.is_some());
             let changed = sig != self.transient_sig;
             self.transient_sig = sig;
@@ -811,7 +833,7 @@ impl App {
             Timer::single_shot(Duration::ZERO, sync_float);
         }
         if let Some(d) = &mut self.discord {
-            // 바뀐 것이 없으면 아무 일도 하지 않는다. 보내는 것은 다른 스레드가 한다.
+            // Does nothing if nothing changed. Another thread does the sending.
             d.set(self.ctl.prefs().discord_on, self.ctl.activity());
         }
         self.write_probe();
@@ -821,7 +843,7 @@ impl App {
         let ui = self.main.global::<Ui>();
         let old = self.last.as_ref();
         ui.set_mode(mode_index(v.mode));
-        // 보이는 창이 없으면 섞지 않고 바로 둔다.
+        // With no visible window, the color is set at once without blending.
         self.apply_colors(v.mode, old.is_some() && (self.visible() || self.float_shown));
         ui.set_primary(s(&v.primary));
         ui.set_status_line(s(&v.status_line));
@@ -834,8 +856,8 @@ impl App {
         ui.set_session_target(s(&v.session_target));
         if old.map(|o| &o.tasks) != Some(&v.tasks) {
             let mut rows: Vec<TaskItem> = v.tasks.iter().map(task_item).collect();
-            // 완료·삭제로 한 줄이 빠졌으면 그 줄을 잠깐 남겨 체크가 튀고 접히는 모습을 보인 뒤 뺀다(0.34초).
-            // 마우스(체크 상자, ×)와 키(x, Ctrl+Enter, dd, Delete)가 같은 길로 온다.
+            // If one row left through completion or deletion, it is kept briefly to show the check popping and the row collapsing,
+            // then removed (0.34 seconds). The mouse (check box, ×) and keys (x, Ctrl+Enter, dd, Delete) come the same way.
             if let Some((k, gone)) = old.and_then(|o| leaving_row(&o.tasks, &v.tasks)) {
                 if self.main.global::<Theme>().get_motion_ready() && self.visible() {
                     let mut it = task_item(gone);
@@ -861,7 +883,7 @@ impl App {
         ui.set_edit_estimate(text::estimate(v.editing.as_ref().and_then(|e| e.2)).into());
         ui.set_page(page_index(v.page));
         if old.map(|o| &o.records) != Some(&v.records) {
-            // 줄 요소를 살려 둔다: 붙이거나 지운 뒤에도 커서 줄의 포커스가 남는다(할 일 목록과 같다).
+            // Keep the row elements alive: keyboard focus on the cursor row survives assigning or deleting (the same as the task list).
             sync_model(&self.records_model, v.records.iter().map(record_item).collect(), |r| r.id);
         }
         ui.set_record_has_cursor(v.records.iter().any(|r| r.cursor));
@@ -895,7 +917,7 @@ impl App {
         ui.set_notice_text(s(v.notice.as_deref().unwrap_or("")));
         ui.set_close_hint(self.ctl.has_close_hint());
         ui.set_restore_offer(s(v.restore_offer.as_deref().unwrap_or("")));
-        // 5단계: 화면 설정, 키 도움말
+        // Interface settings, key help
         let p = &v.prefs;
         ui.set_theme_pref(theme_index(p.theme));
         ui.set_lang_name(s(p.lang.map(Lang::name).unwrap_or_else(|| pick("시스템", "System"))));
@@ -906,7 +928,7 @@ impl App {
         ui.set_volume(p.volume as i32);
         ui.set_focus_voice(s(p.focus_voice.label()));
         ui.set_break_voice(s(p.break_voice.label()));
-        // 6단계: 플로팅, 색, 자동 실행, 명령어 팔레트
+        // Floating timer, colors, start with Windows, command palette
         ui.set_float_on(v.float_visible);
         ui.set_float_auto(p.float_auto);
         self.tray.set_floating(v.float_visible);
@@ -958,18 +980,18 @@ impl App {
         self.tray.set_primary(s(&v.primary));
     }
 
-    /// 빠지는 줄을 다 보여 준 뒤 실제 목록에 맞춘다(그 줄 요소를 뺀다).
+    /// After the leaving row has been shown to the end, brings the model in line with the real list (removes that row element).
     fn settle_tasks(&self) {
         if let Some(v) = &self.last {
             sync_model(&self.tasks_model, v.tasks.iter().map(task_item).collect(), |r| r.id);
         }
     }
 
-    /// `visible`: 초마다 바뀌는 숫자가 보이는지(메인 창 또는 플로팅 창).
+    /// `visible`: whether the numbers that change every second are visible (main window or floating window).
     fn schedule(&mut self, visible: bool) {
         self.tick.stop();
         if let Some(ms) = self.ctl.next_wake_in_ms(visible) {
-            // 초 경계를 살짝 넘겨 깨어나야 숫자가 바뀐 뒤를 그린다.
+            // Waking slightly past the second boundary makes sure the draw happens after the number has changed.
             self.tick.start(TimerMode::SingleShot, Duration::from_millis(ms as u64 + 3), || {
                 with_app(|a| a.tick());
             });
@@ -978,7 +1000,8 @@ impl App {
 
     fn show_main(&mut self, bring_to_front: bool) {
         let _ = self.main.show();
-        // 창 제목 표시줄도 테마에 맞춘다(Windows가 그리는 부분). 숨은 사이 Windows 설정이 바뀌었을 수 있어 다시 본다.
+        // The window title bar follows the theme too (the part Windows draws). The Windows setting may have changed while the
+        // window was hidden, so it is checked again.
         self.applied_theme = None;
         self.apply_theme();
         THEME_DONE.with(|t| t.set(self.applied_theme.is_some()));
@@ -999,7 +1022,7 @@ impl App {
         self.main_closed();
     }
 
-    /// 메인 창이 닫혀 트레이로 갔다.
+    /// The main window was closed and went to the tray.
     fn main_closed(&mut self) {
         self.closed_to_tray = true;
         self.ctl.set_main_away(true);
@@ -1012,13 +1035,13 @@ impl App {
         }
         self.quitting = true;
         self.tick.stop();
-        self.ctl.shutdown(); // AC-10: 일시정지로 저장
+        self.ctl.shutdown(); // saved as paused
         self.close_discord();
         self.write_probe();
         let _ = slint::quit_event_loop();
     }
 
-    /// 끝날 때 Discord의 표시를 지운다. Discord가 답하지 않아도 0.3초까지만 기다린다.
+    /// Clears the Discord status on exit. Waits at most 0.3 seconds even if Discord does not answer.
     fn close_discord(&mut self) {
         if let Some(d) = &mut self.discord {
             d.close(Duration::from_millis(300));
@@ -1112,11 +1135,11 @@ impl App {
                 ),
                 None => "null".into(),
             },
-            // 입력기 시험용: 입력 칸의 글자와 조합 중인 글자
+            // For input method tests: the text of the text fields and the text being composed
             json_str(&self.main.get_add_text()),
             json_str(&self.main.get_edit_text()),
             json_str(&self.main.get_preedit()),
-            // 키보드 시험용: 커서가 선 자리들
+            // For keyboard tests: where the cursor stands
             keys_json(v),
         );
         let tmp = path.with_extension("tmp");
@@ -1127,7 +1150,7 @@ impl App {
 }
 
 impl App {
-    /// probe의 플로팅 부분: 보이는지, 저절로 띄우는 설정, 창 핸들, 자리.
+    /// The floating part of the probe: whether it is shown, the setting to show it automatically, the window handle, the position.
     fn float_probe(&self) -> String {
         let r = self.float_hwnd.and_then(floating::window_rect).unwrap_or_default();
         format!(
@@ -1170,7 +1193,7 @@ fn do_cmd(cmd: Cmd) {
     with_app(|a| a.cmd(cmd));
 }
 
-/// 두 번째 실행·트레이가 보내는 창 명령.
+/// Window commands sent by a second launch or the tray.
 fn window_cmd(c: &str) {
     with_app(|a| match c {
         "show" => a.show_main(true),
@@ -1190,9 +1213,9 @@ fn window_cmd(c: &str) {
     });
 }
 
-/// 알리고 있는 새 버전의 릴리스 페이지를 연다(설정의 단추, 그 줄에서 Enter).
+/// Opens the release page of the new version being announced (the button in Settings, or Enter on that row).
 fn open_release() {
-    // 브라우저를 부르는 동안에는 앱 상태를 빌리지 않는다.
+    // The app state is not borrowed while the browser is being launched.
     let Some(Some(r)) = with_app(|a| a.last.as_ref()?.update?.found) else { return };
     if let Err(e) = update::open_page(&r) {
         with_app(|a| {
@@ -1219,7 +1242,7 @@ mod win {
         fn MessageBoxW(h: isize, text: *const u16, caption: *const u16, kind: u32) -> i32;
     }
 
-    /// 프로세스가 만들어진 뒤 지난 시간(기동 시간 측정, 2단계와 같은 방법).
+    /// Time elapsed since the process was created (for measuring startup time).
     pub fn ms_since_process_start() -> f64 {
         let (mut c, mut e, mut k, mut u, mut now) = (0u64, 0u64, 0u64, 0u64, 0u64);
         unsafe {
@@ -1235,7 +1258,7 @@ mod win {
     }
 }
 
-/// 창을 띄울 수 없을 때의 오류 상자. 닫을 때까지 기다린다.
+/// The error box shown when no window can be opened. Waits until it is closed.
 fn error_box(text: &str) {
     #[cfg(windows)]
     win::error_box(text);
@@ -1243,7 +1266,7 @@ fn error_box(text: &str) {
     eprintln!("{text}");
 }
 
-/// 시안·시연용 예시 데이터(새로 만든 저장 파일에만).
+/// Sample data for mockups and demos (only in a newly created database file).
 fn seed_demo(ctl: &mut Controller<SystemClock>) {
     let svc = ctl.service();
     let wall = svc.now().wall_ms;
@@ -1277,13 +1300,13 @@ fn seed_demo(ctl: &mut Controller<SystemClock>) {
     store.commit_completion(&recs, &state).unwrap();
     store.set_task_done(done, true, wall).unwrap();
     let _ = svc.select_task(Some(ids[0]));
-    // 순환 2/4를 보이려고 카운터만 맞춘다(시안 전용)
+    // Only the counter is adjusted, to show a 2/4 cycle (mockups only)
     let mut st = svc.store().load_timer().unwrap().unwrap();
     st.cycle_count = 2;
     svc.store_mut().save_timer(&st).unwrap();
 }
 
-/// 이 실행이 다룰 자동 실행 등록. 시험용 키가 있으면 그것, `--data`를 준 시험·시연이면 없음.
+/// The start-with-Windows entry this run manages. The test key if one is given; none for a test or demo run with `--data`.
 fn autostart_entry(args: &[String]) -> Option<Autostart> {
     match (std::env::var("TAKT_AUTOSTART_KEY"), arg(args, "--data")) {
         (Ok(base), _) if !base.is_empty() => std::env::current_exe().ok().map(|exe| Autostart::under(&base, &exe)),
@@ -1300,7 +1323,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let old_dirs = if arg(&args, "--data").is_some() { Vec::new() } else { takt_platform::old_data_dirs() };
     let old_names: Vec<String> = old_dirs.iter().map(|d| takt_platform::instance_name(&d.join(import::DB_FILE))).collect();
     let quit = |n: &String| takt_platform::quit_and_wait(n, Duration::from_secs(15));
-    // 설치·제거 프로그램이 부르는 일(7단계). 창도 데이터 폴더도 만들지 않는다.
+    // Work called by the installer and uninstaller. Neither a window nor the data folder is created.
     if args.iter().any(|a| a == "--quit-wait") {
         std::process::exit(if quit(&name) && old_names.iter().all(quit) { 0 } else { 1 });
     }
@@ -1312,26 +1335,28 @@ fn main() -> Result<(), slint::PlatformError> {
         let done = autostart_entry(&args).is_none_or(|a| a.forget().is_ok());
         std::process::exit(if done { 0 } else { 1 });
     }
-    // 저장 파일을 열기 전에 정해, 열 때 나오는 안내도 그 언어로 만든다(설정에서 고른 언어는 controller가 열면서 바꾼다).
+    // Decided before the database file is opened, so that notices produced while opening are in that language too (the controller
+    // switches to the language chosen in Settings as it opens the file).
     let lang_override = arg(&args, "--lang").or_else(|| std::env::var("TAKT_LANG").ok()).and_then(|l| Lang::from_id(&l));
     lang::set(lang_override.unwrap_or_else(takt_platform::system_language));
 
-    // 단일 실행(P-13): 이미 떠 있으면 그 창을 앞으로 가져오고 끝난다.
-    // `--cmd quit|show|hide|toggle|float`: 떠 있는 앱에 명령만 보낸다(트레이 메뉴와 같은 동작).
+    // Single instance (P-13): if the app is already running, bring its window to the front and exit.
+    // `--cmd quit|show|hide|toggle|float`: only sends a command to the running app (the same actions as the tray menu).
     let remote = arg(&args, "--cmd");
     let start_in_tray = args.iter().any(|a| a == "--tray");
     let Some(_instance) = takt_platform::acquire_single_instance(&name) else {
         if start_in_tray && remote.is_none() {
-            return Ok(()); // 이미 떠 있는데 자동 실행이 또 부른 것: 창을 불쑥 띄우지 않는다(6-4)
+            return Ok(()); // already running and start with Windows launched it again: do not pop the window up
         }
         takt_platform::send_to_first(&name, remote.as_deref().unwrap_or("show"));
         return Ok(());
     };
     if remote.is_some() {
-        return Ok(()); // 떠 있는 앱이 없으면 아무것도 하지 않는다
+        return Ok(()); // does nothing if no app is running
     }
 
-    // 옛 이름의 앱이 떠 있으면 끝내고, 이 앱이 떠 있는 동안 다시 켜지지 못하게 표식을 쥔다. 그 뒤에 기록을 이어받는다.
+    // If the app with the old name is running, quit it and hold its marker so that it cannot start again while this app is running.
+    // The data is carried over after that.
     let mut _old_instances = Vec::new();
     for n in &old_names {
         let Some(held) = takt_platform::acquire_single_instance(n).or_else(|| quit(n).then(|| takt_platform::acquire_single_instance(n)).flatten()) else {
@@ -1360,14 +1385,14 @@ fn main() -> Result<(), slint::PlatformError> {
     };
     if demo && ctl.service().open_info().report.created {
         seed_demo(&mut ctl);
-        // 다시 열어 복원 경로를 그대로 탄다
+        // Reopen it so that it goes through the normal restore path
         let opts = Options::default();
         ctl = Controller::open(&db_path, SystemClock, opts, takt_platform::to_local).expect("reopen demo");
     }
     if arg(&args, "--data").is_some() && std::env::var("TAKT_VIM").is_ok_and(|v| v == "1") {
         ctl.handle(Cmd::SetVim(true));
     }
-    // 자동 실행(6-4): 다른 데이터 폴더로 돌리는 시험·시연에서는 진짜 Run 키를 다루지 않는다.
+    // Start with Windows: tests and demos that run on another data folder do not touch the real Run key.
     let autostart = autostart_entry(&args);
     if let Some(a) = &autostart {
         let _ = a.take_over(takt_core::old_app_ids());
@@ -1413,7 +1438,7 @@ fn main() -> Result<(), slint::PlatformError> {
         main.global::<Theme>().set_focus_visible(true);
     }
 
-    // ---- 화면 → 동작 ----
+    // ---- Interface → actions ----
     let ui = main.global::<Ui>();
     ui.on_toggle(|| do_cmd(Cmd::Press(ClickKey::Start)));
     ui.on_reset(|| do_cmd(Cmd::Press(ClickKey::Reset)));
@@ -1435,7 +1460,8 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.on_set_show_done(|on| do_cmd(Cmd::ShowDone(on)));
     ui.on_undo(|| do_cmd(Cmd::Undo));
     ui.on_set_page(|p| do_cmd(Cmd::Page(page_of(p))));
-    // 7단계: 앱 정보. 설명·라이선스 파일은 설치 프로그램이 실행 파일 옆에 둔다(없으면 단추를 숨긴다).
+    // About the app. The installer puts the user guide and license files next to the executable (the buttons are hidden if they
+    // are missing).
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     ui.set_data_dir(data_dir.display().to_string().into());
     let beside = |name: &str| std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(name))).filter(|p| p.is_file());
@@ -1472,7 +1498,7 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.on_setting_auto_focus(|on| do_cmd(Cmd::SettingAutoFocus(on)));
     ui.on_dismiss_notice(|| do_cmd(Cmd::DismissNotice));
     ui.on_restore_backup(|| do_cmd(Cmd::RestoreBackup));
-    // 5단계: 키, 키 도움말, 화면 설정
+    // Keys, key help, interface settings
     ui.on_key(|text, ctrl, alt, shift| with_app(|a| a.key(&text, ctrl, alt, shift)).unwrap_or(false));
     ui.on_escape_input(|editing, text| do_cmd(Cmd::EscapeInput { editing, text: text.to_string() }));
     ui.on_set_cursor(|id| do_cmd(Cmd::SetCursor(id as i64)));
@@ -1496,7 +1522,7 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.on_volume_by(|d| do_cmd(Cmd::Volume(d as i64)));
     ui.on_voice_by(|cue, d| do_cmd(Cmd::VoiceBy { cue: if cue == 0 { SoundCue::FocusDone } else { SoundCue::BreakDone }, delta: d }));
     ui.on_preview(|cue| do_cmd(Cmd::PreviewSound(if cue == 0 { SoundCue::FocusDone } else { SoundCue::BreakDone })));
-    // 6단계
+    // Floating timer, colors, start with Windows, command palette
     ui.set_presets(model(preset_items()));
     ui.on_toggle_float(|| do_cmd(Cmd::ToggleFloat));
     ui.on_set_float_auto(|on| do_cmd(Cmd::SetFloatAuto(on)));
@@ -1539,16 +1565,17 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     });
 
-    // ---- 한글 조합 유실 우회(Slint #10861, 04 문서 6절) ----
-    // Slint 1.19는 창이 포커스를 잃으면 조합 중이던 글자를 버린다. Slint보다 먼저 창 이벤트를 받아
-    // 조합 중인 글자를 직접 입력 칸에 넣는다. 그 뒤 입력기가 그 글자를 한 번 더 확정해 보내면 걸러 낸다([`ime`]).
-    // (불안정 API `unstable-winit-030`. Slint를 올릴 때마다 한글 시험을 다시 돌린다.)
+    // ---- Workaround for lost Hangul composition (Slint #10861) ----
+    // Slint 1.19 discards the text being composed when the window loses keyboard focus. The window event is received before Slint
+    // gets it and the text being composed is put into the text field directly. If the input method then commits that text once
+    // more, it is filtered out ([`ime`]).
+    // (Unstable API `unstable-winit-030`. Rerun the Hangul tests on every Slint upgrade.)
     {
         use slint::winit_030::{winit::event::Ime, winit::event::WindowEvent, EventResult, WinitWindowAccessor};
         let weak = main.as_weak();
         let mut rescued = ime::Rescued::default();
         main.window().on_winit_window_event(move |_, event| {
-            // winit 창은 이벤트 루프가 돈 뒤에야 생긴다. 제목 표시줄 테마를 아직 못 맞췄으면 지금 맞춘다.
+            // The winit window exists only after the event loop has run. If the title bar theme could not be set yet, set it now.
             if !THEME_DONE.with(|t| t.get()) {
                 THEME_DONE.with(|t| t.set(true));
                 let _ = slint::invoke_from_event_loop(|| {
@@ -1574,7 +1601,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     later(|a| a.check_minimized());
                 }
                 WindowEvent::ThemeChanged(_) => {
-                    // Windows 앱 모드가 바뀌었다("시스템"일 때만 winit이 알려 준다).
+                    // The Windows app mode changed (winit reports this only when the theme is "System").
                     let _ = slint::invoke_from_event_loop(|| {
                         with_app(|a| {
                             a.applied_theme = None;
@@ -1604,7 +1631,7 @@ fn main() -> Result<(), slint::PlatformError> {
                                 2 => m.set_edit_text(text.into()),
                                 _ => {
                                     m.set_palette_text(text.as_str().into());
-                                    // controller가 가진 글자도 맞춘다(지금 처리가 끝난 뒤)
+                                    // The controller's copy of the text is brought in line too (after the current handling is done)
                                     Timer::single_shot(Duration::ZERO, move || do_cmd(Cmd::PaletteEdit(text.clone())));
                                 }
                             }
@@ -1622,7 +1649,7 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
-    // ---- 창 닫기 → 트레이(P-12). 첫 번째는 창 안에 안내만 ----
+    // ---- Closing the window → tray (P-12). The first time only shows a hint inside the window ----
     main.window().on_close_requested(|| {
         let outcome = with_app(|a| a.ctl.close_requested()).unwrap_or(CloseOutcome::Hide);
         later(move |a| if outcome == CloseOutcome::Hide { a.main_closed() } else { a.refresh(true) });
@@ -1630,7 +1657,8 @@ fn main() -> Result<(), slint::PlatformError> {
             CloseOutcome::ShowHint => slint::CloseRequestResponse::KeepWindowShown,
             CloseOutcome::Hide => slint::CloseRequestResponse::HideWindow,
             CloseOutcome::Quit => {
-                // "닫으면 종료"(P-12): 진행 중이면 일시정지로 저장하고 끝낸다(AC-10과 같은 길).
+                // "Closing the window quits" (P-12): a running session is saved as paused and the app quits (the same path as an
+                // explicit quit).
                 Timer::single_shot(Duration::from_millis(0), || {
                     with_app(|a| a.quit());
                 });
@@ -1639,7 +1667,7 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
-    // ---- 트레이(4-5, P-11) ----
+    // ---- Tray (P-11) ----
     tray.on_open(|| window_cmd("show"));
     tray.on_toggle(|| window_cmd("toggle"));
     tray.on_quit(|| window_cmd("quit"));
@@ -1682,7 +1710,7 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     });
 
-    // ---- 두 번째 실행이 보낸 명령 ----
+    // ---- Commands sent by a second launch ----
     for n in std::iter::once(&name).chain(&old_names) {
         let _ = takt_platform::serve_commands(
             n,
@@ -1692,10 +1720,10 @@ fn main() -> Result<(), slint::PlatformError> {
         );
     }
 
-    // ---- 절전·종료 통지(3-5) → 이벤트 루프에서 처리. 저장이 끝날 때까지 통지 처리를 붙잡는다 ----
+    // ---- Sleep and shutdown notifications → handled on the event loop. The notification handler is held until saving is done ----
     let watcher = takt_platform::start_watcher(std::sync::Arc::new(|ev| {
         if ev == takt_platform::PlatformEvent::DisplayChange {
-            // Windows가 창들을 옮겨 놓은 뒤에 맞추도록 잠깐 기다린다.
+            // Wait a moment so that the adjustment happens after Windows has moved the windows around.
             let _ = slint::invoke_from_event_loop(|| Timer::single_shot(Duration::from_millis(400), replace_float));
             return;
         }
@@ -1713,13 +1741,15 @@ fn main() -> Result<(), slint::PlatformError> {
             });
             let _ = tx.send(flush.flatten());
         });
-        // 절전에 들기 전에 "일시정지"가 Discord에 닿게 한다(줄어드는 시간이 남지 않게). 화면 스레드는 기다리지 않는다.
+        // Makes sure "paused" reaches Discord before the PC goes to sleep (so that no counting-down time is left showing).
+        // The UI thread does not wait.
         if let Ok(Some(flush)) = rx.recv_timeout(Duration::from_millis(1500)) {
             flush.wait(Duration::from_millis(300));
         }
     }));
     if let Err(e) = watcher {
-        // 통지를 못 받아도 남은 시간은 절전을 빼고 계산되고 안전망이 일시정지한다(05 문서 2.2절). 알리기만 한다.
+        // Even without the notifications, the remaining time is computed without the sleep time and the safety net pauses the
+        // session. The user is only told about it.
         with_app(|a| a.ctl.push_notice(text::watcher_failed(&e)));
     }
 
@@ -1732,11 +1762,11 @@ fn main() -> Result<(), slint::PlatformError> {
         } else {
             a.show_main(false);
             if a.ctl.page() != Page::Tasks || a.ctl.help_open() {
-                a.main.invoke_focus_normal(); // --page, --help-screen으로 시작한 경우
+                a.main.invoke_focus_normal(); // when started with --page or --help-screen
             }
         }
     });
-    // 소프트웨어 렌더러에는 렌더링 완료 통지가 없어, 이벤트 루프가 처음 한가해진 때를 기동 완료로 본다(04 문서 3.2절).
+    // The software renderer has no render-complete notification, so the first time the event loop goes idle counts as startup complete.
     Timer::single_shot(Duration::from_millis(0), || {
         #[cfg(windows)]
         let startup_ms = win::ms_since_process_start();
@@ -1750,14 +1780,14 @@ fn main() -> Result<(), slint::PlatformError> {
             a.write_probe();
             a.drive_update();
         });
-        // 처음 그린 뒤부터 줄이 나타나고 빠지는 움직임을 쓴다.
+        // The row appear and leave animations are used only after the first draw.
         Timer::single_shot(Duration::from_millis(300), || {
             with_app(|a| a.main.global::<Theme>().set_motion_ready(true));
         });
     });
 
-    // 시험용(TAKT_PROBE_POLL): 포커스 이동처럼 다시 그리기 없이 바뀌는 것도 읽을 수 있게 0.1초마다 쓴다.
-    // 성능 측정(TAKT_PROBE만 씀)에 끼지 않도록 따로 켠다.
+    // For tests (TAKT_PROBE_POLL): writes every 0.1 seconds so that changes that happen without a redraw, such as keyboard focus
+    // moving, can be read too. It is turned on separately so that it stays out of performance measurements (which use TAKT_PROBE only).
     let probe_timer = Timer::default();
     if std::env::var_os("TAKT_PROBE").is_some() && std::env::var_os("TAKT_PROBE_POLL").is_some() {
         probe_timer.start(TimerMode::Repeated, Duration::from_millis(100), || {

@@ -1,9 +1,12 @@
-"""입력기 시험: 실제 입력기(한국어, 일본어, 중국어 병음)로 할 일을 쓰고, 조합 중인 글자가 사라지거나 두 번 들어가지 않는지,
-조합 중에 누른 글자·Enter·Esc가 Vim 키나 단추로 새지 않는지 본다. 이 PC에 등록된 입력기만 쓰고 새로 설치하지 않는다.
-실제 키보드를 쓰므로 안전장치는 real_input.py와 같다(사용자가 90초 이상 쓰지 않을 때만 시작, 입력이 감지되면 멈춤,
-맨 앞 창이 자기 창일 때만 누름). 임시 데이터 폴더를 쓰고, 언어마다 25초쯤 걸린다. 끝나면 입력기를 원래 것으로 돌린다.
+"""Input method test: writes tasks with real input methods (Korean, Japanese, Chinese pinyin) and checks that the
+text being composed neither disappears nor is entered twice, and that letters, Enter and Esc pressed during
+composition do not leak through to Vim keys or buttons. Only input methods already registered on this PC are used;
+none is installed. The real keyboard is used, so the safeguards are those of real_input.py (start only when the
+user has not used the PC for at least 90 seconds, stop when input is detected, press only while the tool's own
+window is the foreground window). The test uses a temporary data folder and takes about 25 seconds per language.
+At the end it switches the input method back to the original one.
 
-    py -3 tools/test_ime.py <fermatock.exe> <결과.json> <그림 폴더> [최대 대기 초=600] [ko|en|ja|zh-CN ...]
+    py -3 tools/test_ime.py <fermatock.exe> <results.json> <screenshot folder> [max wait in seconds=600] [ko|en|ja|zh-CN ...]
 """
 import ctypes, json, os, sys, tempfile, time, tkinter
 from pathlib import Path
@@ -15,7 +18,8 @@ from test_motion import grab  # noqa: E402
 from test_system import Running  # noqa: E402
 
 KO, JA, ZH = 0x0412, 0x0411, 0x0804
-# 화면 언어: 화면의 글자들, 입력기(언어, 입력 방식), (칠 글자, 조합이 끝난 모양), Enter로 확정하는 입력기인지
+# Interface language: text on the screen, input method (language, conversion mode),
+# (keys to type, forms the finished composition may take), whether the input method commits with Enter
 CASES = {
     "ko": {"anchor": "집중 · 준비", "field": "할 일 추가 (Enter)", "add": "추가", "ime": (KO, 1), "type": ("gksrmf", ["한글"]), "enter": False},
     "en": {"anchor": "Focus · Ready", "field": "Add a task (Enter)", "add": "Add", "ime": (KO, 1), "type": ("gksrmf", ["한글"]), "enter": False},
@@ -44,7 +48,7 @@ def use_layout(hwnd, hkl):
         time.sleep(0.1)
         if layout_of(hwnd) == hkl:
             return
-    raise mt.Abort("입력기를 바꾸지 못함")
+    raise mt.Abort("could not switch the input method")
 
 
 def run(exe, lang, out, step):
@@ -53,7 +57,7 @@ def run(exe, lang, out, step):
     (tag, conv), (keys, want) = n["ime"], n["type"]
     hkl = layouts().get(tag)
     if not hkl:
-        step(f"{lang}: 이 PC에 입력기가 없어 시험하지 않음", True, "건너뜀")
+        step(f"{lang}: not tested, this PC does not have the input method", True, "skipped")
         return
     cursor = mt.wt.POINT()
     u32.GetCursorPos(ctypes.byref(cursor))
@@ -82,60 +86,63 @@ def run(exe, lang, out, step):
         rect = a.main_window()["rect"]
         hx, hy = max(rect[0] - 340, 0), rect[1] + 40
         helper = tkinter.Tk()
-        helper.title("시험 도움 창")
+        helper.title("Test helper window")
         helper.geometry(f"300x120+{hx}+{hy}")
         helper.attributes("-topmost", True)
         helper.update()
         mt.activate(a, m, anchor=n["anchor"])
 
-        # 1. 조합 중에 다른 창으로 갔다 온다
+        # 1. Go to another window and come back during composition
         focus_field()
         m.keys(keys)
         time.sleep(0.5)
         s = a.last()
         composing = s["preedit"]
         picture("ime")
-        step(f"{lang}: 치는 동안 조합 중인 글자가 보임", composing != "", {"add_text": s["add_text"], "preedit": composing})
+        step(f"{lang}: the text being composed is shown while typing", composing != "", {"add_text": s["add_text"], "preedit": composing})
         helper.update()
         m.check_user()
-        m.click(hx + 150, hy + 80, guard=False)  # 이 스크립트가 띄운 도움 창만 누른다
+        m.click(hx + 150, hy + 80, guard=False)  # clicks only the helper window that this script opened
         helper.update()
         time.sleep(0.6)
         got = a.last()["add_text"]
-        step(f"{lang}: 조합 중 다른 창으로 가도 글자가 그대로 한 번만 들어감", got in want, got)
+        step(f"{lang}: going to another window during composition keeps the text, entered exactly once", got in want, got)
         mt.activate(a, m, anchor=n["anchor"])
         press_add()
         a.probe(lambda d: d["tasks"])
-        step(f"{lang}: 추가 단추로 저장", len(titles()) == 1 and titles()[0] in want, titles())
+        step(f"{lang}: saved with the Add button", len(titles()) == 1 and titles()[0] in want, titles())
         picture("ime-saved")
 
-        # 2. 조합 중의 Vim 글자·Enter·Esc
+        # 2. Vim letters, Enter and Esc during composition
         focus_field()
-        m.keys("ddjkjkdd")  # Vim이면 삭제·이동
+        m.keys("ddjkjkdd")  # as Vim keys these would delete and move
         time.sleep(0.4)
         s = a.last()
-        step(f"{lang}: 조합 중의 d·j·k는 글자로만", len(s["tasks"]) == 1 and s["undo"] == "" and s["typing"] and s["add_text"] + s["preedit"] != "",
+        step(f"{lang}: d, j and k during composition are only text",
+             len(s["tasks"]) == 1 and s["undo"] == "" and s["typing"] and s["add_text"] + s["preedit"] != "",
              {"add_text": s["add_text"], "preedit": s["preedit"]})
         if n["enter"]:
             m.keys(["enter"])
             time.sleep(0.4)
             s = a.last()
-            step(f"{lang}: 조합 중 Enter는 글자를 확정할 뿐, 할 일을 추가하지 않음", len(s["tasks"]) == 1 and s["add_text"] != "" and s["preedit"] == "", s["add_text"])
+            step(f"{lang}: Enter during composition only commits the text and does not add a task",
+                 len(s["tasks"]) == 1 and s["add_text"] != "" and s["preedit"] == "", s["add_text"])
             kept = s["add_text"]
             m.keys(keys)
             time.sleep(0.4)
-            for _ in range(4):  # 일본어는 읽는 글자로 한 번, 조합을 버리는 데 한 번 더 걸릴 수 있다
+            for _ in range(4):  # Japanese may take one Esc to go back to the reading and one more to discard the composition
                 if a.last()["preedit"]:
                     m.keys(["esc"])
                     time.sleep(0.3)
             s = a.last()
-            step(f"{lang}: 조합 중 Esc는 조합만 지우고 입력 칸에 남음", s["typing"] and s["add_text"] == kept and len(s["tasks"]) == 1, s["add_text"])
+            step(f"{lang}: Esc during composition clears only the composition and stays in the text field",
+                 s["typing"] and s["add_text"] == kept and len(s["tasks"]) == 1, s["add_text"])
         m.keys(["enter"])
         time.sleep(0.4)
         s = a.last()
-        step(f"{lang}: 확정한 뒤 Enter로 추가", len(s["tasks"]) == 2 and s["add_text"] == "", titles())
+        step(f"{lang}: Enter after committing adds the task", len(s["tasks"]) == 2 and s["add_text"] == "", titles())
 
-        # 3. 스페이스로 바꾼 글자(한자)
+        # 3. Text converted with Space (Chinese characters)
         if n["enter"]:
             m.keys(keys)
             m.keys(["space"])
@@ -148,26 +155,27 @@ def run(exe, lang, out, step):
                 m.keys(["enter"])
                 time.sleep(0.4)
             t = titles()
-            step(f"{lang}: 스페이스로 바꾼 글자를 확정해 추가", len(t) == 3 and any(0x4E00 <= ord(c) <= 0x9FFF for c in t[-1]), t)
+            step(f"{lang}: text converted with Space is committed and added",
+                 len(t) == 3 and any(0x4E00 <= ord(c) <= 0x9FFF for c in t[-1]), t)
 
-        # 4. 입력 칸 밖에서는 입력기가 켜진 채로도 Vim 키
+        # 4. Outside the text field, Vim keys work even with the input method on
         count = len(titles())
         m.keys(["esc"])
         time.sleep(0.3)
         m.keys("j")
-        moved = a.probe(lambda s: not s["typing"] and s["cursor"] > 0, 2) is not None  # 고른 할 일이 없으면 -1
+        moved = a.probe(lambda s: not s["typing"] and s["cursor"] > 0, 2) is not None  # -1 when the cursor is on no task
         m.keys("dd")
         gone = a.probe(lambda s: len(s["tasks"]) == count - 1, 2) is not None
-        step(f"{lang}: 입력 칸 밖에서는 같은 키로 이동·삭제", moved and gone, titles())
+        step(f"{lang}: outside the text field the same keys move and delete", moved and gone, titles())
     except mt.Abort as e:
-        step(f"{lang}: 중단", False, str(e))
+        step(f"{lang}: aborted", False, str(e))
     finally:
         try:
             if hwnd and before and u32.GetForegroundWindow() == hwnd:
                 mt.ime_set(False, 0)
                 use_layout(hwnd, before)
-        except Exception:  # 무슨 일이 있어도 아래에서 앱은 끝낸다
-            print("입력기를 원래대로 돌리지 못함")
+        except Exception:  # whatever happens, the app is closed below
+            print("could not switch the input method back")
         if helper:
             helper.destroy()
         u32.SetCursorPos(cursor.x, cursor.y)
@@ -184,20 +192,20 @@ def main():
     end = time.time() + float(sys.argv[4] if len(sys.argv) > 4 else 600)
     while mt.idle_seconds() < mt.IDLE_NEED:
         if time.time() > end:
-            sys.exit("사용자가 PC를 계속 써서 시작하지 않음")
+            sys.exit("not started: the user kept using the PC")
         time.sleep(3)
     r = []
 
     def step(name, ok, detail=""):
         r.append({"name": name, "ok": bool(ok), "detail": detail})
-        print("통과" if ok else "실패", name, detail, flush=True)
+        print("PASS" if ok else "FAIL", name, detail, flush=True)
 
     for lang in sys.argv[5:] or CASES:
         run(exe, lang, out, step)
-        if any(s["name"].endswith("중단") for s in r):  # 사용자가 돌아왔거나 창이 가려졌다
+        if any(s["name"].endswith("aborted") for s in r):  # the user came back or the window was covered
             break
     Path(dest).write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"{sum(s['ok'] for s in r)}/{len(r)} 통과")
+    print(f"{sum(s['ok'] for s in r)}/{len(r)} passed")
 
 
 if __name__ == "__main__":

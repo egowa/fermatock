@@ -1,13 +1,17 @@
-"""모드를 바꿀 때 제목 표시줄과 본문 색이 함께 바뀌는지, 화면에 실제로 나간 장면마다 잰다.
+"""Measures, for every frame that actually reached the screen, whether the title bar and the window body change color
+together when the mode changes.
 
-PrintWindow는 두 곳을 따로 그려 줄 수 있어 이 확인에는 맞지 않는다. 여기서는 데스크톱 복제(DXGI Desktop Duplication)로
-합성이 끝난 장면을 하나도 빠짐없이 받아, 같은 장면 안에서 제목 표시줄·본문 위쪽·본문 아래쪽의 색을 견준다.
+PrintWindow may draw the two areas separately, so it does not suit this check. This tool uses DXGI Desktop Duplication
+to receive every composed frame without missing one, and compares the colors of the title bar, the top of the body
+and the bottom of the body within the same frame.
 
-- 창을 잠깐 맨 위에 둔다(화면에 보이는 것을 찍으므로). 포커스는 가져오지 않고, 앱 창에만 키 메시지를 보낸다.
-- 저장하는 그림은 앱 창 자리뿐이다. 시험용 임시 데이터 폴더를 쓰고, 띄운 앱만 끝낸다.
-- 차이는 CIE76 색차(ΔE)로 적는다. 나란히 놓인 두 색은 약 2.3부터 구별된다고 본다.
+- The window is kept topmost for a while (because what is on the screen is captured). The tool does not take keyboard
+  focus, and it sends key messages only to the app's window.
+- Only the area of the app window is saved as images. Uses a temporary data folder and ends only the app it started.
+- Differences are recorded as the CIE76 color difference (ΔE). Two colors side by side are taken to be
+  distinguishable from about 2.3.
 
-    py -3 tools/test_color_sync.py <fermatock.exe> <결과.json> [--n 20] [--load] [--again] [--float] [--theme dark] [--shots <폴더>]
+    py -3 tools/test_color_sync.py <fermatock.exe> <results.json> [--n 20] [--load] [--again] [--float] [--theme dark] [--shots <folder>]
 """
 import argparse, ctypes, json, multiprocessing as mp, sys, threading, time
 from ctypes import POINTER, byref, c_int, c_long, c_longlong, c_uint, c_void_p, wintypes as wt
@@ -19,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_keyboard as kt  # noqa: E402
 
 u32 = ctypes.windll.user32
-SEEN = 2.3  # 이보다 큰 색차가 난 장면을 "어긋난 장면"으로 센다
+SEEN = 2.3  # a frame with a color difference larger than this counts as an "out-of-sync frame"
 
 
 def guid(s):
@@ -65,7 +69,7 @@ class BOX(ctypes.Structure):
 
 
 class Screen:
-    """rect(화면 좌표)가 있는 모니터의 합성 결과를 장면마다 받는다."""
+    """Receives, frame by frame, the composed output of the monitor that contains rect (screen coordinates)."""
 
     def __init__(self, rect):
         self.rect = rect
@@ -89,7 +93,7 @@ class Screen:
             if found:
                 break
         if not found:
-            raise RuntimeError("창이 한 모니터 안에 다 들어 있지 않음")
+            raise RuntimeError("the window is not entirely inside one monitor")
         ad, out, r = found
         self.dev, self.ctx = c_void_p(), c_void_p()
         ok(ctypes.windll.d3d11.D3D11CreateDevice(ad, 0, None, 0, None, 0, 7, byref(self.dev), None, byref(self.ctx)) & 0xFFFFFFFF, "device")
@@ -104,14 +108,15 @@ class Screen:
         ok(call(self.dev, 5, byref(td), None, byref(self.stage), types=(c_void_p, c_void_p, c_void_p)), "staging")
 
     def next(self, timeout_ms):
-        """다음 장면: (합성 시각[초], 앞 장면부터 쌓인 수, 그림 배열 BGRA). 바뀐 것이 없으면 None."""
+        """Next frame: (composition time [seconds], frames accumulated since the previous one, BGRA image array).
+        None when nothing changed."""
         info, res = FRAME_INFO(), c_void_p()
         hr = call(self.dup, 8, timeout_ms, byref(info), byref(res), types=(c_uint, c_void_p, c_void_p))
         if hr == 0x887A0027:  # DXGI_ERROR_WAIT_TIMEOUT
             return None
         ok(hr, "AcquireNextFrame")
         try:
-            if not info.present:  # 마우스 모양만 움직임
+            if not info.present:  # only the mouse pointer moved
                 return None
             tex = c_void_p()
             ok(call(res, 0, byref(guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c")), byref(tex), types=(c_void_p, c_void_p)), "texture")
@@ -157,7 +162,7 @@ def frame_rect(hwnd):
 
 
 def busy(stop):
-    ctypes.windll.kernel32.SetPriorityClass(wt.HANDLE(-1), 0x20)  # NORMAL: 보통 프로그램이 바쁜 상황
+    ctypes.windll.kernel32.SetPriorityClass(wt.HANDLE(-1), 0x20)  # NORMAL: the case where ordinary programs are busy
     x = 1
     while not stop.is_set():
         for _ in range(200000):
@@ -170,7 +175,8 @@ def patch(img, x, y):
 
 
 def switch(scr, hwnd, keys, points, secs=0.6, keep=False, gap=0.09):
-    """키를 보내고(여럿이면 gap초 간격: 섞이는 도중에 다시 바꾸기) secs 동안 나온 장면마다 자리별 색을 적는다."""
+    """Sends the keys (several keys go gap seconds apart: changing again in the middle of the blend) and records the
+    color at each point for every frame shown during secs seconds."""
     while scr.next(0):
         pass
     kt.post_key(hwnd, keys[0])
@@ -190,7 +196,8 @@ def switch(scr, hwnd, keys, points, secs=0.6, keep=False, gap=0.09):
 
 
 def covered(rows, before):
-    """다른 창이 재는 자리를 덮었는지: 처음 색과 마지막 색을 잇는 선에서 벗어난 색이 있으면 그 전환은 버린다."""
+    """Whether another window covered the measured points: if any color is off the line between the first and the last
+    color, that transition is discarded."""
     a, b = np.array(before["cap"], float), np.array(rows[-1]["cap"], float)
     d = b - a
     n = float(d @ d) or 1.0
@@ -203,7 +210,7 @@ def covered(rows, before):
 
 
 def judge(rows, before):
-    """한 번의 전환: 어긋난 장면 수, 가장 큰 색차, 어긋나 보인 시간, 전환 길이."""
+    """One transition: number of out-of-sync frames, largest color difference, time it looked out of sync, its length."""
     prev = {"ms": 0.0, "accum": 1, **before}
     seq = [prev] + rows
     end = rows[-1] if rows else prev
@@ -229,19 +236,19 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("exe")
     ap.add_argument("out")
-    ap.add_argument("--n", type=int, default=20, help="모드를 바꾸는 횟수")
-    ap.add_argument("--load", action="store_true", help="모든 CPU 코어를 바쁘게 해 놓고 잰다")
-    ap.add_argument("--again", action="store_true", help="섞이는 도중에 두 번 더 바꾼다")
-    ap.add_argument("--float", action="store_true", help="플로팅 창도 켜고 함께 견준다")
-    ap.add_argument("--shots", help="첫 전환의 장면 그림을 넣을 폴더")
+    ap.add_argument("--n", type=int, default=20, help="number of mode changes")
+    ap.add_argument("--load", action="store_true", help="measure with every CPU core kept busy")
+    ap.add_argument("--again", action="store_true", help="change twice more in the middle of the blend")
+    ap.add_argument("--float", action="store_true", help="also turn on the floating window and compare it too")
+    ap.add_argument("--shots", help="folder for the frame images of the first transition")
     ap.add_argument("--theme", default="light")
     a = ap.parse_args()
 
-    ctypes.windll.kernel32.SetPriorityClass(wt.HANDLE(-1), 0x80)  # HIGH: CPU가 바빠도 장면을 놓치지 않게(재는 쪽만)
+    ctypes.windll.kernel32.SetPriorityClass(wt.HANDLE(-1), 0x80)  # HIGH: so no frame is missed when the CPU is busy (measuring side only)
     r = kt.Run(a.exe, ["--demo", "--theme", a.theme])
     stop, hogs = mp.Event(), []
     try:
-        u32.SetWindowPos(wt.HWND(r.hwnd), wt.HWND(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)  # 맨 위, 활성화하지 않음
+        u32.SetWindowPos(wt.HWND(r.hwnd), wt.HWND(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)  # topmost, not activated
         rect = main_rect = frame_rect(r.hwnd)
         flt = None
         if a.float:
@@ -264,7 +271,7 @@ def main():
         trials, first, hidden = [], None, 0
         before = None
         for i in range(a.n + 1):
-            go, back = ("2", "1") if i % 2 else ("1", "2")   # 집중 ↔ 짧은 휴식
+            go, back = ("2", "1") if i % 2 else ("1", "2")   # focus ↔ short break
             rows, pics = switch(scr, r.hwnd, [go, back, go] if a.again else [go], points, keep=bool(a.shots) and i == 1)
             if i and before and rows and covered(rows, before):
                 hidden += 1
@@ -276,7 +283,7 @@ def main():
                     first = (rows, pics)
             if rows:
                 before = {k: rows[-1][k] for k in points}
-            elif before is None:  # 이미 그 모드라 바뀐 것이 없다: 지금 색을 한 번 읽는다
+            elif before is None:  # already in that mode, so nothing changed: read the current colors once
                 u32.RedrawWindow(wt.HWND(r.hwnd), None, None, 0x0001 | 0x0100)
                 f = scr.next(300)
                 before = {k: patch(f[2], *p) for k, p in points.items()} if f else None
@@ -297,7 +304,7 @@ def main():
         r.close()
 
     if not trials:
-        sys.exit(f"장면을 받지 못함(화면이 꺼졌거나 창이 가려짐). 가려진 전환 {hidden}, 앱의 모드 {mode}")
+        sys.exit(f"no frames received (the screen is off or the window is covered). covered transitions {hidden}, app mode {mode}")
     med = lambda k: round(float(np.median([t[k] for t in trials])), 1)  # noqa: E731
     s = {"n": len(trials), "covered": hidden, "max_de_median": med("max_de"), "max_de_worst": max(t["max_de"] for t in trials),
          "off_frames_median": med("off_frames"), "off_frames_worst": max(t["off_frames"] for t in trials),

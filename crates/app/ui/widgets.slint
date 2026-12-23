@@ -1,26 +1,26 @@
-// 작은 부품들. 표준 위젯(std-widgets)을 쓰지 않고 직접 그린다: 라이트·다크를 한 색표로 맞추고,
-// 한글 입력 우회(#10861)를 위해 입력 칸은 TextInput을 직접 쓴다.
+// Small widgets. They are drawn here instead of using the standard widgets (std-widgets): light and dark share one palette,
+// and text fields use TextInput directly to work around a Hangul input problem (Slint issue #10861).
 //
-// 5단계: 단추·체크·탭은 키보드 포커스를 받는다(Tab/Shift+Tab, Space/Enter로 누름, FR-K01).
-// 마우스로 눌러도 포커스는 옮기지 않는다(그래야 Space가 계속 타이머를 시작·정지한다, 01 문서 3.3절).
-// 포커스 테두리는 키보드를 한 번이라도 쓴 뒤에만 보인다(Theme.focus-visible).
+// Buttons, check boxes and tabs take keyboard focus (Tab/Shift+Tab to move, Space/Enter to press).
+// A mouse click does not move keyboard focus (so that Space keeps starting and pausing the timer, docs/behavior.md).
+// The focus border is shown only once the keyboard has been used (Theme.focus-visible).
 
 import { Theme } from "theme.slint";
 import { Str } from "strings.slint";
 
-// 포커스가 잠깐 있다 사라지는 단추(안내 줄 등)에 있는지. 사라지면 Rust가 포커스를 되돌린다.
+// Whether keyboard focus is on a button that soon disappears (in a notice, for example). When it disappears, Rust puts focus back.
 export global FocusTrack {
     in-out property <bool> transient;
-    // 지금 키보드 포커스가 있는 요소의 이름(시험 도구가 probe 파일로 읽는다)
+    // Name of the element that has keyboard focus now (test tools read it through the probe file)
     in-out property <string> name;
-    // 포커스를 받은 요소의 창 안 자리. 긴 화면(설정)이 그 자리가 보이게 따라 스크롤한다(6단계).
+    // Position in the window of the element that took focus. A long screen (Settings) scrolls to keep that place visible.
     out property <length> y;
     out property <length> h;
     out property <int> tick;
-    // 그 요소가 든 목록(0 없음, 1 할 일, 2 기록, 3 설정). 그 목록만 따라 민다.
+    // The list that element is in (0 none, 1 Tasks, 2 History, 3 Settings). Only that list scrolls to follow.
     out property <int> list;
-    // 커서 줄에 포커스를 주려 했는데 그 줄이 아직 만들어지지 않았다(화면을 막 바꿨을 때). 줄이 생기면 스스로 가져간다.
-    // 그 사이에 다른 곳이 포커스를 받으면 거둔다.
+    // Focus was meant for the cursor row, but that row does not exist yet (the screen has just changed). The row takes focus
+    // itself once it is created. Cleared if something else takes focus in the meantime.
     in-out property <bool> want-row;
     public function at(top: length, height: length) {
         root.at-in(0, top, height);
@@ -34,9 +34,10 @@ export global FocusTrack {
     }
 }
 
-// 키보드 포커스(커서)가 화면 밖의 줄로 가면 그 줄이 보이게 따라 미는 목록. 위아래로 조금 여유를 둔다.
+// A list that scrolls to keep the row with keyboard focus (the cursor) visible when it moves off screen, with a small margin
+// above and below.
 export component FollowFlick inherits Flickable {
-    // FocusTrack.list와 같을 때만 따라간다.
+    // Follows only when this equals FocusTrack.list.
     in property <int> list;
     in property <bool> follow: true;
     in property <length> margin: 24px;
@@ -50,7 +51,7 @@ export component FollowFlick inherits Flickable {
             }
         }
     }
-    // 키로 한 번에 넘기기(키 도움말, 앱 정보). 줄 수가 크면 맨 끝까지 간다.
+    // Scroll a long way with one key (key help, About). A large line count goes all the way to the end.
     public function scroll-by(lines: int) {
         self.content-y = max(min(0px, self.height - self.content-height), min(0px, self.content-y - lines * 48px));
     }
@@ -58,7 +59,7 @@ export component FollowFlick inherits Flickable {
 
 component FocusRing inherits Rectangle {
     in property <bool> show;
-    // 모드 색 바탕 위에 있는 요소면 흰 테두리
+    // White border when the element sits on the mode color background
     in property <bool> on-page;
     in property <length> radius: Theme.radius;
     x: -3px;
@@ -68,20 +69,20 @@ component FocusRing inherits Rectangle {
     border-color: root.on-page ? Theme.focus-on-page : Theme.focus;
 }
 
-// kind: 0 보통, 1 강조(주 동작), 2 글자만, 3 위험(삭제)
+// kind: 0 normal, 1 accent (primary action), 2 text only, 3 danger (delete)
 export component Btn inherits Rectangle {
     in property <string> text;
     in property <int> kind: 0;
     in property <bool> enabled: true;
     in property <length> font-size: Theme.fs;
     in property <string> tip;
-    // false면 Tab으로 오지 않는다(줄 안 단추처럼 키로 따로 하는 것).
+    // When false, Tab does not stop here (buttons inside a row, for example, which have their own keys).
     in property <bool> focusable: true;
-    // 눌리면 사라지는 단추(안내 줄). 키로 누른 뒤 포커스를 되돌린다.
+    // A button that disappears when pressed (in a notice). Focus is put back after it is pressed with a key.
     in property <bool> transient: false;
-    // 모드 색 바탕 위(kind 2만): 흰 글자, 흰 테두리
+    // On the mode color background (kind 2 only): white text, white border
     in property <bool> on-page: false;
-    // 포커스가 없어도 테두리를 보인다(줄에 단추가 여럿일 때 키로 고른 단추).
+    // Shows the border even without focus (the button chosen with the keys when a row has several buttons).
     in property <bool> ring: false;
     out property <bool> has-focus: fs.has-focus;
     callback clicked();
@@ -140,13 +141,13 @@ export component Btn inherits Rectangle {
     FocusRing { show: (fs.has-focus || root.ring) && Theme.focus-visible; on-page: root.on-page; width: root.width + 6px; height: root.height + 6px; }
 }
 
-// 입체 단추(열쇠): 아래에 짙은 "턱"이 있어 튀어나와 보이고, 누르는 동안 턱 높이만큼 내려간다.
-// kind 0 = 주 단추(흰 열쇠, 글자는 모드 색), 1 = 보조(반투명). 모드 색 바탕 위에 둔다.
-// 키보드(Space/Enter, 또는 Rust가 flash-tick을 올림)로 누르면 0.11초 동안 눌린 모양을 보인다.
+// Raised button (key): a darker "ledge" underneath makes it stand out, and while pressed it moves down by the ledge height.
+// kind 0 = primary button (white key, text in the mode color), 1 = secondary (translucent). It goes on the mode color background.
+// When pressed from the keyboard (Space/Enter, or Rust raising flash-tick) it shows the pressed shape for 0.11 seconds.
 export component KeyCap inherits Rectangle {
     in property <string> text;
     in property <int> kind: 0;
-    // "추가" 단추만: 바탕을 조금 짙게(theme.slint의 key-add-face)
+    // The Add button only: a slightly darker face (key-add-face in theme.slint)
     in property <bool> dim: false;
     in property <bool> enabled: true;
     in property <length> font-size: Theme.fs-title;
@@ -156,7 +157,7 @@ export component KeyCap inherits Rectangle {
     in property <string> tip;
     in property <bool> focusable: true;
     in property <bool> transient: false;
-    // Rust가 올리면 잠깐 눌린 모양(입력 칸 밖에서 Space·r 등 키로 누른 경우)
+    // When Rust raises this, the pressed shape shows briefly (pressed with a key such as Space or r outside a text field)
     in property <int> flash-tick;
     out property <bool> has-focus: fs.has-focus;
     callback clicked();
@@ -201,7 +202,7 @@ export component KeyCap inherits Rectangle {
             return reject;
         }
     }
-    // 턱(아래로 튀어나온 부분)
+    // The ledge (the part that sticks out below)
     Rectangle {
         y: root.ledge;
         height: root.height - root.ledge;
@@ -236,7 +237,7 @@ export component KeyCap inherits Rectangle {
     }
 }
 
-// 체크 상자: 모양(테두리 → 채움 + 체크 표시)으로 구분한다.
+// Check box: the state is shown by shape (outline → filled with a check mark).
 export component Check inherits Rectangle {
     in property <bool> checked;
     in property <string> tip;
@@ -267,7 +268,7 @@ export component Check inherits Rectangle {
             return reject;
         }
     }
-    // 체크 표시는 켜질 때 살짝 넘치게 커졌다 돌아온다(0.16초)
+    // When checked, the check mark grows slightly past its size and settles back (0.16 seconds)
     property <bool> mark: root.checked;
     Path {
         property <length> size: root.mark ? 12px : 2px;
@@ -291,7 +292,7 @@ export component Check inherits Rectangle {
     FocusRing { show: fs.has-focus && Theme.focus-visible; width: root.width + 6px; height: root.height + 6px; }
 }
 
-// 숫자 조정: [−] 값 [+]. `dec-text`/`inc-text`로 화살표 모양도 쓴다(음색 고르기).
+// Number stepper: [−] value [+]. With `dec-text`/`inc-text` it can show arrows instead (choosing a sound).
 export component Stepper inherits HorizontalLayout {
     in property <string> value;
     in property <bool> can-dec: true;
@@ -302,9 +303,9 @@ export component Stepper inherits HorizontalLayout {
     in property <string> dec-tip: Str.less(root.label);
     in property <string> inc-tip: Str.more(root.label);
     in property <length> value-width: 56px;
-    // 모드 색 바탕 위면 값 글자를 흰색으로
+    // White value text when on the mode color background
     in property <bool> on-page: false;
-    // false면 Tab으로 오지 않는다(설정 줄: 줄이 포커스를 받고 좌우 키로 바꾼다).
+    // When false, Tab does not stop here (Settings rows: the row takes focus and the left/right keys change the value).
     in property <bool> focusable: true;
     callback dec();
     callback inc();
@@ -324,8 +325,8 @@ export component Stepper inherits HorizontalLayout {
     Btn { width: 30px; text: root.inc-text; tip: root.inc-tip; enabled: root.can-inc; focusable: root.focusable; clicked => { root.inc(); } }
 }
 
-// 모드 탭 한 칸. 고른 칸은 밑줄 + 굵은 글자(색만으로 구분하지 않음).
-// pill = 모드 색 바탕 위의 알약 모양(고른 칸은 짙은 알약 + 굵은 흰 글자, 밑줄 대신 모양으로 구분).
+// One mode tab. The selected tab has an underline and bold text (not told apart by color alone).
+// pill = a pill shape on the mode color background (the selected tab is a darker pill with bold white text: shape, not an underline).
 export component Tab inherits Rectangle {
     in property <string> text;
     in property <bool> active;
@@ -342,7 +343,8 @@ export component Tab inherits Rectangle {
     animate background { duration: Theme.t-quick; }
     border-radius: root.pill ? 8px : Theme.radius;
     accessible-role: tab;
-    // 선택 여부를 이름에도 넣는다(Slint 1.19의 탭은 UIA 선택 패턴을 내보내지 않아 화면 낭독기가 못 읽는다).
+    // The selected state also goes into the name (tabs in Slint 1.19 do not expose the UIA selection pattern, so a screen reader
+    // cannot read it).
     accessible-label: (root.tip != "" ? root.tip : root.text) + (root.active ? Str.selected : "");
     accessible-item-selected: root.active;
     accessible-action-default => { root.clicked(); }
@@ -381,13 +383,13 @@ export component Tab inherits Rectangle {
     FocusRing { show: fs.has-focus && Theme.focus-visible; on-page: root.pill; radius: root.border-radius; width: root.width + 6px; height: root.height + 6px; }
 }
 
-// 한 줄 안내(확인 질문, 실행 취소, 알림). 창 안에만 보인다(Windows 알림을 쓰지 않음, FR-N01).
+// One-line notice (confirmation prompt, undo, alert). It appears only inside the window (Windows notifications are not used).
 export component Banner inherits Rectangle {
     in property <string> text;
     in property <bool> warn;
-    // 나타날 때 0.15초 동안 짙어진다
+    // Fades in over 0.15 seconds when it appears
     property <bool> shown;
-    // (init에서 바로 바꾸면 첫 그리기 전이라 움직이지 않는다. 한 화면 뒤에 바꾼다.)
+    // (Changing it in init happens before the first draw, so nothing animates. It is changed one frame later.)
     show-timer := Timer {
         interval: 16ms;
         running: !root.shown;

@@ -1,15 +1,16 @@
-//! 모드 색이 바뀌는 동안의 색. 창 본문, 제목 표시줄, 플로팅 창이 모두 여기서 나온 색 하나를 쓴다.
+//! The color shown while the mode color changes. The window body, the title bar and the floating window all use the one color
+//! produced here.
 //!
-//! 본문은 Slint가, 제목 표시줄은 Windows가 그린다. 저마다 시간을 재면 어긋나므로 색은 여기서 한 번만 정하고,
-//! 그 색으로 두 곳을 같은 화면 갱신 안에 칠한다(칠하는 쪽은 `main.rs`의 `paint` 모듈).
+//! Slint draws the body and Windows draws the title bar. If each kept its own time they would drift apart, so the color is decided
+//! once here and both are painted with it within the same frame (the painting side is the `paint` module in `main.rs`).
 
 use crate::colors::{Palette, Rgb};
 use std::time::{Duration, Instant};
 
-/// 모드를 바꿀 때 색이 섞이는 시간.
+/// How long the colors blend when the mode changes.
 pub const LENGTH: Duration = Duration::from_millis(200);
 
-/// 천천히 시작해 천천히 끝난다(0~1 → 0~1).
+/// Starts slowly and ends slowly (0..1 → 0..1).
 fn ease(t: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
@@ -23,7 +24,7 @@ fn mix(a: Palette, b: Palette, k: f64) -> Palette {
 pub struct Fade {
     from: Palette,
     to: Palette,
-    /// 섞이는 중이면 시작한 때.
+    /// When the blend started, if one is in progress.
     began: Option<Instant>,
 }
 
@@ -32,7 +33,7 @@ impl Fade {
         Fade { from: p, to: p, began: None }
     }
 
-    /// 마지막에 이를 색.
+    /// The color it ends at.
     pub fn target(&self) -> Palette {
         self.to
     }
@@ -41,24 +42,24 @@ impl Fade {
         self.began.is_some()
     }
 
-    /// 섞는 시간이 다 지났는데 아직 마지막 걸음을 하지 않았다.
+    /// The blend time has fully passed but the last step has not been taken yet.
     pub fn due(&self, now: Instant) -> bool {
         self.began.is_some_and(|b| now.saturating_duration_since(b) >= LENGTH)
     }
 
-    /// 새 색으로 섞기 시작한다. 섞이는 도중이면 지금 보이는 색에서 이어 간다.
+    /// Starts blending to a new color. In the middle of a blend it continues from the color shown now.
     pub fn start(&mut self, to: Palette, now: Instant) {
         self.from = self.at(now);
         self.to = to;
         self.began = Some(now);
     }
 
-    /// 섞지 않고 바로 이 색으로.
+    /// Goes straight to this color without blending.
     pub fn jump(&mut self, to: Palette) {
         *self = Fade::new(to);
     }
 
-    /// `now`의 색. 다 섞였으면 정확히 마지막 색이고, 그때부터 `running`이 거짓이다.
+    /// The color at `now`. Once the blend is complete it is exactly the final color, and from then on `running` is false.
     pub fn step(&mut self, now: Instant) -> Palette {
         if self.due(now) {
             self.jump(self.to);

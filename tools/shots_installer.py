@@ -1,19 +1,23 @@
-"""설치·제거 화면 그림과 잘림 검사: 시험용 앱 ID·이름·폴더로 설치 파일을 만들어 언어마다 눌러 보고 지운다.
-보이지 않는 별도 데스크톱에서 돌므로 사용자의 화면·마우스·키보드를 쓰지 않는다. 단추는 설치 창에 메시지로만 누른다.
+"""Screenshots of the install and uninstall pages, with a check for clipping: builds an installer with a test app ID, name
+and folder, clicks through it in each language, and removes it. It runs on a separate, invisible desktop, so it does not use
+the user's screen, mouse or keyboard. Buttons are pressed only by messages sent to the installer window.
 
-    py -3 tools/shots_installer.py <ISCC.exe> <fermatock.exe> <그림 폴더> [방식=system,100] [언어=ko,en,ja,zh-CN,zh-TW]
+    py -3 tools/shots_installer.py <ISCC.exe> <fermatock.exe> <screenshot folder> [modes=system,100] [languages=ko,en,ja,zh-CN,zh-TW]
 
-방식(Windows 설정은 바꾸지 않는다)
-- system: 이 PC의 지금 배율 그대로.
-- 100: 시험용 설치 프로그램에만 "배율을 모르는 프로그램" 호환 설정을 주어 배율 100%로.
-- 125, 150, 175: 배율 100%에서 글꼴과 배치만 그만큼 키운다. 글자와 단추의 자리는 볼 수 있지만 체크 상자 크기는 100% 그대로라,
-  그 배율의 체크 상자를 확인한 것은 아니다.
+Modes (Windows settings are not changed)
+- system: the display scaling this PC has now.
+- 100: gives only the test installer the "DPI-unaware program" compatibility setting, so it runs at 100% scaling.
+- 125, 150, 175: at 100% scaling, enlarges only the font and the layout by that much. This shows where text and buttons end up,
+  but check boxes keep their 100% size, so the check boxes of that scaling are not verified.
 
-검사(실패하면 끝낼 때 1을 돌려준다)
-- 체크 상자 목록의 왼쪽·오른쪽·아래 끝, 글자 칸의 오른쪽(한 줄일 때)·아래 끝, 단추 안쪽 양끝에 그림이 닿아 있으면 잘린 것으로 본다.
-- 글자 칸·목록·단추끼리 겹치면 실패. 창 밖으로 나가도 실패.
-- 언어마다 정해진 화면(추가 작업, 진행, 끝, 멈춤 안내, 제거 확인·진행·끝)이 모두 나와야 한다.
-Windows가 직접 그리는 알림 창(제거 확인, 제거 끝)은 그림만 남긴다. 그림은 줄이지 말고 원래 크기로 본다.
+Checks (on failure the exit code is 1)
+- A control counts as clipped when something is drawn right at the left, right or bottom edge of a check box list, at the right
+  (when it has one line) or bottom edge of a text control, or at either inner end of a button.
+- Text controls, lists and buttons that overlap each other fail. So does anything that extends outside the window.
+- For each language every expected page must appear (additional tasks, progress, finished, the notice when the app cannot be
+  closed, and uninstall confirmation, progress and done).
+Message boxes that Windows draws itself (uninstall confirmation, uninstall done) are only captured. Look at the images at
+their original size, not scaled down.
 """
 import ctypes, ctypes.wintypes as wt, os, shutil, subprocess, sys, tempfile, time, uuid, winreg
 from pathlib import Path
@@ -32,7 +36,7 @@ u32.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
 WIZARD, UNINSTALL, DIALOG = "TWizardForm", "TUninstallProgressForm", "#32770"
 LEAVES = ("TNewStaticText", "TNewCheckListBox", "TNewButton", "TNewProgressBar", "TNewRadioButton", "TNewCheckBox", "TNewMemo", "TRichEditViewer")
 PAGES = {"tasks", "installing", "finished", "stuck", "uninstall-ask", "uninstalling", "uninstall-done"}
-# 진행 화면을 찍을 수 있게 시험용 설치 파일만 천천히 돌게 한다.
+# Makes only the test installer run slowly so that the progress page can be captured.
 SLOW = """
 [Code]
 <event('CurInstallProgressChanged')>
@@ -53,7 +57,7 @@ class PROCESS_INFORMATION(ctypes.Structure):
 
 
 def start(desktop, args, env):
-    """그 데스크톱에서 프로그램을 띄운다. 자식도 같은 데스크톱에 뜬다."""
+    """Starts a program on that desktop. Its children appear on the same desktop."""
     si, pi = STARTUPINFO(), PROCESS_INFORMATION()
     si.cb, si.desktop = ctypes.sizeof(si), "WinSta0\\" + desktop
     block = ctypes.create_unicode_buffer("".join(f"{k}={v}\0" for k, v in sorted(env.items(), key=lambda x: x[0].upper())) + "\0")
@@ -64,7 +68,7 @@ def start(desktop, args, env):
 
 
 def children(hwnd):
-    """보이는 자식 창 가운데 글자·목록·단추: (종류, 글자, 창 그림 안의 자리, hwnd, 부모)"""
+    """The text, list and button controls among the visible child windows: (class, text, position within the window image, hwnd, parent)"""
     out, f = [], wt.RECT()
     u32.GetWindowRect(hwnd, ctypes.byref(f))
 
@@ -83,50 +87,51 @@ def children(hwnd):
 
 
 def clipped(img, kids):
-    """잘리거나 겹친 것의 설명 목록."""
+    """Descriptions of whatever is clipped or overlapping."""
     px, bad = img.load(), []
 
     def plain(points):
-        """그 줄이 한 가지 색인가(글자나 상자가 닿아 있지 않은가)."""
+        """Is that line a single color (no text or box touching it)?"""
         colors = [px[p] for p in points]
         return all(max(c[i] for c in colors) - min(c[i] for c in colors) < 24 for i in range(3))
 
     for cls, text, (l, t, r, b), _ in kids:
         name = f"{cls} {text[:30]!r}"
         if l < 0 or t < 0 or r > img.width or b > img.height:
-            bad.append(f"{name}: 창 밖으로 나감")
+            bad.append(f"{name}: extends outside the window")
             continue
         sides = {}
         if cls in ("TNewCheckListBox", "TNewStaticText"):
-            sides = {"오른쪽": [(r - 1, y) for y in range(t, b)], "아래": [(x, b - 1) for x in range(l, r)]}
+            sides = {"right": [(r - 1, y) for y in range(t, b)], "bottom": [(x, b - 1) for x in range(l, r)]}
             if cls == "TNewCheckListBox":
-                sides["왼쪽"] = [(l, y) for y in range(t, b)]
+                sides["left"] = [(l, y) for y in range(t, b)]
             else:
                 ink = [not plain([(x, y) for x in range(l, r)]) for y in range(t, b)]
-                if sum(a and not c for a, c in zip(ink, [False, *ink])) > 1:  # 여러 줄로 접힌 글은 줄 끝이 칸 끝에 딱 맞을 수 있다
-                    del sides["오른쪽"]
+                if sum(a and not c for a, c in zip(ink, [False, *ink])) > 1:  # wrapped text may end exactly at the edge of the control
+                    del sides["right"]
         elif cls == "TNewButton":
-            m = (b - t) // 6  # 테두리 안쪽
-            sides = {"왼쪽": [(l + m, y) for y in range(t + m, b - m)], "오른쪽": [(r - 1 - m, y) for y in range(t + m, b - m)]}
-        bad += [f"{name}: {side} 끝에 닿아 잘림" for side, line in sides.items() if not plain(line)]
+            m = (b - t) // 6  # inside the border
+            sides = {"left": [(l + m, y) for y in range(t + m, b - m)], "right": [(r - 1 - m, y) for y in range(t + m, b - m)]}
+        bad += [f"{name}: clipped at the {side} edge" for side, line in sides.items() if not plain(line)]
     for i, a in enumerate(kids):
         for c in kids[i + 1:]:
             (l, t, r, b), (l2, t2, r2, b2) = a[2], c[2]
             if min(r, r2) > max(l, l2) and min(b, b2) > max(t, t2):
-                bad.append(f"{a[0]} {a[1][:30]!r}와 {c[0]} {c[1][:30]!r}가 겹침")
+                bad.append(f"{a[0]} {a[1][:30]!r} and {c[0]} {c[1][:30]!r} overlap")
     return bad
 
 
 def page_of(window, kids, removing, stuck):
     kinds = {k[0] for k in kids}
     if window["class"] == WIZARD:
-        # 진행 막대 → 진행, 목록과 단추 둘 → 추가 작업, 목록과 단추 하나 → 끝
+        # progress bar → installing; list and two buttons → tasks; list and one button → finished
         n = sum(k[0] == "TNewButton" for k in kids)
         if "TNewProgressBar" in kinds:
             return "installing"
         if "TNewCheckListBox" in kinds:
             return "tasks" if n > 1 else "finished"
-        # 제목 두 줄 말고 안내 문구까지 나온 뒤에 찍는다(앱이 끝나기를 15초 기다린다).
+        # Capture only after the notice text has appeared, not just the two title lines
+        # (the installer waits 15 seconds for the app to exit).
         return "stuck" if stuck and sum(k[0] in ("TNewStaticText", "TNewMemo") for k in kids) > 2 else None
     if window["class"] == UNINSTALL:
         return "uninstalling" if "TNewProgressBar" in kinds else None
@@ -151,14 +156,15 @@ class Run:
         self.seen.add(page)
         bad = [] if page in ("uninstall-ask", "uninstall-done") else clipped(img, kids)
         self.bad += [f"{page}: {b}" for b in bad]
-        print("실패" if bad else "통과", self.mode, self.lang, page, f"{img.width}x{img.height}", *bad, sep="  ", flush=True)
+        print("FAIL" if bad else "PASS", self.mode, self.lang, page, f"{img.width}x{img.height}", *bad, sep="  ", flush=True)
 
     def follow(self, args, env, last, removing=False, stuck=False, secs=90):
-        """띄우고, 새 화면마다 찍고, last 화면이 나올 때까지 앞으로 누른다."""
+        """Starts it, captures each new page, and clicks forward until the page named by last appears."""
         pid, end = start(self.desktop, args, env), time.time() + secs
         try:
             while time.time() < end:
-                # 제거 프로그램은 자기를 임시 폴더에 복사해 다시 띄우고 먼저 끝나므로, 창은 이 데스크톱 전체에서 찾는다.
+                # The uninstaller copies itself to the temp folder, starts that copy and exits first,
+                # so windows are searched on this whole desktop.
                 for w in desktop_windows():
                     kids = children(w["hwnd"])
                     page = page_of(w, kids, removing, stuck)
@@ -176,12 +182,12 @@ class Run:
                         return
                     if page == "tasks":
                         click(next(k[3] for k in kids if k[0] == "TNewButton"))
-                    elif page == "uninstall-ask":  # 첫 단추가 "예"
+                    elif page == "uninstall-ask":  # the first button is "Yes"
                         click(next(k[3] for k in kids if k[0] == "Button"))
                 time.sleep(0.05)
         finally:
-            sl.kill_tree(pid)  # 마지막 화면에서 끝내므로 앱은 실행되지 않는다
-            for p in {w["pid"] for w in desktop_windows(False)}:  # 이 데스크톱에는 이 시험이 띄운 것만 있다
+            sl.kill_tree(pid)  # ended on the last page, so the app is never started
+            for p in {w["pid"] for w in desktop_windows(False)}:  # this desktop holds only what this test started
                 sl.kill_tree(p)
 
 
@@ -191,7 +197,7 @@ def desktop_windows(visible=True):
 
 
 def build(iscc, exe, tmp, mode):
-    """시험용 설치 파일. setup.iss를 그대로 끼워 넣고 시험에 필요한 것만 덧붙인다."""
+    """The test installer. Includes setup.iss as it is and appends only what the test needs."""
     font = f"[LangOptions]\nDialogFontSize={round(9 * int(mode) / 100)}\nWelcomeFontSize={round(14 * int(mode) / 100)}\n" if mode in ("125", "150", "175") else ""
     iss = tmp / f"shots-{mode}.iss"
     root = HERE.parent / "installer"
@@ -202,7 +208,7 @@ def build(iscc, exe, tmp, mode):
 
 
 def main():
-    sys.stdout.reconfigure(errors="backslashreplace")  # 콘솔 글자표에 없는 한자
+    sys.stdout.reconfigure(errors="backslashreplace")  # Chinese characters missing from the console code page
     iscc, exe, out = sys.argv[1:4]
     modes = (sys.argv[4] if len(sys.argv) > 4 else "system,100").split(",")
     langs = sys.argv[5].split(",") if len(sys.argv) > 5 else sl.LANGS
@@ -212,22 +218,23 @@ def main():
     target, desktop = tmp / "app", f"takt-shots-{os.getpid()}"
     handle = u32.CreateDesktopW(desktop, None, None, 0, 0x10000000, None)
     if not handle or not u32.SetThreadDesktop(handle):
-        sys.exit("별도 데스크톱을 만들지 못함")
+        sys.exit("Could not create a separate desktop")
     from test_system import instance_pipe
     mutex = "Local\\" + instance_pipe(tmp / "data" / "takt.db").split("\\")[-1].rsplit(".s", 1)[0]
     failed = []
     for mode in modes:
         inst = build(iscc, exe, tmp, mode)
         env = dict(os.environ, TAKT_AUTOSTART_KEY=KEY, TAKT_SILENT="1", TEMP=str(tmp / "temp"), TMP=str(tmp / "temp"))
-        (tmp / "temp").mkdir(exist_ok=True)  # 도중에 끝낸 설치 프로그램이 남기는 파일도 함께 지워지게
+        (tmp / "temp").mkdir(exist_ok=True)  # so that files left by an installer killed midway are deleted too
         if mode != "system":
             env["__COMPAT_LAYER"] = "DPIUNAWARE"
-        # 찍는 쪽도 같은 배율로 보아야 좌표와 그림이 맞는다(-1: 배율 모름, -4: 모니터마다).
+        # The capturing side must see the same scaling for coordinates and image to match (-1: DPI unaware, -4: per monitor).
         u32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4 if mode == "system" else -1))
         for lang in langs:
             r, args = Run(desktop, out, mode, lang), [inst, f"/LANG={lang.replace('-', '_')}", f"/DIR={target}"]
             try:
-                # 앱을 끝낼 수 없을 때의 안내: 단일 실행 표식만 쥐고 답하지 않는다. 아무것도 설치되지 않는다.
+                # The notice for an app that cannot be closed: hold only the single-instance marker and do not answer.
+                # Nothing gets installed.
                 h = k32.CreateMutexW(None, False, mutex)
                 r.follow(args, env, "stuck", stuck=True)
                 k32.CloseHandle(wt.HANDLE(h))
@@ -238,16 +245,16 @@ def main():
                     subprocess.run([str(target / "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], env=env, timeout=60)
                     time.sleep(2)
             if PAGES - r.seen:
-                r.bad.append(f"나오지 않은 화면: {sorted(PAGES - r.seen)}")
-                print("실패", mode, lang, r.bad[-1], flush=True)
+                r.bad.append(f"Pages that did not appear: {sorted(PAGES - r.seen)}")
+                print("FAIL", mode, lang, r.bad[-1], flush=True)
             failed += [f"{mode} {lang} {b}" for b in r.bad]
     for k in (KEY + r"\Run", KEY + r"\Approved", KEY):
         try:
             winreg.DeleteKey(winreg.HKEY_CURRENT_USER, k)
         except OSError:
             pass
-    print("남은 것:", sorted(x.name for x in target.iterdir()) if target.exists() else "없음")
-    print("전체:", f"실패 {len(failed)}건" if failed else "통과", "기록 폴더:", tmp)
+    print("Left behind:", sorted(x.name for x in target.iterdir()) if target.exists() else "nothing")
+    print("Total:", f"FAIL ({len(failed)})" if failed else "PASS", "Log folder:", tmp)
     if not failed:
         shutil.rmtree(tmp, ignore_errors=True)
     sys.exit(bool(failed))

@@ -1,6 +1,6 @@
 [package]
 name = "takt-cli"
-description = "개발용 명령줄 실행기: 화면 없이 타이머를 돌리고 수용 기준을 확인한다."
+description = "Command-line runner for development: drives the timer without the interface and checks its rules end to end."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

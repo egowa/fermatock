@@ -1,4 +1,4 @@
-//! Discord 활동 상태: 가짜 Discord(이름 붙은 파이프)로 시험한다. 진짜 Discord의 파이프 이름은 쓰지 않는다.
+//! Discord status: tested against a fake Discord (a named pipe). The pipe name of the real Discord is never used.
 #![cfg(windows)]
 #![allow(non_snake_case)]
 
@@ -25,7 +25,7 @@ const MS: fn(u64) -> Duration = Duration::from_millis;
 const APP: &str = "123456789012345678";
 const READY: &str = r#"{"cmd":"DISPATCH","data":{"v":1,"user":{"username":"누군가"}},"evt":"READY","nonce":null}"#;
 
-/// 시험마다 다른 파이프 이름.
+/// A different pipe name for every test.
 fn prefix() -> String {
     static N: AtomicU32 = AtomicU32::new(0);
     format!("takt-fake-discord-{}-{}-", std::process::id(), N.fetch_add(1, Ordering::SeqCst))
@@ -42,27 +42,27 @@ fn act(details: &str, end: Option<i64>) -> Activity {
 #[derive(Clone, Copy, PartialEq)]
 enum Manner {
     Normal,
-    /// 연결은 받지만 아무 말도 하지 않는다.
+    /// Accepts the connection but says nothing.
     Silent,
-    /// 인사 뒤로는 읽지 않는다(파이프 버퍼가 찬다).
+    /// Reads nothing after the handshake (the pipe buffer fills up).
     Deaf,
-    /// ID를 거절하고 닫는다.
+    /// Refuses the ID and closes.
     Refuse,
-    /// 답을 한 바이트씩 끊어 보내고, 준비됐다고 한 뒤 PING을 보낸다.
+    /// Sends its reply one byte at a time, says it is ready and then sends a PING.
     Crumbs,
 }
 
 #[derive(Default)]
 struct Log {
     conns: usize,
-    /// (받은 때, 몇 번째 연결, 종류, 내용)
+    /// (when it was received, which connection, kind, contents)
     got: Vec<(Instant, usize, u32, String)>,
-    /// 상대가 연결을 닫은 횟수.
+    /// How many times the other end closed the connection.
     hangups: usize,
     kill: bool,
 }
 
-/// 가짜 Discord. 떨어뜨리면 꺼진다(연결도 끊긴다).
+/// A fake Discord. Dropping it turns it off (the connection breaks too).
 struct Fake {
     log: Arc<Mutex<Log>>,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -77,9 +77,9 @@ impl Fake {
             let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
             let small = if manner == Manner::Deaf { 64 } else { 4096 };
             loop {
-                // 바이트 모드, 기다리지 않는 연결 받기(PIPE_NOWAIT)로 끄는 신호를 볼 수 있게 한다.
+                // Byte mode and a non-blocking accept (PIPE_NOWAIT), so that the stop signal can be seen.
                 let h = unsafe { CreateNamedPipeW(wide.as_ptr(), 3, 1, 1, small, small, 0, std::ptr::null_mut()) };
-                assert!(h != -1, "가짜 파이프를 만들지 못함");
+                assert!(h != -1, "could not create the fake pipe");
                 let _ = tx.send(());
                 serve(h, manner, &l);
                 unsafe { CloseHandle(h) };
@@ -96,9 +96,9 @@ impl Fake {
         self.log.lock().unwrap().got.iter().filter(|g| g.2 == OP_FRAME).map(|g| g.3.clone()).collect()
     }
 
-    /// `SET_ACTIVITY`가 `n`개 올 때까지 기다린다.
+    /// Waits until `n` `SET_ACTIVITY` commands have arrived.
     fn wait(&self, n: usize) -> Vec<String> {
-        wait_for(&format!("{}개 받기", n), || self.bodies().len() >= n);
+        wait_for(&format!("{} received", n), || self.bodies().len() >= n);
         self.bodies()
     }
 }
@@ -123,7 +123,7 @@ fn serve(h: isize, manner: Manner, log: &Mutex<Log>) {
             return;
         }
         if conn == 0 {
-            // 535: 이미 연결됨, 232: 연결됐다가 벌써 닫힘
+            // 535: already connected, 232: connected and already closed
             let ok = unsafe { ConnectNamedPipe(h, std::ptr::null_mut()) } != 0;
             let e = std::io::Error::last_os_error().raw_os_error();
             if ok || !matches!(e, Some(535) | Some(232)) {
@@ -147,7 +147,7 @@ fn serve(h: isize, manner: Manner, log: &Mutex<Log>) {
         let mut n = 0;
         unsafe { ReadFile(h, part.as_mut_ptr(), avail, &mut n, std::ptr::null_mut()) };
         if manner == Manner::Silent {
-            continue; // 읽기만 한다(남겨 두면 상대가 끊은 것을 알 수 없다)
+            continue; // only reads (if the data were left unread, the other end hanging up could not be noticed)
         }
         buf.extend_from_slice(&part[..n as usize]);
         while let Some((op, body)) = take_frame(&mut buf).unwrap() {
@@ -164,7 +164,7 @@ fn serve(h: isize, manner: Manner, log: &Mutex<Log>) {
                     }
                 }
                 (OP_HANDSHAKE, _) => write(&frame(OP_FRAME, READY.as_bytes())),
-                (OP_FRAME, _) => write(&frame(OP_FRAME, &body)), // Discord는 받은 명령을 되돌려 준다
+                (OP_FRAME, _) => write(&frame(OP_FRAME, &body)), // Discord echoes the command it received
                 _ => {}
             }
             greeted = true;
@@ -175,16 +175,16 @@ fn serve(h: isize, manner: Manner, log: &Mutex<Log>) {
 fn wait_for(what: &str, f: impl Fn() -> bool) {
     let end = Instant::now() + Duration::from_secs(10);
     while !f() {
-        assert!(Instant::now() < end, "기다려도 안 됨: {}", what);
+        assert!(Instant::now() < end, "still not true after waiting: {}", what);
         std::thread::sleep(MS(3));
     }
 }
 
-/// 앱 쪽 함수는 언제나 바로 돌아와야 한다(화면 스레드가 부른다).
+/// The function on the app side must always return at once (the UI thread calls it).
 fn set_fast(p: &mut Presence, on: bool, a: Option<Activity>) {
     let t = Instant::now();
     p.set(on, a);
-    assert!(t.elapsed() < MS(50), "set이 {:?} 걸림", t.elapsed());
+    assert!(t.elapsed() < MS(50), "set took {:?}", t.elapsed());
 }
 
 #[test]
@@ -212,7 +212,7 @@ fn frames_survive_splitting_and_reject_garbage() {
     }
     assert_eq!(out, [(1, "가나".as_bytes().to_vec()), (3, Vec::new())]);
     assert!(take_frame(&mut b"HTTP/1.1 400 Bad".to_vec()).is_err());
-    assert!(take_frame(&mut frame(1, b"")[..4].iter().chain(&[255; 4]).copied().collect()).is_err(), "말이 안 되는 길이");
+    assert!(take_frame(&mut frame(1, b"")[..4].iter().chain(&[255; 4]).copied().collect()).is_err(), "a length that makes no sense");
 }
 
 #[test]
@@ -224,17 +224,17 @@ fn greets_then_sends_and_clears_on_off() {
     let got = fake.wait(1);
     let pid = std::process::id();
     assert_eq!(got[0], activity_json(pid, Some(&act("집중 중", Some(5000))), 1));
-    assert_eq!(fake.log.lock().unwrap().got[0].3, handshake_json(APP), "맨 먼저 인사");
+    assert_eq!(fake.log.lock().unwrap().got[0].3, handshake_json(APP), "the handshake comes first");
     assert_eq!(p.link(), Link::Connected);
-    // 준비 상태로: 지우고 연결은 둔다
+    // to ready: clear, and keep the connection
     set_fast(&mut p, true, None);
     assert_eq!(fake.wait(2)[1], activity_json(pid, None, 2));
     set_fast(&mut p, true, Some(act("휴식 중", Some(6000))));
     fake.wait(3);
-    // 끄면: 지우고 연결도 닫는다
+    // turned off: clear, and close the connection too
     set_fast(&mut p, false, None);
     assert_eq!(fake.wait(4)[3], activity_json(pid, None, 4));
-    wait_for("연결 닫기", || fake.log.lock().unwrap().hangups == 1);
+    wait_for("closing the connection", || fake.log.lock().unwrap().hangups == 1);
     assert_eq!(p.link(), Link::Off);
 }
 
@@ -256,13 +256,13 @@ fn sends_only_when_something_changed() {
     let mut p = Presence::new(cfg(&pipe));
     p.set(true, Some(act("집중 중", Some(5000))));
     fake.wait(1);
-    // 매초 다시 계산하면서 생기는 1초 안팎의 흔들림은 보내지 않는다
+    // the jitter of about 1 second that comes from recalculating every second is not sent
     for i in 0..200 {
         p.set(true, Some(act("집중 중", Some(4999 + i % 3))));
     }
     std::thread::sleep(MS(200));
     assert_eq!(fake.bodies().len(), 1);
-    // 조금씩 밀려도 처음 보낸 것과 견주므로 놓치지 않는다
+    // a gradual drift is not missed either, because the comparison is with what was sent first
     for e in 5001..=5003 {
         p.set(true, Some(act("집중 중", Some(e))));
     }
@@ -280,15 +280,15 @@ fn burst_is_limited_and_ends_with_the_latest() {
         set_fast(&mut p, true, Some(act(&format!("상태 {}", i), None)));
         std::thread::sleep(MS(10));
     }
-    wait_for("마지막 상태", || fake.bodies().last().is_some_and(|b| b.contains("상태 59")));
-    // 껐다 켜도 제한은 이어진다
+    wait_for("the last state", || fake.bodies().last().is_some_and(|b| b.contains("상태 59")));
+    // the limit carries over when it is turned off and on
     p.set(false, None);
     p.set(true, Some(act("다시 켬", None)));
-    wait_for("다시 켠 상태", || fake.bodies().last().is_some_and(|b| b.contains("다시 켬")));
+    wait_for("the state after turning it back on", || fake.bodies().last().is_some_and(|b| b.contains("다시 켬")));
     let l = fake.log.lock().unwrap();
     let t: Vec<Instant> = l.got.iter().filter(|g| g.2 == OP_FRAME && g.3.contains("activity")).map(|g| g.0).collect();
     for w in t.windows(BURST + 1) {
-        assert!(w[BURST] - w[0] >= MS(900), "1초에 {}번을 넘김", BURST);
+        assert!(w[BURST] - w[0] >= MS(900), "more than {} in 1 second", BURST);
     }
 }
 
@@ -299,16 +299,16 @@ fn late_start_and_restart_are_found_again() {
     set_fast(&mut p, true, Some(act("집중 중", Some(5000))));
     std::thread::sleep(MS(250));
     assert_eq!(p.link(), Link::Searching);
-    // 없는 동안 바뀐 것은 마지막 것만
+    // of the changes made while Discord is absent, only the last one counts
     p.set(true, Some(act("집중 일시정지", None)));
     p.set(true, Some(act("집중 중", Some(7000))));
     let fake = Fake::start(&pipe, 3, Manner::Normal);
-    assert!(fake.wait(1)[0].contains("\"end\":7000"), "0번이 아닌 파이프도 찾는다");
+    assert!(fake.wait(1)[0].contains("\"end\":7000"), "a pipe other than number 0 is found too");
     drop(fake);
-    wait_for("끊긴 것을 앎", || p.link() == Link::Searching);
+    wait_for("noticing the broken connection", || p.link() == Link::Searching);
     let fake = Fake::start(&pipe, 0, Manner::Normal);
-    assert!(fake.wait(1)[0].contains("\"end\":7000"), "다시 이으면 지금 상태를 다시 보낸다");
-    // 보일 것이 없을 때 끊기면 찾지 않는다
+    assert!(fake.wait(1)[0].contains("\"end\":7000"), "after reconnecting, the current state is sent again");
+    // if the connection breaks while there is nothing to show, Discord is not looked for
     p.set(true, None);
     fake.wait(2);
     drop(fake);
@@ -327,10 +327,10 @@ fn silent_or_stuck_discord_never_blocks() {
             set_fast(&mut p, true, Some(act(&"가".repeat(1500 + i), Some(5000 + 10 * i as i64))));
             std::thread::sleep(MS(20));
         }
-        wait_for("포기하고 다시 시도", || fake.log.lock().unwrap().conns >= 2);
+        wait_for("giving up and trying again", || fake.log.lock().unwrap().conns >= 2);
         let t = Instant::now();
         p.close(MS(300));
-        assert!(t.elapsed() < MS(400), "끝낼 때 {:?} 기다림", t.elapsed());
+        assert!(t.elapsed() < MS(400), "waited {:?} when closing", t.elapsed());
         set_fast(&mut p, true, Some(act("닫은 뒤", None)));
         assert_eq!(p.link(), Link::Off);
     }
@@ -372,7 +372,7 @@ fn flush_and_close_wait_for_delivery() {
     let pipe = prefix();
     let fake = Fake::start(&pipe, 0, Manner::Normal);
     let mut p = Presence::new(cfg(&pipe));
-    assert!(p.flush().is_none(), "쓰지 않으면 기다릴 것도 없다");
+    assert!(p.flush().is_none(), "nothing to wait for when it is not in use");
     p.set(true, Some(act("집중 중", Some(5000))));
     assert!(p.flush().unwrap().wait(MS(2000)));
     p.set(true, Some(act("집중 일시정지", None)));
@@ -380,7 +380,7 @@ fn flush_and_close_wait_for_delivery() {
     fake.wait(2);
     p.close(MS(2000));
     assert_eq!(fake.wait(3).len(), 3);
-    // Discord가 없으면 기다리지 않는다
+    // without Discord there is no waiting
     let mut q = Presence::new(cfg(&prefix()));
     q.set(true, Some(act("집중 중", Some(5000))));
     std::thread::sleep(MS(50));

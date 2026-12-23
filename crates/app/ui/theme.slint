@@ -1,40 +1,42 @@
-// 색과 글꼴. 라이트·다크 두 벌. 어느 쪽을 쓸지는 Rust가 설정(시스템·라이트·다크)과 Windows 앱 모드로 정한다(5-5).
-// 상태는 색만으로 구분하지 않는다(문구·모양을 함께 바꾼다, AC-17).
-// 5단계에서 글자 대비를 맞췄다: 본문·흐린 글자 모두 배경 대비 4.5:1 이상(docs/07 문서 5절의 표).
+// Colors and fonts, in a light and a dark set. Rust picks the set from the Theme setting (System, Light, Dark) and the Windows app mode.
+// State is never shown by color alone: the text or the shape changes with it.
+// Text contrast: body text and muted text both have at least 4.5:1 against their background.
 //
-// "모드 색 창" 디자인(docs/08 문서): 창 바탕이 지금 모드의 색이다.
-// 앱 고유 세 색(기본값, src/colors.rs): 집중 = 소나무 초록, 짧은 휴식 = 호박(황토), 긴 휴식 = 자두(보라). 모드 색 위 글자는 흰색,
-// 할 일·기록 줄과 설정·키 도움말은 카드(surface) 위에 지금까지의 글자색으로 그린다. 대비 표는 docs/08 문서.
+// The "mode color window" design (docs/design.md): the window background is the color of the current mode.
+// The app's own three colors (defaults, src/colors.rs): focus = pine green, short break = amber (ochre), long break = plum (purple).
+// Text on the mode color is white; task and record rows, Settings and the keyboard shortcuts screen are drawn on cards (surface)
+// with the text colors they had before. The contrast table is in docs/design.md.
 
 import { Str } from "strings.slint";
 
 export global Theme {
     in-out property <bool> dark: false;
-    // 키보드를 한 번이라도 쓰면 포커스 테두리를 보인다(마우스만 쓰는 동안은 숨김).
+    // The focus border is shown once the keyboard has been used (hidden while only the mouse is used).
     in-out property <bool> focus-visible: false;
-    // 처음 그린 뒤에만 줄이 나타나는 움직임을 쓴다(앱을 열 때 모든 줄이 한꺼번에 움직이지 않게).
+    // Rows animate in only after the first frame (so that not every row moves at once when the app opens).
     in-out property <bool> motion-ready: false;
 
-    // ---- 모드 색 ----
-    // 아래 넷은 Rust(src/colors.rs)가 모드·테마·사용자 정의 색(6-3)으로 정해 넣는다. 여기 값은 처음 값(집중, 라이트).
-    // 모드를 바꿀 때는 Rust가 섞이는 색을 화면마다 넣는다(src/fade.rs, 길이도 거기). 제목 표시줄과 어긋나므로 여기서 animate를 걸지 않는다.
-    // 시작 단추(열쇠) 글자 = 라이트의 모드 색(다크에서도)
+    // ---- Mode colors ----
+    // Rust (src/colors.rs) sets the four below from the mode, the theme and the user's custom colors. The values here are the
+    // initial ones (focus, light). On a mode change Rust sets the blended color on every frame (src/fade.rs, which also holds
+    // the duration). There is no animate here because it would drift from the title bar.
+    // Start button (key) text = the light theme's mode color (in dark too)
     in-out property <color> key-ink: #2f6b5b;
-    // 창 바탕. Rust가 같은 색으로 창 제목 표시줄도 칠한다(src/paint.rs).
+    // Window background. Rust paints the window's title bar in the same color (src/paint.rs).
     in-out property <color> page: #2f6b5b;
-    // 타이머 판: 바탕보다 조금 짙게(흰 글자 대비가 오른다)
+    // Timer panel: a little darker than the background (raises the contrast of white text)
     out property <color> panel: #00000024;
     out property <color> on-page: #ffffff;
     out property <color> on-page-muted: #ffffffe0;
     out property <color> on-page-line: #ffffff59;
     out property <color> on-page-hover: #ffffff1f;
     out property <color> on-page-pressed: #00000026;
-    // 고른 모드 탭(판 위의 더 짙은 알약)
+    // The selected mode tab (a darker pill on the panel)
     out property <color> pill: #00000038;
-    // 이번 세션 대상 줄
+    // The row of the task picked for this session
     out property <color> page-sunken: #0000002e;
 
-    // ---- 입체 단추(열쇠) ----
+    // ---- Raised buttons (keys) ----
     out property <color> key-face: dark ? #eef0ec : #ffffff;
     out property <color> key-face-hover: dark ? #ffffff : #f6f5f1;
     out property <color> key-ledge: dark ? #9aa39d : #d3cfc5;
@@ -42,12 +44,13 @@ export global Theme {
     out property <color> key2-face-hover: #ffffff40;
     out property <color> key2-ink: #ffffff;
     out property <color> key2-ledge: #00000047;
-    // "추가" 단추(판 밖, 모드 색 바로 위): 라이트에서 흰 겹침을 18% → 10%로 낮춰 글자 대비 4.5:1 이상.
-    // 올리면 더 밝게 하지 않고 바탕 쪽으로 같은 폭(7%p)만큼 가라앉힌다: 밝게 하면 짧은 휴식에서 4.5 아래로 내려간다.
+    // The Add button (outside the panel, directly on the mode color): in light the white overlay goes from 18% down to 10% so that
+    // the text keeps at least 4.5:1. On hover it does not get lighter but sinks toward the background by the same step
+    // (7 percentage points): getting lighter would drop below 4.5 in short break.
     out property <color> key-add-face: dark ? key2-face : #ffffff1a;
     out property <color> key-add-face-hover: dark ? key2-face-hover : #ffffff08;
 
-    // ---- 카드(할 일·기록 줄, 설정·도움말, 입력 칸) ----
+    // ---- Cards (task and record rows, Settings and key help, text fields) ----
     out property <color> bg: page;
     out property <color> surface: dark ? #1f2327 : #ffffff;
     out property <color> card-ledge: dark ? #00000066 : #00000030;
@@ -57,7 +60,7 @@ export global Theme {
     out property <color> text: dark ? #e6e8ea : #1d2227;
     out property <color> muted: dark ? #a7b0b9 : #4b545e;
     out property <color> faint: dark ? #959ea7 : #5f676f;
-    // 강조 = 모드 색(다크는 밝게) 또는 사용자 강조색
+    // Accent = the mode color (lighter in dark) or the user's accent color
     in-out property <color> accent: #2f6b5b;
     in-out property <color> accent-weak: #eaf1ee;
     out property <color> on-accent: dark ? #15181b : #ffffff;
@@ -66,12 +69,13 @@ export global Theme {
     out property <color> warn-bg: dark ? #3a2c20 : #fbefe2;
     out property <color> warn-line: dark ? #8a6a45 : #d8b48a;
     out property <color> danger: dark ? #ef9d8c : #a4412c;
-    // 포커스 테두리·키보드 커서: 카드 위는 본문 글자색, 모드 색 위는 흰색(둘 다 배경 대비 4.5:1 이상)
+    // Focus border and keyboard cursor: the body text color on cards, white on the mode color (both at least 4.5:1 against the background)
     out property <color> focus: text;
     out property <color> focus-on-page: #ffffff;
     out property <color> scrim: dark ? #000000b0 : #1d222780;
 
-    // 언어마다 다르다(takt_core::lang). 글꼴에 없는 글자(영어 화면의 한글 제목 등)는 시스템이 다른 글꼴로 이어 그린다.
+    // Differs by language (takt_core::lang). Characters the font lacks (a Hangul task title in the English interface, for example)
+    // are drawn by the system in a fallback font.
     out property <string> font: Str.font;
     out property <string> digits: "Segoe UI";
     out property <length> fs-small: 12px;
@@ -80,8 +84,8 @@ export global Theme {
     out property <length> radius: 6px;
     out property <length> card-radius: 9px;
 
-    // ---- 움직임 길이. 진행 중 계속 움직이는 것은 없다 ----
-    out property <duration> t-press: 70ms;    // 열쇠가 눌릴 때
-    out property <duration> t-quick: 150ms;   // 탭·화면 바꾸기·안내 줄
-    out property <duration> t-slide: 200ms;   // 설정·키 도움말이 밀려 들어옴
+    // ---- Animation durations. Nothing moves continuously while a session runs ----
+    out property <duration> t-press: 70ms;    // a key being pressed
+    out property <duration> t-quick: 150ms;   // tabs, switching screens, the notice line
+    out property <duration> t-slide: 200ms;   // Settings and key help sliding in
 }

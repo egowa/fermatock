@@ -1,14 +1,15 @@
-//! Windows 로그인 때 자동 실행(6-4). 사용자 단위 Run 키 한 줄이라 관리자 권한이 필요 없다.
+//! Start with Windows at sign-in. It is a single value in the per-user Run key, so no administrator rights are needed.
 //!
-//! 켜짐 여부는 따로 저장하지 않고 레지스트리에서 읽는다(사용자가 작업 관리자나 Windows 설정에서 껐어도 맞게 보인다).
-//! 작업 관리자의 "사용 안 함"은 `StartupApproved\Run`의 같은 이름 값(첫 바이트가 홀수)으로 남는다. 앱에서 다시 켜면
-//! 그 값을 지운다(지우지 않으면 켜도 실행되지 않는다).
+//! Whether it is on is not stored separately but read from the registry (so it shows correctly even if the user turned it off
+//! in Task Manager or in Windows Settings). Task Manager's "Disabled" is kept as a value of the same name under
+//! `StartupApproved\Run` (its first byte is odd). When the app turns autostart back on, it deletes that value (otherwise the
+//! entry would not run even though it is on).
 
 pub const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 pub const APPROVED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 pub const VALUE_NAME: &str = takt_core::APP_ID;
 
-/// 자동 실행 등록 한 줄. 시험은 다른 키를 준다(사용자의 진짜 Run 키를 건드리지 않게).
+/// One autostart entry. Tests pass different keys (so that the user's real Run key is not touched).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Autostart {
     pub run_key: String,
@@ -17,19 +18,19 @@ pub struct Autostart {
     pub command: String,
 }
 
-/// Run 키에 넣을 명령: 창 없이 트레이로 시작한다(01 문서 4.4절).
+/// The command to put in the Run key: start in the tray without a window (see docs/behavior.md).
 pub fn command_for(exe: &std::path::Path) -> String {
     format!("\"{}\" --tray", exe.display())
 }
 
 impl Autostart {
-    /// 지금 실행 파일을 등록하는 항목.
+    /// The entry that registers the current executable.
     pub fn for_current_exe() -> Option<Autostart> {
         let exe = std::env::current_exe().ok()?;
         Some(Autostart { run_key: RUN_KEY.into(), approved_key: APPROVED_KEY.into(), value: VALUE_NAME.into(), command: command_for(&exe) })
     }
 
-    /// 시험용: 진짜 Run 키 대신 `HKCU\<base>\Run`과 `HKCU\<base>\Approved`를 쓴다.
+    /// For tests: uses `HKCU\<base>\Run` and `HKCU\<base>\Approved` instead of the real Run key.
     pub fn under(base: &str, exe: &std::path::Path) -> Autostart {
         Autostart {
             run_key: format!(r"{}\Run", base),
@@ -39,7 +40,8 @@ impl Autostart {
         }
     }
 
-    /// 로그인하면 이 실행 파일이 실제로 뜨는 상태인지. 다른 위치의 앱이 등록돼 있으면 꺼진 것으로 본다(켜면 이 파일로 바뀐다).
+    /// Whether this executable really starts at sign-in. If a copy of the app in another location is registered, it counts as
+    /// off (turning it on changes the entry to this file).
     pub fn is_enabled(&self) -> bool {
         let same = win::read_string(&self.run_key, &self.value).is_some_and(|v| v.eq_ignore_ascii_case(&self.command));
         same && !self.disabled_by_windows()
@@ -60,8 +62,9 @@ impl Autostart {
         }
     }
 
-    /// 앱 이름이 바뀐 뒤: 옛 이름(`old`)으로 된 등록을 이 실행 파일의 등록으로 바꾼다. 켜져 있던 것만 켜고, Windows에서
-    /// "사용 안 함"으로 둔 것은 지우기만 한다. 이름만 같은 다른 프로그램의 등록은 건드리지 않는다.
+    /// After the app was renamed: replaces an entry made under an old name (`old`) with an entry for this executable. Only an
+    /// entry that was on is turned on; one that Windows has as "Disabled" is only deleted. An entry of another program that
+    /// merely has the same name is not touched.
     pub fn take_over(&self, old: impl Iterator<Item = &'static str>) -> Result<(), String> {
         for name in old {
             let was = Autostart { value: name.into(), ..self.clone() };
@@ -78,7 +81,8 @@ impl Autostart {
         Ok(())
     }
 
-    /// 제거할 때(7단계): 이 실행 파일로 된 등록만 지운다. 다른 위치의 앱이 등록돼 있으면 그대로 둔다. 지웠으면 `true`.
+    /// On uninstall: deletes the entry only if it is for this executable. If a copy of the app in another location is
+    /// registered, it is left as it is. Returns `true` if the entry was deleted.
     pub fn forget(&self) -> Result<bool, String> {
         if !win::read_string(&self.run_key, &self.value).is_some_and(|v| v.eq_ignore_ascii_case(&self.command)) {
             return Ok(false);

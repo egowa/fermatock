@@ -1,7 +1,8 @@
-"""화면 그림: 모드 색 창을 라이트·다크 × 세 모드, 기록·설정·키 도움말, 키보드 커서, 진행 중.
-자기 창만 찍는다(PrintWindow, test_motion.py의 grab). 임시 데이터 폴더, 띄운 앱만 끝낸다.
+"""Screenshots: the mode-colored window in light and dark × the three modes, History, Settings, key help, the keyboard cursor,
+a running session.
+Captures only its own window (PrintWindow, grab in test_motion.py). Uses a temporary data folder and ends only the app it started.
 
-    py -3 tools/shots_modes.py <fermatock.exe> <출력 폴더>
+    py -3 tools/shots_modes.py <fermatock.exe> <output folder>
 """
 import sys, time
 from pathlib import Path

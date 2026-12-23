@@ -1,10 +1,11 @@
-"""AC-14: test_mouse.py의 "마우스만으로 한 바퀴" 시나리오를 실제 마우스 없이 돌린다(7단계).
+"""Runs the "one full pass with the mouse only" scenario of test_mouse.py without the real mouse.
 
-앱 자신의 창에만 마우스 메시지(WM_MOUSEMOVE, WM_LBUTTONDOWN/UP)와 닫기(WM_CLOSE)를 넣는다. 사용자의 커서·키보드·맨 앞 창을
-건드리지 않으므로 사용자가 PC를 쓰는 중에도 끝까지 돌릴 수 있다. 할 일 제목만 글자 메시지로 넣는다.
-실제 손으로 누를 때와 다른 점(창 활성화, 커서 모양)은 이 시험이 보지 않는다.
+Mouse messages (WM_MOUSEMOVE, WM_LBUTTONDOWN/UP) and close (WM_CLOSE) are posted to the app's own windows only.
+The user's cursor, keyboard and foreground window are not touched, so the test can run to the end even while the
+user is working on the PC. Only the task titles are entered as character messages.
+What differs from a real hand on the mouse (window activation, cursor shape) is not covered by this test.
 
-    py -3 tools/test_mouse_messages.py <fermatock.exe> <결과.json> <그림 폴더>
+    py -3 tools/test_mouse_messages.py <fermatock.exe> <results.json> <screenshot folder>
 """
 import json, sys, time
 from ctypes import wintypes as wt
@@ -28,7 +29,7 @@ class Msg(ut.Session):
         pass
 
     def target(self, x, y):
-        """점을 품은 앱 창. 팝업이 있으면 그것(가장 작은 창)."""
+        """The app window that contains the point. If there is a popup, that one (the smallest window)."""
         hit = []
         for w in sl.windows([self.proc.pid]):
             r = wt.RECT()
@@ -36,7 +37,7 @@ class Msg(ut.Session):
             if r.left <= x < r.right and r.top <= y < r.bottom:
                 hit.append(((r.right - r.left) * (r.bottom - r.top), w["hwnd"]))
         if not hit:
-            raise ut.Abort("누를 자리에 앱 창이 없음")
+            raise ut.Abort("no app window at the point to click")
         return min(hit)[1]
 
     def post(self, x, y, *msgs):
@@ -50,8 +51,8 @@ class Msg(ut.Session):
         self.post(x, y, (0x200, 0))
 
     def hover(self, e):
-        """메시지로는 마우스를 올린 상태가 남지 않는다(진짜 커서가 다른 곳에 있어 Windows가 바로 '나감'을 알린다).
-        줄 단추는 고른 줄에도 보이므로 줄을 눌러 고른다."""
+        """With messages the hovered state does not last (the real cursor is elsewhere, so Windows reports
+        "leave" right away). The row buttons are also shown on the selected row, so click the row to select it."""
         self.click_xy(e["x"] + e["w"] / 2, e["y"] + e["h"] / 2)
 
     def click_xy(self, x, y, after=0.35):
@@ -60,14 +61,14 @@ class Msg(ut.Session):
 
     def type_text(self, text):
         for ch in text:
-            u32.PostMessageW(self.hwnd, 0x100, 0xE7, 1)  # VK_PACKET(입력기가 넣는 글자와 같은 길)
+            u32.PostMessageW(self.hwnd, 0x100, 0xE7, 1)  # VK_PACKET (the same path as characters from an input method)
             u32.PostMessageW(self.hwnd, 0x102, ord(ch), 1)
             u32.PostMessageW(self.hwnd, 0x101, 0xE7, 0xC0000001)
             time.sleep(0.03)
         time.sleep(0.3)
 
     def click_close_button(self):
-        u32.PostMessageW(self.hwnd, 0x112, 0xF060, 0)  # 닫기(X)를 눌렀을 때 Windows가 보내는 SC_CLOSE
+        u32.PostMessageW(self.hwnd, 0x112, 0xF060, 0)  # SC_CLOSE, which Windows sends when Close (X) is clicked
         time.sleep(0.6)
 
     def finish(self):
@@ -82,19 +83,19 @@ class Msg(ut.Session):
 def main():
     exe, dest, shots = sys.argv[1:4]
     Path(shots).mkdir(parents=True, exist_ok=True)
-    r = {"exe": exe, "started": time.strftime("%Y-%m-%d %H:%M:%S"), "input": "창 메시지"}
+    r = {"exe": exe, "started": time.strftime("%Y-%m-%d %H:%M:%S"), "input": "window messages"}
     s = Msg(exe, shots)
     try:
         ut.scenario(s)
         r["result"] = "pass"
     except Exception as e:
         r["result"], r["reason"] = "aborted", repr(e)
-        print("중단:", e)
+        print("Aborted:", e)
     finally:
         s.finish()
     r["steps"] = s.steps
     Path(dest).write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
-    print("전체:", r["result"], len(s.steps))
+    print("Overall:", r["result"], len(s.steps))
 
 
 if __name__ == "__main__":

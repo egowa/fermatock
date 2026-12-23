@@ -1,14 +1,14 @@
-//! 스키마와 마이그레이션. 버전은 SQLite `user_version`에 둔다(03 문서 1.3절).
+//! Schema and migrations. The version is kept in SQLite's `user_version`.
 //!
-//! 규칙: 이미 배포한 마이그레이션 문자열은 고치지 않는다. 바꿀 것이 있으면 뒤에 새 항목을 더한다.
-//! 각 항목은 한 트랜잭션으로 적용되고, 실패하면 그 항목 전체가 되돌려진다.
+//! Rule: a migration string that has been released is never edited. To change something, add a new entry at the end.
+//! Each entry is applied in one transaction; if it fails, the whole entry is rolled back.
 
 /// v1.
 ///
-/// - 시각은 모두 UTC 유닉스 ms 정수(`*_utc`). 표시할 때 현지 시각으로 바꾼다.
-/// - 길이는 ms 정수. 사용자 설정은 분 단위지만 개발용 실행기가 초 단위 세션을 쓴다.
-/// - 할 일과 기록의 삭제는 `deleted_at_utc`로 표시만 해 두었다가(실행 취소 기간) 정리한다.
-/// - 집계(할 일별 횟수·시간)는 따로 저장하지 않고 `focus_records`에서 계산한다(P-06).
+/// - Every time is an integer of UTC Unix ms (`*_utc`). It is converted to local time for display.
+/// - Lengths are integers in ms. User settings are in minutes, but the development runner uses sessions in seconds.
+/// - Deleting a task or a record only marks it with `deleted_at_utc` (the undo period); it is purged later.
+/// - Totals (count and time per task) are not stored separately but computed from `focus_records` (P-06).
 pub const V1: &str = r#"
 CREATE TABLE settings(
   key   TEXT PRIMARY KEY NOT NULL,
@@ -55,8 +55,8 @@ CREATE TABLE timer_state(
 );
 "#;
 
-/// 적용할 마이그레이션 목록. n번째(0부터) 항목을 적용하면 `user_version`이 n+1이 된다.
+/// The list of migrations to apply. Applying the n-th entry (from 0) sets `user_version` to n+1.
 pub const MIGRATIONS: &[&str] = &[V1];
 
-/// 이 빌드가 아는 최신 스키마 버전.
+/// The latest schema version this build knows.
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;

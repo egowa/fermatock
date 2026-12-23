@@ -1,5 +1,5 @@
-//! 새 버전 알림: 언제 묻는지, 무엇을 언제 보이는지, 끄면 정말 묻지 않는지. 네트워크는 쓰지 않는다
-//! (요청은 platform의 https, 실제 실행 파일은 tools/test_update.py가 본다).
+//! Update notice: when the check runs, what is shown and when, and that turning it off really stops the check. No network is
+//! used (the request is tested by https in platform, the real executable by tools/test_update.py).
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -24,7 +24,7 @@ fn open(dir: &std::path::Path, clock: &ManualClock) -> Controller<ManualClock> {
     c
 }
 
-/// 지금보다 `up`만큼 새로운 버전.
+/// A version newer than the current one by `up`.
 fn newer(up: u32) -> Release {
     Release::parse(&format!("v99.{}.0", up)).unwrap()
 }
@@ -44,7 +44,7 @@ impl T {
     fn restart(&mut self) {
         self.c = open(&self.dir, &self.clock);
     }
-    /// 때가 될 때까지 기다렸다가 묻고 `got`을 답으로 준다.
+    /// Waits until the check is due, starts it and gives `got` as the answer.
     fn ask(&mut self, got: Option<Release>) {
         if let Next::Wait(ms) = self.c.next_update() {
             self.clock.advance(ms);
@@ -69,14 +69,14 @@ impl Drop for T {
 #[test]
 fn asks_a_while_after_start_and_then_once_a_day_even_after_failures() {
     let mut t = T::new();
-    assert_eq!(t.c.next_update(), Next::Wait(FIRST_DELAY_MS), "켜자마자 묻지 않는다");
+    assert_eq!(t.c.next_update(), Next::Wait(FIRST_DELAY_MS), "does not check right at startup");
     t.clock.advance(FIRST_DELAY_MS);
     assert_eq!(t.c.next_update(), Next::Start);
-    assert_eq!(t.c.next_update(), Next::Idle, "묻는 동안 또 묻지 않는다");
+    assert_eq!(t.c.next_update(), Next::Idle, "does not check again while a check is running");
     t.c.update_finished(None);
-    assert_eq!((t.found(), t.answer()), (None, Manual::None), "저절로 한 확인의 실패는 조용하다");
+    assert_eq!((t.found(), t.answer()), (None, Manual::None), "a failed automatic check is silent");
     assert_eq!(t.c.next_update(), Next::Wait(EVERY_MS));
-    // 하루 안에 여러 번 켜도, 묻다가 죽었어도 한 번뿐이다
+    // Only once a day, even when the app is started several times or was killed during a check
     for _ in 0..5 {
         t.clock.advance(HOUR);
         t.restart();
@@ -92,9 +92,9 @@ fn asks_a_while_after_start_and_then_once_a_day_even_after_failures() {
 fn a_wrong_clock_does_not_stop_or_repeat_the_check() {
     let mut t = T::new();
     t.ask(None);
-    t.set_wall(-5_000); // 시각 맞추기로 조금 돌아감
+    t.set_wall(-5_000); // the clock was set back a little by a time correction
     assert!(matches!(t.c.next_update(), Next::Wait(ms) if ms >= EVERY_MS));
-    t.set_wall(-400 * 24 * HOUR); // 적힌 때가 먼 앞날이 됨
+    t.set_wall(-400 * 24 * HOUR); // the recorded time is now far in the future
     assert_eq!(t.c.next_update(), Next::Start);
     t.c.update_finished(None);
     assert_eq!(t.c.next_update(), Next::Wait(EVERY_MS));
@@ -110,11 +110,11 @@ fn only_a_newer_version_is_shown_and_it_is_remembered() {
     t.ask(Some(newer(1)));
     assert_eq!(t.found().as_deref(), Some("99.1.0"));
     t.restart();
-    assert_eq!(t.found().as_deref(), Some("99.1.0"), "다시 켜도 묻지 않고 보인다");
+    assert_eq!(t.found().as_deref(), Some("99.1.0"), "shown after a restart without checking again");
     t.ask(None);
-    assert_eq!(t.found().as_deref(), Some("99.1.0"), "그 뒤 확인에 실패해도 남는다");
+    assert_eq!(t.found().as_deref(), Some("99.1.0"), "stays when a later check fails");
     t.ask(Some(Release::current()));
-    assert_eq!(t.found(), None, "릴리스를 거둬들이면 알림도 거둔다");
+    assert_eq!(t.found(), None, "when the release is withdrawn, the notice goes too");
 }
 
 #[test]
@@ -122,20 +122,20 @@ fn news_waits_until_the_focus_is_over() {
     let mut t = T::new();
     t.c.handle(Cmd::Toggle);
     t.ask(Some(newer(1)));
-    assert_eq!(t.found(), None, "집중 중");
+    assert_eq!(t.found(), None, "during focus");
     t.c.handle(Cmd::Toggle);
-    assert_eq!(t.found(), None, "집중을 잠깐 멈춘 동안");
+    assert_eq!(t.found(), None, "while focus is paused");
     t.c.handle(Cmd::Toggle);
     t.clock.advance(25 * MIN);
     t.c.tick();
-    assert_eq!(t.found().as_deref(), Some("99.1.0"), "집중이 끝난 뒤");
-    // 이미 보이던 것은 다음 집중 동안에도 그대로
+    assert_eq!(t.found().as_deref(), Some("99.1.0"), "after the focus session ends");
+    // A notice that was already showing stays during the next focus session
     t.c.handle(Cmd::SwitchMode(takt_core::Mode::Focus));
     t.c.handle(Cmd::Toggle);
     assert_eq!(t.found().as_deref(), Some("99.1.0"));
     t.c.handle(Cmd::Reset);
     t.c.handle(Cmd::ConfirmYes);
-    // 휴식 중에는 바로 보인다
+    // During a break it is shown at once
     let mut t = T::new();
     t.c.handle(Cmd::SwitchMode(takt_core::Mode::ShortBreak));
     t.c.handle(Cmd::Toggle);
@@ -152,14 +152,14 @@ fn skipping_hides_only_that_version() {
     assert_eq!(t.found(), None);
     t.restart();
     t.ask(Some(newer(1)));
-    assert_eq!(t.found(), None, "다시 켜고 다시 물어도");
+    assert_eq!(t.found(), None, "even after a restart and another check");
     t.ask(Some(newer(2)));
-    assert_eq!(t.found().as_deref(), Some("99.2.0"), "더 새로운 버전은 알린다");
+    assert_eq!(t.found().as_deref(), Some("99.2.0"), "a newer version is announced");
     t.c.handle(Cmd::SkipUpdate);
     t.c.handle(Cmd::CheckUpdate);
     assert_eq!(t.c.next_update(), Next::Start);
     t.c.update_finished(Some(newer(2)));
-    assert_eq!(t.found().as_deref(), Some("99.2.0"), "직접 물으면 건너뛴 버전도 보인다");
+    assert_eq!(t.found().as_deref(), Some("99.2.0"), "a manual check shows a skipped version too");
 }
 
 #[test]
@@ -169,22 +169,22 @@ fn check_now_answers_at_once() {
     let now = |t: &mut T, got| {
         t.c.handle(Cmd::CheckUpdate);
         assert_eq!(t.answer(), Manual::Checking);
-        assert_eq!(t.c.next_update(), Next::Start, "기다리지 않는다");
+        assert_eq!(t.c.next_update(), Next::Start, "does not wait");
         t.c.handle(Cmd::CheckUpdate);
-        assert_eq!(t.c.next_update(), Next::Idle, "여러 번 눌러도 한 번");
+        assert_eq!(t.c.next_update(), Next::Idle, "pressed several times, checked once");
         t.c.update_finished(got);
         t.answer()
     };
     assert_eq!(now(&mut t, None), Manual::Failed);
     assert_eq!(now(&mut t, Some(Release::current())), Manual::UpToDate);
-    assert_eq!(t.c.next_update(), Next::Wait(EVERY_MS), "직접 확인하면 하루를 새로 센다");
+    assert_eq!(t.c.next_update(), Next::Wait(EVERY_MS), "a manual check restarts the one-day wait");
     t.c.handle(Cmd::Page(Page::Tasks));
-    assert_eq!(t.answer(), Manual::None, "화면을 옮기면 답을 거둔다");
-    // 집중 중이어도 직접 물은 답은 보인다
+    assert_eq!(t.answer(), Manual::None, "leaving the screen clears the answer");
+    // The answer to a manual check is shown even during focus
     t.c.handle(Cmd::Toggle);
     assert_eq!(now(&mut t, Some(newer(1))), Manual::None);
     assert_eq!(t.found().as_deref(), Some("99.1.0"));
-    // 저절로 묻는 중에 누르면 그 답을 쓴다
+    // Pressing it while an automatic check is running uses that check's answer
     let mut t = T::new();
     t.clock.advance(FIRST_DELAY_MS);
     assert_eq!(t.c.next_update(), Next::Start);
@@ -197,19 +197,19 @@ fn check_now_answers_at_once() {
 #[test]
 fn off_means_never() {
     let mut t = T::new();
-    assert!(t.c.prefs().update_on, "처음에는 켜짐");
+    assert!(t.c.prefs().update_on, "on at first");
     t.ask(Some(newer(1)));
     assert!(t.found().is_some());
     t.c.handle(Cmd::SetUpdateCheck(false));
-    assert_eq!(t.found(), None, "끄면 알림도 없다");
+    assert_eq!(t.found(), None, "turning it off removes the notice too");
     for _ in 0..3 {
         t.clock.advance(3 * EVERY_MS);
         t.c.handle(Cmd::CheckUpdate);
-        assert_eq!((t.c.next_update(), t.answer()), (Next::Idle, Manual::None), "지금 확인을 눌러도 묻지 않는다");
+        assert_eq!((t.c.next_update(), t.answer()), (Next::Idle, Manual::None), "pressing Check now does not check either");
         t.restart();
     }
-    assert!(!t.c.prefs().update_on, "끈 것을 기억한다");
-    // 묻는 중에 끄면 늦게 온 답을 버린다
+    assert!(!t.c.prefs().update_on, "turning it off is remembered");
+    // Turning it off during a check discards the answer that arrives late
     let mut t = T::new();
     t.c.handle(Cmd::CheckUpdate);
     assert_eq!(t.c.next_update(), Next::Start);

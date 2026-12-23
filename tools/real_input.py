@@ -69,17 +69,17 @@ class Mouse:
         self.last_input = time.time()
 
     def check_user(self):
-        # 우리가 마지막으로 넣은 입력 뒤에 다른 입력이 있었으면(=사용자) 멈춘다.
+        # Stop if there was other input (= the user) after the last input we sent.
         if idle_seconds() + 0.7 < time.time() - self.last_input:
-            raise Abort("사용자 입력이 감지되어 멈춤")
+            raise Abort("stopped: user input detected")
 
     def guard_point(self, x, y):
         self.check_user()
         if pid_of(u32.GetForegroundWindow()) != self.app.pid:
-            raise Abort("맨 앞 창이 앱이 아니어서 누르지 않음")
+            raise Abort("the foreground window is not the app, so not clicking")
         root = u32.GetAncestor(u32.WindowFromPoint(wt.POINT(int(x), int(y))), 2)
         if pid_of(root) != self.app.pid:
-            raise Abort(f"({x},{y}) 지점이 앱 창이 아니어서 누르지 않음")
+            raise Abort(f"({x},{y}) is not in an app window, so not clicking")
 
     def click(self, x, y, guard=True):
         if guard:
@@ -96,11 +96,11 @@ class Mouse:
         time.sleep(0.35)
 
     def keys(self, names):
-        """물리 키(스캔 코드)로 누른다: 한글 입력기가 켜져 있으면 조합된다."""
+        """Presses physical keys (scan codes): they are composed if the Korean input method is on."""
         for n in names:
             self.check_user()
             if pid_of(u32.GetForegroundWindow()) != self.app.pid:
-                raise Abort("맨 앞 창이 앱이 아니어서 입력하지 않음")
+                raise Abort("the foreground window is not the app, so not typing")
             for up in (0, 0x0002):
                 i = INPUT()
                 i.type = 1
@@ -111,10 +111,10 @@ class Mouse:
             time.sleep(0.06)
 
     def type_text(self, text):
-        """제목 글자만 키보드로(유니코드 직접 입력: 입력기 상태와 무관)."""
+        """Types only the characters of a title with the keyboard (direct Unicode input: the input method state does not matter)."""
         self.check_user()
         if pid_of(u32.GetForegroundWindow()) != self.app.pid:
-            raise Abort("맨 앞 창이 앱이 아니어서 입력하지 않음")
+            raise Abort("the foreground window is not the app, so not typing")
         for ch in text:
             for up in (0, 0x0002):
                 i = INPUT()
@@ -137,12 +137,12 @@ imm32.ImmGetDefaultIMEWnd.argtypes = [wt.HWND]
 
 
 def ime_set_hangul(on=True):
-    """맨 앞 창(앱)의 입력기를 한글/영문으로(앱 창에만 보낸다)."""
+    """Switches the input method of the foreground window (the app) to Hangul or English (sent to the app window only)."""
     return ime_set(on, 1 if on else 0)
 
 
 def ime_set(on, conversion):
-    """맨 앞 창(앱)의 입력기를 켜고 끄고, 입력 방식(IME_CMODE_*)을 정한다."""
+    """Turns the input method of the foreground window (the app) on or off and sets its conversion mode (IME_CMODE_*)."""
     hw = imm32.ImmGetDefaultIMEWnd(u32.GetForegroundWindow())
     if not hw:
         return False
@@ -171,11 +171,12 @@ def find(pid, name, typ=None, nth=0, contains=False, retries=3):
             e = els[nth]
             return e["x"] + e["w"] // 2, e["y"] + e["h"] // 2, e
         time.sleep(0.4)
-    raise Abort(f"화면에서 '{name}'을(를) 찾지 못함")
+    raise Abort(f"could not find '{name}' on the screen")
 
 
 def activate(a, m, anchor="집중 · 준비"):
-    """앱 창을 잠깐 항상 위로 올리고 빈 곳(anchor 글자)을 실제로 눌러 활성화한다(자기 창만 바꾼다)."""
+    """Puts the app window on top for a moment and activates it with a real click on an empty spot (the anchor text).
+    Only the app's own window is changed."""
     mw = a.main_window()
     hwnd = mw["hwnd"]
     flags = 0x0001 | 0x0002 | 0x0010
@@ -185,10 +186,10 @@ def activate(a, m, anchor="집중 · 준비"):
     root = u32.GetAncestor(u32.WindowFromPoint(wt.POINT(x, y)), 2)
     if root != hwnd:
         u32.SetWindowPos(hwnd, wt.HWND(-2), 0, 0, 0, 0, flags)
-        raise Abort("앱 창이 가려져 있어 누르지 않음")
+        raise Abort("the app window is covered, so not clicking")
     m.check_user()
     m.click(x, y, guard=False)
     u32.SetWindowPos(hwnd, wt.HWND(-2), 0, 0, 0, 0, flags)
     time.sleep(0.3)
     if u32.GetForegroundWindow() != hwnd:
-        raise Abort("눌렀지만 앱 창이 맨 앞으로 오지 않음")
+        raise Abort("clicked, but the app window did not come to the foreground")

@@ -1,24 +1,24 @@
-//! core: 순수 규칙.
+//! core: the pure rules.
 //!
-//! `(상태, 동작, 현재 시각) → (새 상태, 해야 할 일 목록)` 형태다(03 문서 1.1절).
-//! 파일, 창, 소리, 실제 시계에 손대지 않는다. 시각은 호출하는 쪽이 [`Now`]로 넘긴다.
+//! The shape is `(state, action, current time) → (new state, list of things to do)`.
+//! It never touches files, windows, sound or the real clock. The caller passes the time in as a [`Now`].
 //!
-//! 규칙의 출처는 `docs/01-behavior-rules.md`(절 번호를 주석에 적었다)와 `docs/decisions.md`.
+//! The rules come from `docs/behavior.md` and `docs/decisions.md`.
 
 pub mod lang;
 pub mod settings;
 pub mod timer;
 
-/// 앱 이름. 바꿀 때는 `.cargo/config.toml`의 `APP_NAME` 한 곳만 고친다(문서까지 함께: `tools/set_name.py`).
+/// The app name. To change it, edit only `APP_NAME` in `.cargo/config.toml` (to update the documents as well: `tools/set_name.py`).
 pub const APP_NAME: &str = env!("APP_NAME");
-/// 데이터 폴더(`%APPDATA%` 아래)와 자동 실행 등록에 쓰는 이름.
+/// The name used for the data folder (under `%APPDATA%`) and for the start with Windows entry.
 pub const APP_ID: &str = env!("APP_ID");
 
-/// 전에 쓰던 [`APP_ID`]들, 최근 것부터. 이 이름의 기록과 자동 실행 등록을 이어받는다.
+/// Earlier values of [`APP_ID`], most recent first. Records and the start with Windows entry under these names are carried over.
 pub fn old_app_ids() -> impl Iterator<Item = &'static str> {
     env!("APP_OLD_IDS").split(',').filter(|s| !s.is_empty())
 }
-/// GitHub 저장소(`주인/이름`).
+/// The GitHub repository (`owner/name`).
 pub const APP_REPO: &str = env!("APP_REPO");
 
 pub use lang::Lang;
@@ -52,7 +52,7 @@ impl Mode {
         }
     }
 
-    /// 화면 이름.
+    /// The name shown in the interface.
     pub fn label(self) -> &'static str {
         match self {
             Mode::Focus => lang::pick("집중", "Focus"),
@@ -66,7 +66,7 @@ impl Mode {
     }
 }
 
-/// 저장되는 상태는 이 셋뿐이다. 완료는 상태가 아니라 사건이다(01 문서 1.3절, P-01).
+/// These three are the only states that are saved. Completion is an event, not a state (docs/behavior.md, P-01).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Status {
     Ready,
@@ -101,14 +101,14 @@ impl Status {
     }
 }
 
-/// 한 순간의 세 시계 값(모두 ms).
+/// The values of the three clocks at one moment (all in ms).
 ///
-/// - `mono_ms`: 절전·최대절전 시간을 세지 않는 시계(Windows `QueryUnbiasedInterruptTime`).
-///   남은 시간은 이것으로만 계산한다(03 문서 1.2절, P-19).
-/// - `boot_ms`: 절전 시간을 포함하는 단조 시계(`GetTickCount64`). `boot − mono`가 커진 만큼이
-///   그 사이 절전한 시간이다. 절전 감지 안전망에만 쓴다.
-/// - `wall_ms`: UTC 벽시계(유닉스 시각). 완료 시각 기록과 순환 카운터의 2시간 규칙에만 쓴다.
-///   사용자가 시스템 시각을 바꿔도 남은 시간에는 영향이 없다.
+/// - `mono_ms`: a clock that does not count time spent in sleep or hibernation (Windows `QueryUnbiasedInterruptTime`).
+///   The remaining time is computed from this clock only (P-19).
+/// - `boot_ms`: a monotonic clock that includes time spent asleep (`GetTickCount64`). The amount by which
+///   `boot − mono` grows is the time spent asleep in between. Used only as a safety net for detecting sleep.
+/// - `wall_ms`: the UTC wall clock (Unix time). Used only to record completion times and for the cycle counter's
+///   two-hour rule. The remaining time is not affected when the user changes the system time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Now {
     pub mono_ms: i64,
@@ -116,8 +116,8 @@ pub struct Now {
     pub wall_ms: i64,
 }
 
-/// 시계. 실제 실행에서는 takt-platform의 `SystemClock`, 시험에서는 가상 시계.
-/// core는 이 트레이트를 쓰지 않고 [`Now`] 값만 받는다(순수 함수 유지). 서비스가 읽어서 넘긴다.
+/// The clock. In a real run it is `SystemClock` from takt-platform; in tests it is a virtual clock.
+/// core does not use this trait and only receives [`Now`] values (so it stays pure). The service reads the clock and passes the value in.
 pub trait Clock {
     fn now(&self) -> Now;
 }

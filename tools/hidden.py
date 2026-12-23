@@ -1,8 +1,9 @@
-"""보이지 않는 데스크톱에서 도구를 돌린다. 앱 창이 사용자의 화면·작업 표시줄·트레이에 나타나지 않고 포커스도 가져가지 않는다.
+"""Runs a tool on an invisible desktop. The app's windows do not appear on the user's screen, taskbar or tray,
+and do not take the keyboard focus.
 
-    py -3 tools/hidden.py tools/shots_lang.py <fermatock.exe> <출력 폴더> ja --only settings
+    py -3 tools/hidden.py tools/shots_lang.py <fermatock.exe> <output folder> ja --only settings
 
-그림을 찍거나 창 메시지만 쓰는 도구에 쓴다. 실제 마우스·키보드를 쓰는 시험은 여기서 되지 않는다.
+Use it for tools that only take screenshots or send window messages. Tests that use the real mouse and keyboard do not work here.
 """
 import ctypes
 import ctypes.wintypes as wt
@@ -34,7 +35,7 @@ def main():
     u32.CreateDesktopW.argtypes = [wt.LPCWSTR, wt.LPCWSTR, ctypes.c_void_p, wt.DWORD, wt.DWORD, ctypes.c_void_p]
     k32.WaitForSingleObject.argtypes = [wt.HANDLE, wt.DWORD]
     k32.GetExitCodeProcess.argtypes = [wt.HANDLE, ctypes.POINTER(wt.DWORD)]
-    # 데스크톱은 이 프로세스가 끝나면 함께 없어진다. 자식 프로세스(앱)도 같은 데스크톱에 뜬다.
+    # The desktop goes away when this process ends. Child processes (the app) appear on the same desktop.
     name = f"fermatock-tools-{os.getpid()}"
     if not u32.CreateDesktopW(name, None, None, 0, GENERIC_ALL, None):
         raise ctypes.WinError(ctypes.get_last_error())

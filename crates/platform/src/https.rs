@@ -1,18 +1,20 @@
-//! 정해진 HTTPS 주소에서 작은 글 하나를 받아 온다(새 버전 확인용, docs/13). Windows에 있는 WinHTTP를 쓴다.
+//! Fetches one small piece of text from a fixed HTTPS address (for the update check, see docs/update-notice.md). Uses the
+//! WinHTTP that comes with Windows.
 //!
-//! - `winhttp.dll`은 실제로 물어볼 때 불러온다. 확인을 꺼 두면 네트워크 DLL이 올라오지 않는다.
-//! - 쿠키, 자동 로그인, 자동으로 다른 주소로 넘어가기, 연결 유지를 모두 끈다. 넘어가라는 답([`Reply::location`])은 부른 쪽이 판단한다.
-//! - 인증서 확인은 Windows 기본값 그대로(틀리면 실패). 프록시는 Windows 설정을 따른다.
-//! - 부른 스레드를 멈추고 기다리므로 화면 스레드에서 부르지 않는다.
+//! - `winhttp.dll` is loaded when a request is actually made. With the update check turned off, no network DLL is loaded.
+//! - Cookies, automatic sign-in, automatic redirects and keep-alive are all turned off. A redirect reply ([`Reply::location`])
+//!   is judged by the caller.
+//! - Certificate checking is left at the Windows default (a bad certificate fails). The proxy follows the Windows settings.
+//! - It blocks the calling thread while it waits, so do not call it from the UI thread.
 
 use std::time::Duration;
 
-/// 물어볼 서버.
+/// The server to ask.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Site {
     pub host: String,
     pub port: u16,
-    /// 시험용 로컬 서버(암호화 없음). 배포판에는 이 자리가 없다.
+    /// A local server for tests (no encryption). Release builds do not have this field.
     #[cfg(any(test, feature = "plain-http"))]
     pub plain: bool,
 }
@@ -27,7 +29,7 @@ impl Site {
         }
     }
 
-    /// 시험용: `http://127.0.0.1:1234` 또는 `https://localhost:1234`.
+    /// For tests: `http://127.0.0.1:1234` or `https://localhost:1234`.
     #[cfg(any(test, feature = "plain-http"))]
     pub fn parse(url: &str) -> Option<Site> {
         let (scheme, rest) = url.trim_end_matches('/').split_once("://")?;
@@ -42,7 +44,7 @@ impl Site {
         true
     }
 
-    /// 이 서버의 주소가 시작하는 글자. 뒤에 `/`로 시작하는 경로가 붙는다.
+    /// The text that this server's addresses start with. A path beginning with `/` follows it.
     pub fn origin(&self) -> String {
         match (self.secure(), self.port) {
             (true, 443) => format!("https://{}", self.host),
@@ -54,25 +56,25 @@ impl Site {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
-    /// 이름 찾기, 연결, 보내기, 받기 하나하나의 한도.
+    /// The limit for each of name lookup, connecting, sending and receiving.
     pub step: Duration,
-    /// 이 시간이 지나면 다음 걸음을 하지 않는다.
+    /// Once this time has passed, the next step is not taken.
     pub total: Duration,
-    /// 본문이 이보다 길면 버린다.
+    /// A body longer than this is discarded.
     pub body: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reply {
     pub status: u16,
-    /// 다른 주소로 넘어가라는 답이면 그 주소. 따라가지 않는다.
+    /// The address, if the reply says to go to another address. It is not followed.
     pub location: Option<String>,
-    /// 상태가 200일 때만 읽는다.
+    /// Read only when the status is 200.
     pub body: Vec<u8>,
 }
 
-/// `GET <site><path>`. 연결하지 못했거나, 한도를 넘겼거나, `go`가 거짓이 되면 `None`.
-/// 보내는 것은 앱 이름(User-Agent)과 받을 형식(Accept)뿐이다.
+/// `GET <site><path>`. `None` if it could not connect, a limit was exceeded, or `go` became false.
+/// The only things sent are the app name (User-Agent) and the accepted format (Accept).
 pub fn get(site: &Site, path: &str, agent: &str, accept: &str, limits: Limits, go: &dyn Fn() -> bool) -> Option<Reply> {
     imp::get(site, path, agent, accept, limits, go)
 }
@@ -92,13 +94,13 @@ mod imp {
         fn GetProcAddress(module: isize, name: *const u8) -> *const c_void;
     }
 
-    /// `winhttp.dll`에서 쓰는 함수. 이름과 모양은 winhttp.h 그대로.
+    /// The functions used from `winhttp.dll`. Names and signatures are exactly as in winhttp.h.
     macro_rules! winhttp {
         ($($name:ident($($arg:ty),*) -> $ret:ty;)*) => {
             #[allow(non_snake_case)]
             struct WinHttp { $($name: unsafe extern "system" fn($($arg),*) -> $ret,)* }
             impl WinHttp {
-                /// 시스템 폴더에 있는 것만 불러온다. 한 번 불러오면 끝날 때까지 둔다.
+                /// Loads only the one in the system folder. Once loaded, it stays until the process ends.
                 fn load() -> Option<WinHttp> {
                     const LOAD_LIBRARY_SEARCH_SYSTEM32: u32 = 0x800;
                     let dll = wide("winhttp.dll");
@@ -138,7 +140,7 @@ mod imp {
     const OPTION_RECEIVE_RESPONSE_TIMEOUT: u32 = 7;
     const OPTION_DISABLE_FEATURE: u32 = 63;
     const OPTION_SECURE_PROTOCOLS: u32 = 84;
-    /// 쿠키, 넘어가기, 인증, 연결 유지
+    /// cookies, redirects, authentication, keep-alive
     const DISABLE_ALL: u32 = 0x1 | 0x2 | 0x4 | 0x8;
     const TLS_1_2_AND_1_3: u32 = 0x0800 | 0x2000;
     const QUERY_STATUS_NUMBER: u32 = 19 | 0x2000_0000;
@@ -148,7 +150,7 @@ mod imp {
         s.encode_utf16().chain([0]).collect()
     }
 
-    /// 핸들 하나. 떨어뜨리면 닫는다.
+    /// One handle. Closed when dropped.
     struct Handle<'a>(&'a WinHttp, H);
     impl Handle<'_> {
         fn new(w: &WinHttp, h: H) -> Option<Handle<'_>> {
@@ -178,7 +180,7 @@ mod imp {
             if (w.WinHttpSetTimeouts)(session.1, step, step, step, step) == 0 || !session.set(OPTION_RECEIVE_RESPONSE_TIMEOUT, step as u32) {
                 return None;
             }
-            // 이 둘 말고는 쓰지 않는다. Windows가 이 설정을 모르면 기본값(1.2 이상)을 쓴다.
+            // Nothing but these two is used. If Windows does not know this option, it uses its default (1.2 or later).
             session.set(OPTION_SECURE_PROTOCOLS, TLS_1_2_AND_1_3);
             let conn = Handle::new(&w, (w.WinHttpConnect)(session.1, host.as_ptr(), site.port, 0))?;
             let types = [accept.as_ptr(), null()];
@@ -194,7 +196,7 @@ mod imp {
             if (w.WinHttpQueryHeaders)(req.1, QUERY_STATUS_NUMBER, null(), (&mut status as *mut u32).cast(), &mut len, null_mut()) == 0 {
                 return None;
             }
-            // 2048자보다 긴 주소는 읽지 않는다(없는 것과 같다).
+            // An address longer than 2048 characters is not read (the same as having none).
             let mut loc = [0u16; 2048];
             let mut len = std::mem::size_of_val(&loc) as u32;
             let has = (w.WinHttpQueryHeaders)(req.1, QUERY_LOCATION, null(), loc.as_mut_ptr().cast(), &mut len, null_mut()) != 0;
@@ -240,7 +242,7 @@ mod imp {
 
 #[cfg(all(test, windows))]
 mod tests {
-    //! 이 PC 안의 가짜 서버로만 시험한다.
+    //! Tested only against a fake server on this PC.
     use super::*;
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
@@ -249,7 +251,7 @@ mod tests {
 
     const LIMITS: Limits = Limits { step: Duration::from_millis(700), total: Duration::from_millis(1500), body: 1000 };
 
-    /// 연결마다 요청 머리를 읽고 `answer`를 부르는 서버. 받은 요청을 돌려준다.
+    /// A server that reads the request head of every connection and calls `answer`. Returns the requests it received.
     fn server(answer: impl Fn(&mut TcpStream) + Send + 'static) -> (Site, Receiver<String>) {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let site = Site::parse(&format!("http://{}", l.local_addr().unwrap())).unwrap();
@@ -290,7 +292,7 @@ mod tests {
             assert_eq!(lines.remove(0), "GET /a/b HTTP/1.1");
             let host = format!("Host: {}:{}", site.host, site.port);
             lines.retain(|l| !["Accept: text/x", "User-Agent: Agent", host.as_str(), "Connection: Close"].contains(l));
-            assert!(lines.is_empty(), "보내지 말아야 할 것(쿠키 등): {:?}", lines);
+            assert!(lines.is_empty(), "something that must not be sent (cookies and so on): {:?}", lines);
         }
     }
 
@@ -318,15 +320,15 @@ mod tests {
             assert!(t.elapsed() < Duration::from_millis(9500), "{}: {:?}", what, t.elapsed());
         };
         let big = "x".repeat(1001);
-        within("긴 본문", &server(fixed(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{}", big.len(), big))).0);
-        // 길이를 밝히지 않고 끝없이 보내기
+        within("long body", &server(fixed(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{}", big.len(), big))).0);
+        // sending without end and without stating a length
         let endless = |c: &mut TcpStream| {
             let _ = c.write_all(b"HTTP/1.1 200 OK\r\n\r\n");
             while c.write_all(&[b'x'; 200]).is_ok() {}
         };
-        within("끝없는 본문", &server(endless).0);
-        within("답 없음", &server(|_| std::thread::sleep(Duration::from_secs(6))).0);
-        // 한 글자씩 천천히: 걸음마다의 한도에는 안 걸려도 전체 한도에 걸린다
+        within("endless body", &server(endless).0);
+        within("no answer", &server(|_| std::thread::sleep(Duration::from_secs(6))).0);
+        // one character at a time, slowly: it stays within the limit of each step but runs into the total limit
         let drip = |c: &mut TcpStream| {
             let _ = c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 900\r\n\r\n");
             for _ in 0..30 {
@@ -334,10 +336,10 @@ mod tests {
                 let _ = c.write_all(b"x");
             }
         };
-        within("찔끔찔끔", &server(drip).0);
-        within("HTTP가 아님", &server(fixed("\0\0nonsense\r\n\r\n".into())).0);
+        within("a trickle", &server(drip).0);
+        within("not HTTP", &server(fixed("\0\0nonsense\r\n\r\n".into())).0);
         let gone = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-        within("아무도 없음", &Site::parse(&format!("http://{}", gone)).unwrap());
+        within("nobody there", &Site::parse(&format!("http://{}", gone)).unwrap());
     }
 
     #[test]

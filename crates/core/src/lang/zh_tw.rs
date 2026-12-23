@@ -1,8 +1,9 @@
-//! 중국어 번체(대만에서 쓰는 말. 간체를 글자만 바꾼 것이 아니다) 번역 표. 용어는 docs/11-languages.md 6절의 용어표를 따른다.
+//! Traditional Chinese (as used in Taiwan; not Simplified with the characters swapped) translation table. Terms follow the glossary
+//! in docs/translating.md.
 
 use super::Row;
 
-#[rustfmt::skip] // 한 문구에 한 줄
+#[rustfmt::skip] // one string per line
 pub(super) const ROWS: &[Row] = &[
     (", 선택됨", ", selected", "，已選取"),
     (":{} 뒤에는 아무것도 적지 않습니다", ":{} takes nothing after it", ":{} 後面不需要輸入內容"),

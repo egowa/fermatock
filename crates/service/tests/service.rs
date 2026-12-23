@@ -1,4 +1,4 @@
-//! 서비스(core + store) 통합 테스트. 가상 시계 + 임시 파일.
+//! Integration tests of the service (core + store). A virtual clock and temporary files.
 
 use std::path::PathBuf;
 use takt_core::{Action, Mode, Now, Settings, SoundCue, Status};
@@ -31,7 +31,7 @@ fn open(d: &TempDir, c: &ManualClock) -> Service<ManualClock> {
     Service::open(&d.db(), c.clone(), Options::default()).unwrap()
 }
 
-/// 서비스가 저장한 타이머 상태를 파일에서 직접 읽는다.
+/// Reads the timer state saved by the service straight from the file.
 fn saved_remaining(d: &TempDir) -> (String, i64) {
     let c = rusqlite::Connection::open(d.db()).unwrap();
     c.query_row("SELECT status, remaining_ms FROM timer_state WHERE id = 1", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap()
@@ -73,19 +73,19 @@ fn checkpoint_every_30s_while_running_and_wake_schedule() {
     let c = ManualClock::new(T0);
     let mut s = open(&d, &c);
     s.dispatch(Action::Start).unwrap();
-    assert_eq!(s.next_wake_mono(), Some(T0.mono_ms + CHECKPOINT_EVERY_MS), "다음 깨어날 때 = checkpoint");
+    assert_eq!(s.next_wake_mono(), Some(T0.mono_ms + CHECKPOINT_EVERY_MS), "next wake-up = checkpoint");
     c.advance(29_000);
     s.tick();
-    assert_eq!(saved_remaining(&d).1, 25 * MIN, "30초 전에는 저장하지 않음");
+    assert_eq!(saved_remaining(&d).1, 25 * MIN, "nothing is saved before 30 seconds");
     c.advance(1_000);
     s.tick();
     assert_eq!(saved_remaining(&d), ("running".into(), 25 * MIN - 30_000));
-    // 끝나기 직전에는 완료 시각에 깨어난다
+    // Just before the end it wakes at the completion time
     c.advance(25 * MIN - 30_000 - 10_000);
     s.tick();
     assert_eq!(s.next_wake_mono(), Some(c.get().mono_ms + 10_000));
     s.dispatch(Action::Pause).unwrap();
-    assert_eq!(s.next_wake_mono(), None, "Running이 아니면 깨어날 일 없음");
+    assert_eq!(s.next_wake_mono(), None, "nothing to wake for unless Running");
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn completion_is_committed_before_sound_and_only_once() {
     c.advance(25 * MIN);
     let ev = s.tick();
     assert!(ev.contains(&Event::Sound(SoundCue::FocusDone)));
-    assert_eq!(record_count(&d), 1, "소리 사건이 나왔을 때 기록은 이미 파일에 있다");
+    assert_eq!(record_count(&d), 1, "the record is already in the file when the sound event comes out");
     assert_eq!(saved_remaining(&d), ("ready".into(), 5 * MIN));
     for _ in 0..50 {
         c.advance(1_000);
@@ -106,7 +106,7 @@ fn completion_is_committed_before_sound_and_only_once() {
     assert_eq!(record_count(&d), 1);
     let cycle: i64 =
         rusqlite::Connection::open(d.db()).unwrap().query_row("SELECT cycle_count FROM timer_state", [], |r| r.get(0)).unwrap();
-    assert_eq!(cycle, 1, "카운터도 같은 트랜잭션으로");
+    assert_eq!(cycle, 1, "the counter is in the same transaction too");
 }
 
 #[test]
@@ -118,7 +118,7 @@ fn quit_then_reopen_restores_paused_with_same_remaining() {
     c.advance(7 * MIN + 1_234);
     s.shutdown();
     drop(s);
-    c.advance(3 * 60 * MIN); // 꺼져 있던 3시간
+    c.advance(3 * 60 * MIN); // 3 hours while the app was off
     let mut s = open(&d, &c);
     assert!(!s.open_info().recovered_from_running);
     let snap = s.snapshot();
@@ -139,14 +139,14 @@ fn crash_restores_last_checkpoint_as_paused_and_persists_it() {
         c.advance(30_000);
         s.tick();
     }
-    c.advance(20_000); // 마지막 checkpoint 뒤 20초
-    drop(s); // shutdown 없이 사라짐 = 비정상 종료
-    c.advance(10 * MIN); // 다운타임
+    c.advance(20_000); // 20 seconds after the last checkpoint
+    drop(s); // gone without a shutdown = abnormal exit
+    c.advance(10 * MIN); // downtime
     let mut s = open(&d, &c);
     assert!(s.open_info().recovered_from_running);
     let snap = s.snapshot();
-    assert_eq!((snap.status, snap.remaining_ms), (Status::Paused, 25 * MIN - 150_000), "최대 30초만 잃고 다운타임은 불인정");
-    assert_eq!(saved_remaining(&d).0, "paused", "복원 즉시 Paused로 저장");
+    assert_eq!((snap.status, snap.remaining_ms), (Status::Paused, 25 * MIN - 150_000), "at most 30 seconds lost; downtime is not credited");
+    assert_eq!(saved_remaining(&d).0, "paused", "saved as Paused right after the restore");
     assert_eq!(record_count(&d), 0);
 }
 
@@ -162,25 +162,25 @@ fn crash_right_after_completion_does_not_duplicate() {
     drop(s);
     let mut s = open(&d, &c);
     let snap = s.snapshot();
-    assert_eq!((snap.mode, snap.status), (Mode::ShortBreak, Status::Paused), "자동 시작된 휴식이 일시정지로 복원");
+    assert_eq!((snap.mode, snap.status), (Mode::ShortBreak, Status::Paused), "the auto-started break is restored as paused");
     c.advance(10 * MIN);
     s.tick();
-    assert_eq!(record_count(&d), 1, "완료가 다시 기록되지 않음");
+    assert_eq!(record_count(&d), 1, "the completion is not recorded again");
 }
 
 #[test]
 fn virtual_suspend_notice_pauses_and_survives_restart() {
-    // 3-5: platform 통지가 Action으로 들어왔을 때(가상 통지)
+    // When a platform notification arrives as an Action (a virtual notification)
     let d = TempDir::new("suspend");
     let c = ManualClock::new(T0);
     let mut s = open(&d, &c);
     s.dispatch(Action::Start).unwrap();
     c.advance(2 * MIN);
     s.dispatch(Action::SystemSuspend).unwrap();
-    assert_eq!(saved_remaining(&d), ("paused".into(), 23 * MIN), "절전 진입 통지 즉시 저장");
+    assert_eq!(saved_remaining(&d), ("paused".into(), 23 * MIN), "saved immediately on the sleep notification");
     c.sleep(60 * MIN);
     s.dispatch(Action::SystemResume).unwrap();
-    assert_eq!(s.snapshot().status, Status::Paused, "복귀 후에도 일시정지(D-04)");
+    assert_eq!(s.snapshot().status, Status::Paused, "still paused after waking (D-04)");
     drop(s);
     let mut s = open(&d, &c);
     assert_eq!(s.snapshot().remaining_ms, 23 * MIN);
@@ -194,7 +194,7 @@ fn missed_suspend_notice_is_caught_by_safety_net() {
     s.dispatch(Action::Start).unwrap();
     c.advance(MIN);
     s.tick();
-    c.sleep(45 * MIN); // 통지 없이 절전
+    c.sleep(45 * MIN); // sleep without a notification
     c.advance(5_000);
     let ev = s.tick();
     assert!(ev.iter().any(|e| matches!(e, Event::SleepDetected { .. })));
@@ -222,7 +222,7 @@ fn settings_update_persists_and_invalid_is_rejected() {
     let mut s = open(&d, &c);
     let new = Settings { focus_ms: 5 * MIN, ..Settings::default() };
     s.dispatch(Action::UpdateSettings(new.clone())).unwrap();
-    assert_eq!(s.snapshot().remaining_ms, 5 * MIN, "AC-02");
+    assert_eq!(s.snapshot().remaining_ms, 5 * MIN, "the new focus length applies to the ready session");
     assert!(s.dispatch(Action::UpdateSettings(Settings { long_break_interval: 0, ..Settings::default() })).is_err());
     drop(s);
     let s = open(&d, &c);
@@ -236,19 +236,19 @@ fn d02_task_selection_rules_through_service() {
     let mut s = open(&d, &c);
     let a = s.store_mut().add_task("보고서", None, T0.wall_ms).unwrap();
     let b = s.store_mut().add_task("메일", None, T0.wall_ms).unwrap();
-    assert!(s.select_task(Some(999)).is_err(), "없는 할 일");
+    assert!(s.select_task(Some(999)).is_err(), "a task that does not exist");
     s.select_task(Some(a)).unwrap();
     s.dispatch(Action::Start).unwrap();
-    s.set_task_done(a, true).unwrap(); // 도중에 완료 처리 → 선택 풀림
+    s.set_task_done(a, true).unwrap(); // marked completed midway → the selection is cleared
     assert_eq!(s.snapshot().selected_task, None);
-    assert!(s.select_task(Some(a)).is_err(), "완료한 할 일은 고를 수 없음");
+    assert!(s.select_task(Some(a)).is_err(), "a completed task cannot be selected");
     s.select_task(Some(b)).unwrap();
-    s.delete_task(b).unwrap(); // 도중에 삭제 → 선택 풀림
+    s.delete_task(b).unwrap(); // deleted midway → the selection is cleared
     assert_eq!(s.snapshot().selected_task, None);
     c.advance(25 * MIN);
     s.tick();
     let rows = s.store().list_records(true, 10).unwrap();
-    assert_eq!(rows.len(), 1, "미할당으로 기록");
+    assert_eq!(rows.len(), 1, "recorded as unassigned");
 }
 
 #[test]
@@ -276,16 +276,16 @@ fn store_failure_is_reported_and_record_is_retried() {
     let mut s = open(&d, &c);
     s.store().set_busy_timeout(50).unwrap();
     s.dispatch(Action::Start).unwrap();
-    // 다른 연결이 쓰기를 잡고 있는 동안 완료가 일어난다.
+    // The completion happens while another connection holds the write lock.
     let blocker = rusqlite::Connection::open(d.db()).unwrap();
     blocker.execute_batch("BEGIN EXCLUSIVE;").unwrap();
     c.advance(25 * MIN);
     let ev = s.tick();
-    assert!(ev.iter().any(|e| matches!(e, Event::StoreError(_))), "무음 실패 금지: {:?}", ev);
+    assert!(ev.iter().any(|e| matches!(e, Event::StoreError(_))), "a failure must not be silent: {:?}", ev);
     assert!(s.snapshot().store_error.is_some());
     blocker.execute_batch("ROLLBACK;").unwrap();
     drop(blocker);
-    s.dispatch(Action::Start).unwrap(); // 다음 저장 때 밀린 기록을 함께 넣는다
+    s.dispatch(Action::Start).unwrap(); // the next save writes the pending record along with it
     assert_eq!(record_count(&d), 1);
     assert!(s.snapshot().store_error.is_none());
 }
@@ -300,7 +300,7 @@ fn daily_backup_on_open() {
     assert!(s.open_info().backup_made.is_some());
     drop(s);
     let s = Service::open(&d.db(), c.clone(), opts).unwrap();
-    assert!(s.open_info().backup_made.is_none(), "그날 두 번째 실행은 백업하지 않음");
+    assert!(s.open_info().backup_made.is_none(), "the second start of the day makes no backup");
     assert!(dir.join("takt-2026-12-21.db").exists());
 }
 
@@ -319,7 +319,7 @@ fn c6_record_assignment_does_not_touch_cycle() {
     assert_eq!(s.snapshot().cycle_count, 1);
 }
 
-/// 손상 파일을 격리하고 새로 시작한 날에는 백업하지 않는다(빈 파일이 옛 백업을 밀어내지 않게).
+/// No backup on the day a damaged file was quarantined and the app started fresh (so that the empty file does not push out an old backup).
 #[test]
 fn no_backup_right_after_quarantine() {
     let d = TempDir::new("quarantine-backup");

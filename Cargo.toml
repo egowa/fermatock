@@ -13,10 +13,11 @@ takt-core = { path = "crates/core" }
 takt-store = { path = "crates/store" }
 takt-platform = { path = "crates/platform" }
 takt-service = { path = "crates/service" }
-# 외부 크레이트. 버전을 고정한다(올릴 때는 docs/05-stage3-core.md·06-stage4-ui.md의 크레이트 표를 고친다).
+# External crates. Versions are pinned.
 rusqlite = { version = "=0.44.0", features = ["bundled"] }
-# 화면(4단계, D-11). 1.19.1에 고정: 한글 조합 유실(#10861) 우회가 불안정 API(unstable-winit-030)에 기댄다.
-# 올릴 때마다 한글 입력 시험을 다시 돌린다. system-tray를 빼면 트레이가 오류 없이 사라진다(04 문서 5절).
+# The interface (D-11). Pinned to 1.19.1: the workaround for lost Hangul composition (slint-ui/slint#10861) relies on an
+# unstable API (unstable-winit-030). Run the Korean input test again after every upgrade (tools/test_ime.py).
+# Without the system-tray feature the tray icon silently does not appear.
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "accessibility", "system-tray", "unstable-winit-030"] }
 slint-build = "=1.19.1"
 winresource = "=0.1.34"

@@ -1,9 +1,9 @@
-"""5단계 화면 그림: 테마·키 도움말·설정·키보드 커서·확인 질문. 자기 창만 찍는다(PrintWindow).
+"""Screenshots: themes, key help, Settings, the keyboard cursor, a confirmation prompt. Captures only its own window (PrintWindow).
 
-임시 데이터 폴더로 띄우고, 키가 필요한 그림은 앱 창에만 키 메시지를 넣는다(test_keyboard.py와 같은 방법).
-찍은 뒤 띄운 앱만 끝낸다.
+Starts the app with a temporary data folder; for shots that need keys, key messages are posted only to the app window
+(the same method as test_keyboard.py). After capturing, it ends only the app it started.
 
-    py -3 tools/shots_themes.py <fermatock.exe> <출력 폴더>
+    py -3 tools/shots_themes.py <fermatock.exe> <output folder>
 """
 import sys, time
 from pathlib import Path
@@ -16,7 +16,7 @@ sl = kt.sl
 
 
 def crop_frame(hwnd, path):
-    """보이지 않는 크기 조절 테두리(검게 찍힌다)를 잘라 낸다(tools/shots.py와 같음)."""
+    """Crops off the invisible resize border (it is captured as black)."""
     import ctypes
     from ctypes import wintypes as wt
     from PIL import Image
@@ -48,13 +48,13 @@ def main():
     Path(out).mkdir(parents=True, exist_ok=True)
     shot(exe, out, "main-light", ["--demo", "--theme", "light"])
     shot(exe, out, "main-dark", ["--demo", "--theme", "dark"])
-    # 키보드 사용 중: j 두 번(커서 줄 테두리), 선택 줄(왼쪽 막대)과 다른 모양
+    # Keyboard in use: j twice (outline on the cursor row), which looks different from the selected row (bar on the left)
     shot(exe, out, "keyboard-cursor", ["--demo", "--theme", "light"], keys=("j", "j"))
     shot(exe, out, "help", ["--demo", "--theme", "light", "--help-screen"])
     shot(exe, out, "help-dark", ["--demo", "--theme", "dark", "--help-screen"])
     shot(exe, out, "settings-light", ["--demo", "--theme", "light", "--page", "2"])
     shot(exe, out, "settings-dark", ["--demo", "--theme", "dark", "--page", "2"])
-    # r → 확인 질문, 포커스는 "계속하기"(키를 쓴 뒤라 테두리가 보인다)
+    # r → confirmation prompt with the keyboard focus on "Keep going" (the outline shows because a key was used)
     shot(exe, out, "confirm-keyboard", ["--demo", "--theme", "light"], keys=("Space", "r"))
 
 

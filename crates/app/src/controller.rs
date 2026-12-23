@@ -1,12 +1,12 @@
-//! 화면 동작 로직(4-2~4-4, 5단계). Slint와 무관하다: 화면은 [`Cmd`]를 보내고 [`View`]를 그리기만 한다.
+//! Interface logic. It does not depend on Slint: the UI only sends [`Cmd`]s and draws the [`View`].
 //!
-//! - 타이머 규칙은 takt-service(core)가 정한다. 여기서는 화면에만 있는 상태를 다룬다:
-//!   확인 질문(P-03), 실행 취소 한 칸, 완료 항목 접기, 기록 화면 필터, 안내 문구, 첫 닫기 안내,
-//!   키보드 커서(01 문서 3.2절), 키 도움말, 화면 설정(테마·Vim·닫기·알림음·색), 울릴 소리,
-//!   플로팅 타이머를 보일지(6-1), 명령어 팔레트(6-2), 기록 화면의 커서와 할 일 고르기, 설정 화면의 커서,
-//!   확인 질문에서 고른 단추(docs/15-keyboard-only.md).
-//! - 키는 [`crate::keymap`]이 동작으로 바꾸고, [`Controller::key`]가 그 동작을 마우스와 같은 [`Cmd`]로 보낸다(NFR-03).
-//! - 화면을 Tauri로 바꾸더라도 이 모듈은 그대로 쓴다(D-11의 조건).
+//! - The timer rules are set by takt-service (core). This module handles the state that exists only in the UI:
+//!   the confirmation prompt (P-03), the single undo slot, collapsing completed items, the History filter, notices, the first-close
+//!   hint, the keyboard cursor (docs/behavior.md), the key help, interface settings (theme, Vim, close, sound, colors), the sound to
+//!   play, whether to show the floating timer, the command palette, the History cursor and task picker, the Settings cursor, and the
+//!   button selected in the confirmation prompt (docs/keyboard.md).
+//! - [`crate::keymap`] turns keys into actions, and [`Controller::key`] sends those actions as the same [`Cmd`]s as the mouse.
+//! - This module stays as it is even if the UI is rewritten with Tauri (the condition of D-11).
 
 use crate::colors::{Rgb, Target};
 use crate::command::{self, Command};
@@ -24,156 +24,157 @@ use takt_platform::sound::{ClickKey, Voice};
 use takt_service::{Clock, Event, OpenInfo, Service, ServiceError};
 use takt_store::{RecordRow, StoreError, Task};
 
-/// 실행 취소를 받는 시간(01 문서 1.5절 "몇 초간").
+/// How long an undo is accepted ("for a few seconds" in docs/behavior.md).
 pub const UNDO_MS: i64 = 10_000;
-/// 기록 화면에 한 번에 보여 주는 줄 수.
+/// Number of rows the History screen shows at once.
 pub const RECORD_LIMIT: usize = 300;
-/// 설정 키(settings 표, 스키마 변경 없음).
+/// Settings keys (the settings table; no schema change).
 pub const K_CLOSE_HINT_SHOWN: &str = "ui.close_hint_shown";
-/// 플로팅 창의 마지막 자리([`FloatPlace::to_setting`]).
+/// Last position of the floating window ([`FloatPlace::to_setting`]).
 pub const K_FLOAT_PLACE: &str = "float.place";
 
-/// 화면이 보내는 동작. 마우스·키·트레이가 모두 이것 하나로 바뀐다(NFR-03).
+/// An action sent by the UI. Mouse, keys and tray all turn into this one type.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Cmd {
-    // 타이머(4-2)
+    // Timer
     Toggle,
     Reset,
-    /// 화면의 시작·초기화 단추를 누름(마우스, 또는 그 단추의 키 Space·Ctrl+R·r): Toggle·Reset과 같고 클릭음이 난다.
-    /// 트레이 메뉴는 `Toggle`을 쓴다(단추를 누른 것이 아니라 소리 없음).
+    /// The start or reset button on screen was pressed (with the mouse, or with that button's key: Space, Ctrl+R, r): the same as
+    /// Toggle and Reset, plus the click sound. The tray menu uses `Toggle` (no button was pressed, so there is no sound).
     Press(ClickKey),
     SwitchMode(Mode),
-    /// D-06: 이번 세션 길이를 분 단위로 더하고 뺀다(Ready에서만).
+    /// D-06: adds or subtracts minutes from this session's length (in Ready only).
     AdjustLength(i64),
-    /// 이번 세션 길이를 기본값으로.
+    /// This session's length back to the default.
     DefaultLength,
     ResetCycle,
     ConfirmYes,
     ConfirmNo,
-    // 할 일(4-3)
+    // Tasks
     AddTask(String),
-    /// 수정 시작·끝. 끝은 `SaveEdit` 또는 `CancelEdit`.
+    /// Start and end of an edit. The end is `SaveEdit` or `CancelEdit`.
     BeginEdit(i64),
     SaveEdit { title: String },
     CancelEdit,
-    /// 수정 중 예상 세션 수 조정(+1/-1). 0이면 "예상 없음".
+    /// Adjusts the estimated sessions while editing (+1/-1). 0 means "no estimate".
     EditEstimate(i64),
     SetDone(i64, bool),
     DeleteTask(i64),
     MoveTask { id: i64, up: bool },
-    /// 할 일 줄을 누름: 이번 세션 대상으로 선택하거나, 이미 선택돼 있으면 해제.
+    /// A task row was clicked: selects it as this session's task, or deselects it if it is already selected.
     ClickTask(i64),
     ShowDone(bool),
     Undo,
-    // 기록(4-4)
+    // History
     Page(Page),
     RecordFilter { unassigned_only: bool },
     AssignRecord { record: i64, task: Option<i64> },
     DeleteRecord(i64),
-    /// 기록 하나를 붙일 할 일을 고르는 목록 열기(마우스의 "할당" 단추, 키의 Enter).
+    /// Opens the list for choosing the task to assign a record to (the "Assign" button with the mouse, Enter with the keys).
     AssignOpen(i64),
-    /// 열린 목록의 한 줄을 골라 붙인다(마우스).
+    /// Chooses a row of the open list and assigns the record to it (mouse).
     AssignChoose(usize),
     AssignClose,
-    /// 키보드 커서를 기록 하나에 둔다.
+    /// Puts the keyboard cursor on a record.
     SetRecordCursor(i64),
-    // 설정(AC-02, AC-08에 필요한 최소)
+    // Settings (the minimum the acceptance checks need)
     SettingLength { mode: Mode, delta_min: i64 },
     SettingInterval(i64),
     SettingAutoBreaks(bool),
     SettingAutoFocus(bool),
-    // 그 밖
+    // Other
     DismissNotice,
-    /// 창 닫기(X). 첫 번째는 안내만 보이고 창을 둔다.
+    /// Closing the window (X). The first time only shows the hint and keeps the window.
     CloseRequested,
-    /// 손상 파일을 격리한 뒤 최근 백업에서 되살리기(누를 때만).
+    /// Restores from the latest backup after a damaged file was quarantined (only when pressed).
     RestoreBackup,
-    // 5단계: 키보드 커서, 키 도움말, 화면 설정
-    /// 키보드 커서를 할 일 하나에 둔다(마우스로 줄을 누를 때도).
+    // Keyboard cursor, key help, interface settings
+    /// Puts the keyboard cursor on a task (also when a row is clicked with the mouse).
     SetCursor(i64),
     Help(bool),
-    /// 입력 칸에서 Esc. Vim이면 확정하고 나가고(빈 칸이면 취소), 아니면 수정을 취소한다(01 문서 3.4절).
+    /// Esc in a text field. With Vim keys it commits and leaves (cancels if the field is empty); otherwise it cancels the edit
+    /// (docs/behavior.md).
     EscapeInput { editing: bool, text: String },
     SetTheme(ThemePref),
-    /// 화면 언어. `None`이면 시스템 언어를 따른다.
+    /// Interface language. `None` follows the system language.
     SetLang(Option<Lang>),
-    /// 언어 고르기를 한 칸씩: 시스템 → 가진 언어들 → 다시 시스템.
+    /// Steps the language choice by one: system → the available languages → back to system.
     LangBy(i32),
     SetVim(bool),
     SetCloseAction(CloseAction),
     SetSoundOn(bool),
-    /// 음량을 한 칸(10%) 올리거나 내린다.
+    /// Raises or lowers the volume by one step (10%).
     Volume(i64),
     SetVoice { cue: SoundCue, voice: Voice },
-    /// 음색을 한 칸씩(끝에서 처음으로 돈다).
+    /// Steps the voice by one (wraps around from the end to the start).
     VoiceBy { cue: SoundCue, delta: i32 },
-    /// 미리 듣기: 고른 음색을 지금 음량으로 한 번(소리를 꺼 두었어도).
+    /// Preview: plays the chosen voice once at the current volume (even when sound is turned off).
     PreviewSound(SoundCue),
-    /// 시작·초기화 단추 클릭음 켜고 끄기(기본 켜짐).
+    /// Turns the click sound of the start and reset buttons on or off (on by default).
     SetClickOn(bool),
-    // 6단계
-    /// 플로팅 타이머 켜고 끄기(메인 화면·트레이·키).
+    // Floating timer, command palette, custom colors, start with Windows, Discord
+    /// Turns the floating timer on or off (main window, tray, key).
     ToggleFloat,
-    /// 최소화하거나 닫으면 플로팅 타이머를 띄울지.
+    /// Whether to show the floating timer when the window is minimized or closed.
     SetFloatAuto(bool),
-    /// 명령어 팔레트 열고 닫기.
+    /// Opens or closes the command palette.
     Palette(bool),
-    /// 팔레트에 적은 글자가 바뀜.
+    /// The text typed in the palette changed.
     PaletteEdit(String),
-    /// 팔레트 목록에서 위아래로.
+    /// Up or down in the palette list.
     PaletteMove(i64),
-    /// 팔레트 목록의 한 줄(Tab, 마우스)을 입력 칸에 채운다. 뒤에 적을 것이 없는 명령을 누르면 바로 실행한다.
+    /// Fills the input field with a row of the palette list (Tab, mouse). Clicking a command that takes nothing after it runs it at once.
     PalettePick { index: Option<usize>, run: bool },
-    /// 팔레트에서 Enter.
+    /// Enter in the palette.
     PaletteRun(String),
-    /// 사용자 정의 색. `None`이면 그 색만 기본으로.
+    /// User-defined color. `None` puts only that color back to the default.
     SetColor { target: Target, color: Option<Rgb> },
-    /// 적은 색 값(`#2f6b5b`).
+    /// A typed color code (`#2f6b5b`).
     SetColorText { target: Target, text: String },
     ResetColors,
-    /// 설정 화면에서 색을 바꿀 대상 고르기.
+    /// Chooses which color to change on the Settings screen.
     ColorTarget(Target),
-    /// 설정 화면의 키보드 커서를 한 줄에 둔다(그 줄이 Tab으로 포커스를 받았을 때).
+    /// Puts the keyboard cursor of the Settings screen on a row (when that row got keyboard focus through Tab).
     SettingCursor(SettingRow),
-    /// 로그인할 때 자동 실행(레지스트리, 6-4).
+    /// Start with Windows at sign-in (registry).
     SetAutostart(bool),
-    /// Discord에 타이머 상태 보이기.
+    /// Show the timer status on Discord.
     SetDiscord(bool),
-    // 새 버전 알림
+    // Update notice
     SetUpdateCheck(bool),
-    /// 지금 확인. 확인을 꺼 두었으면 아무 일도 하지 않는다.
+    /// Check now. Does nothing when the update check is turned off.
     CheckUpdate,
-    /// 알리고 있는 버전 건너뛰기.
+    /// Skip the version that is being announced.
     SkipUpdate,
 }
 
-/// 키 하나를 처리한 뒤 화면이 할 일.
+/// What the UI does after a key was handled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyOutcome {
-    /// 쓰지 않는 키(화면이 Tab 이동 등에 쓴다).
+    /// A key that is not used (the UI uses it for Tab navigation and the like).
     Ignored,
-    /// 처리했다. 포커스는 그대로.
+    /// Handled. Keyboard focus stays where it is.
     Handled,
-    /// 처리했다. 키보드 포커스를 목록(Normal)으로 옮긴다(단추에 있던 포커스 때문에 Enter가 엇갈리지 않게).
+    /// Handled. Keyboard focus moves to the list (Normal), so that focus left on a button does not send Enter to the wrong place.
     Refocus,
-    /// 할 일 추가 칸으로.
+    /// To the add-task field.
     FocusAdd,
-    /// 수정 칸으로(수정 시작).
+    /// To the edit field (starts editing).
     FocusEdit,
-    /// 명령어 팔레트의 입력 칸으로.
+    /// To the input field of the command palette.
     FocusPalette,
-    /// 설정의 색 값 칸으로.
+    /// To the color code field in Settings.
     FocusColor,
-    /// 새 버전의 릴리스 페이지를 연다(브라우저를 부르는 일은 화면이 한다).
+    /// Opens the release page of the new version (calling the browser is the UI's job).
     OpenRelease,
-    /// 긴 화면(키 도움말, 앱 정보)을 위아래로 민다. 줄 수, 크면 맨 끝까지.
+    /// Scrolls a long screen (key help, About) up or down. The number of rows; a large number goes all the way to the end.
     Scroll(i32),
 }
 
-/// 설정 화면의 한 줄(키보드 커서가 서는 자리). 화면에 보이는 순서대로다.
+/// One row of the Settings screen (a place where the keyboard cursor stops). In the order shown on screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum SettingRow {
-    /// 새 버전 알림(있을 때만): 릴리스 페이지 열기, 건너뛰기.
+    /// Update notice (only when there is one): open the release page, skip.
     UpdateFound,
     #[default]
     FocusLen,
@@ -197,7 +198,7 @@ pub enum SettingRow {
     Click,
     ColorTarget,
     ColorPreset,
-    /// 색 값 칸, 이 색만 기본으로.
+    /// The color code field, and putting only this color back to the default.
     ColorValue,
     ColorReset,
     UpdateCheck,
@@ -236,7 +237,7 @@ impl SettingRow {
         SettingRow::About,
     ];
 
-    /// 한 줄에 단추가 여럿이면 그 수(좌우로 단추를 옮기고 Enter로 누른다). 값이 있는 줄은 1.
+    /// The number of buttons when a row has several (left/right move between the buttons, Enter presses one). 1 for a row with a value.
     fn buttons(self) -> usize {
         match self {
             SettingRow::UpdateFound | SettingRow::ColorValue => 2,
@@ -245,26 +246,26 @@ impl SettingRow {
     }
 }
 
-/// 설정 화면의 키보드 커서.
+/// Keyboard cursor of the Settings screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct SettingView {
     pub row: SettingRow,
-    /// 단추가 여럿인 줄에서 고른 단추.
+    /// The button selected in a row with several buttons.
     pub button: usize,
-    /// 색을 바꿀 대상.
+    /// Which color to change.
     pub color_target: Target,
-    /// 색 견본 줄에서 고른 견본.
+    /// The swatch selected in the color swatch row.
     pub preset: usize,
 }
 
-/// 단추 클릭음 하나.
+/// One button click sound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClickRequest {
     pub key: ClickKey,
     pub volume: u32,
 }
 
-/// 울릴 소리 하나.
+/// One sound to play.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SoundRequest {
     pub voice: Voice,
@@ -278,34 +279,34 @@ pub enum Page {
     Tasks,
     Records,
     Settings,
-    /// 앱 정보(7단계): 버전, 저장 폴더, 라이선스.
+    /// About the app: version, data folder, license.
     About,
 }
 
-/// 창 닫기를 어떻게 할지.
+/// What to do when the window is closed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CloseOutcome {
-    /// 첫 닫기: 안내를 보이고 창은 그대로.
+    /// First close: show the hint and keep the window.
     ShowHint,
-    /// 트레이로 숨김.
+    /// Hide to the tray.
     Hide,
-    /// 끝냄("닫으면 종료" 설정, P-12). 진행 중이면 일시정지로 저장한다(AC-10).
+    /// Quit (the "Closing the window quits the app" setting, P-12). A running session is saved as paused.
     Quit,
 }
 
-/// 열려 있는 명령어 팔레트.
+/// The open command palette.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 struct Palette {
     input: String,
-    /// ↑↓로 고른 줄. 고르지 않았으면 적은 글자대로 실행한다.
+    /// The row selected with ↑↓. With no selection, the typed text is run as it is.
     pick: Option<usize>,
     error: String,
 }
 
-/// 팔레트 목록 한 줄.
+/// One row of the palette list.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct PaletteRow {
-    /// ":timer 분"
+    /// ":timer min"
     pub usage: String,
     pub help: String,
     pub picked: bool,
@@ -321,37 +322,37 @@ pub struct PaletteView {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct PendingConfirm {
     action: Action,
-    /// 물을 때의 세션. 그 사이 세션이 끝났거나 바뀌었으면 버리지 않는다.
+    /// The session at the time of asking. If that session ended or changed in the meantime, nothing is discarded.
     session_id: Option<String>,
-    /// 키로 고른 단추가 "버리기"인지. 물을 때는 안전한 쪽("계속하기")이다.
+    /// Whether the button selected with the keys is "Discard". At the time of asking it is the safe one ("Keep going").
     discard: bool,
 }
 
-/// 기록 하나를 붙일 할 일을 고르는 중.
+/// Choosing the task to assign a record to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Assign {
     record: i64,
     pick: usize,
 }
 
-/// 할 일 고르기 목록의 한 줄.
+/// One row of the task picker list.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct AssignRow {
     pub title: String,
     pub picked: bool,
-    /// "할당 해제" 줄.
+    /// The "Unassign" row.
     pub unassign: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct AssignView {
     pub record: i64,
-    /// 어느 기록인지("오늘 14:00 · 25분").
+    /// Which record it is ("Today 14:00 · 25 min").
     pub title: String,
     pub rows: Vec<AssignRow>,
 }
 
-/// 할 일 목록에서 "완료한 할 일 보기" 단추의 커서 자리(할 일 id는 1부터다).
+/// Cursor position of the "Show completed tasks" button in the task list (task ids start at 1).
 pub const DONE_TOGGLE: i64 = -1;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -384,7 +385,7 @@ pub struct TaskRow {
     pub time: String,
     pub can_up: bool,
     pub can_down: bool,
-    /// 키보드 커서가 이 줄에 있다(선택과 다른 모양으로 그린다, 01 문서 3.2절).
+    /// The keyboard cursor is on this row (drawn differently from the selection, docs/behavior.md).
     pub cursor: bool,
 }
 
@@ -395,7 +396,7 @@ pub struct RecordView {
     pub length: String,
     pub task_id: Option<i64>,
     pub task_title: String,
-    /// 키보드 커서가 이 줄에 있다.
+    /// The keyboard cursor is on this row.
     pub cursor: bool,
 }
 
@@ -405,7 +406,7 @@ pub struct Choice {
     pub title: String,
 }
 
-/// 화면이 그리는 것 전부(한 번에 계산).
+/// Everything the UI draws (computed in one go).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct View {
     pub mode: Mode,
@@ -428,36 +429,36 @@ pub struct View {
     pub unassigned_only: bool,
     pub unassigned_count: usize,
     pub choices: Vec<Choice>,
-    /// 기록을 붙일 할 일을 고르는 중이면 그 목록.
+    /// The list, while the task to assign a record to is being chosen.
     pub assign: Option<AssignView>,
-    /// 키보드 커서가 "완료한 할 일 보기" 단추에 있다.
+    /// The keyboard cursor is on the "Show completed tasks" button.
     pub done_toggle_cursor: bool,
-    /// 설정 화면의 키보드 커서(설정 화면일 때만).
+    /// Keyboard cursor of the Settings screen (on the Settings screen only).
     pub setting: Option<SettingView>,
     pub confirm: Option<String>,
-    /// 확인 질문에서 키로 고른 단추가 "버리기"인지.
+    /// Whether the button selected with the keys in the confirmation prompt is "Discard".
     pub confirm_discard: bool,
     pub undo: Option<String>,
     pub notice: Option<String>,
-    /// 되살리기 버튼 글자("백업(2026-12-20)에서 되살리기"). 손상 격리 뒤 백업이 있을 때만.
+    /// Text of the restore button ("Restore backup (2026-12-20)"). Only when there is a backup after a damaged file was quarantined.
     pub restore_offer: Option<String>,
     pub settings: Settings,
     pub title: String,
     pub tray_tip: String,
     pub tray_status: String,
     pub prefs: Prefs,
-    /// 키 도움말을 보이는 중이면 그 줄들(keymap 표에서 만든다).
+    /// The rows of the key help while it is shown (built from the keymap table).
     pub help: Option<Vec<keymap::HelpRow>>,
     pub palette: Option<PaletteView>,
-    /// 플로팅 타이머를 보일 때인지.
+    /// Whether the floating timer is to be shown now.
     pub float_visible: bool,
-    /// 자동 실행이 켜져 있는지. 설정 화면이 아니거나 이 실행에서 다룰 수 없으면 `None`.
+    /// Whether start with Windows is on. `None` outside the Settings screen or when this run cannot manage it.
     pub autostart: Option<bool>,
-    /// 새 버전 알림. 이 실행에서 다룰 수 없으면 `None`.
+    /// Update notice. `None` when this run cannot manage it.
     pub update: Option<UpdateView>,
 }
 
-/// 초마다 바뀌는 부분만(창이 보일 때 1초마다 그린다. 저장 파일을 읽지 않는다).
+/// Only the parts that change every second (drawn once a second while the window is visible; does not read the database file).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TimerView {
     pub status: Status,
@@ -467,7 +468,7 @@ pub struct TimerView {
     pub tray_status: String,
 }
 
-/// 현지 시각 변환(시험에서는 고정 시간대로 바꿔 끼운다).
+/// Conversion to local time (tests swap in a fixed time zone).
 pub type ToLocal = fn(i64) -> takt_platform::LocalTime;
 
 pub struct Controller<C: Clock + Clone> {
@@ -475,7 +476,7 @@ pub struct Controller<C: Clock + Clone> {
     db_path: PathBuf,
     clock: C,
     opts: takt_service::Options,
-    /// 손상 격리 뒤 제안할 백업 파일.
+    /// The backup file to offer after a damaged file was quarantined.
     restore_offer: Option<PathBuf>,
     to_local: ToLocal,
     page: Page,
@@ -485,36 +486,38 @@ pub struct Controller<C: Clock + Clone> {
     undo: Option<UndoSlot>,
     edit: Option<Edit>,
     notices: Vec<Notice>,
-    /// 마지막 동작이 오류 없이 끝났는지(입력 칸 비우기 등에 쓴다).
+    /// Whether the last action finished without an error (used for clearing the text field and the like).
     pub last_ok: bool,
-    /// 화면 밖에서 완료가 일어났다(트레이 아이콘 모양 바꾸기, D-08). 창을 보이거나 시작하면 지운다.
+    /// A session completed while the window was not shown (changes the tray icon, D-08). Cleared when the window is shown or a
+    /// session starts.
     pub completed_unseen: bool,
     prefs: Prefs,
     keys: Keymap,
     cursor: Option<i64>,
     help: bool,
-    /// 울릴 소리(화면이 꺼내 간다). 한 번에 하나: 같은 처리에서 여러 완료가 나와도 마지막 것만(AC-18).
+    /// The sound to play (the UI takes it). One at a time: when one pass produces several completions, only the last one.
     sound: Option<SoundRequest>,
-    /// 단추 클릭음(화면이 꺼내 간다).
+    /// Button click sound (the UI takes it).
     click: Option<ClickRequest>,
-    /// 방금 누른 시작·초기화 단추(소리 설정과 무관). 키로 눌렀으면 화면이 그 단추를 잠깐 눌린 모양으로 보인다.
+    /// The start or reset button that was just pressed (regardless of the sound settings). When it was pressed with a key, the UI
+    /// shows that button pressed for a moment.
     pressed: Option<ClickKey>,
-    /// 메인 창이 최소화됐거나 닫혀 트레이에 있다(화면이 알려 준다). `--tray`로 시작한 것은 아니다.
+    /// The main window is minimized, or closed to the tray (the UI reports it). Starting with `--tray` does not count.
     main_away: bool,
-    /// 저절로 뜬 플로팅 창을 껐다. 메인 창이 돌아오면 잊는다.
+    /// The floating window that appeared by itself was turned off. Forgotten when the main window comes back.
     float_dismissed: bool,
     palette: Option<Palette>,
-    /// 팔레트에서 `:quit`을 실행했다(화면이 꺼내 가서 끝낸다).
+    /// `:quit` was run in the palette (the UI takes it and quits).
     quit_requested: bool,
     autostart: Option<Autostart>,
     updates: Updates,
-    /// 기록 화면의 키보드 커서(기록 id).
+    /// Keyboard cursor of the History screen (record id).
     record_cursor: Option<i64>,
     assign: Option<Assign>,
-    /// 마지막으로 기록을 붙인 할 일. 다음에 고를 때 그 줄에서 시작한다(같은 할 일에 잇달아 붙이기 쉽게).
+    /// The task a record was last assigned to. The next choice starts at that row (easy to assign record after record to one task).
     last_assigned: Option<i64>,
     setting: SettingView,
-    /// Discord 설정을 이 실행에서 다룰 수 있는지(화면이 알려 준다).
+    /// Whether this run can manage the Discord setting (the UI reports it).
     discord_known: bool,
 }
 
@@ -564,12 +567,12 @@ impl<C: Clock + Clone> Controller<C> {
         if info.report.quarantined.is_some() {
             c.restore_offer = c.latest_backup();
         }
-        // 실행 취소 기간이 지난 삭제 표시는 지금 정리한다(지난 실행에서 남은 것).
+        // Deletion marks whose undo period is over are cleaned up now (left from the previous run).
         c.purge_deleted();
         Ok(c)
     }
 
-    /// 백업 폴더에서 가장 최근 백업(`takt-YYYY-MM-DD.db`).
+    /// The most recent backup in the backup folder (`takt-YYYY-MM-DD.db`).
     fn latest_backup(&self) -> Option<PathBuf> {
         let (dir, _) = self.opts.backup.as_ref()?;
         let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
@@ -581,13 +584,13 @@ impl<C: Clock + Clone> Controller<C> {
         v.pop()
     }
 
-    /// 최근 백업에서 되살린다. 지금 파일은 `takt.before-restore-<ms>.db`로 보관한다(D-15).
-    /// 백업이 망가져 있으면 아무것도 바꾸지 않고 오류를 돌려준다.
+    /// Restores from the latest backup. The current file is kept as `takt.before-restore-<ms>.db` (D-15).
+    /// If the backup is damaged, nothing is changed and an error is returned.
     fn restore_backup(&mut self) -> Result<(), String> {
         let Some(backup) = self.restore_offer.clone() else { return Ok(()) };
         let dir = self.db_path.parent().map(Path::to_path_buf).unwrap_or_default();
         let wall = self.svc.now().wall_ms;
-        // 1) 백업이 열리는지 사본으로 먼저 확인한다(원본 백업은 건드리지 않음).
+        // 1) Check on a copy first that the backup opens (the original backup is not touched).
         let check = dir.join(format!("takt.restore-check-{}.db", wall));
         std::fs::copy(&backup, &check).map_err(|e| text::restore_failed(&e.to_string()))?;
         let ok = match takt_store::Store::open(&check) {
@@ -599,12 +602,12 @@ impl<C: Clock + Clone> Controller<C> {
             self.restore_offer = None;
             return Err(text::restore_failed(text::bad_backup()));
         }
-        // 2) 지금 파일을 닫는다(잠깐 빈 임시 파일로 바꿔 끼움).
+        // 2) Close the current file (swap in an empty temporary file for a moment).
         let scratch = dir.join(format!("takt.scratch-{}.db", wall));
         let tmp = Service::open(&scratch, self.clock.clone(), takt_service::Options::default()).map_err(|e| text::restore_failed(&e.to_string()))?;
         let old = std::mem::replace(&mut self.svc, tmp);
         drop(old);
-        // 3) 지금 파일 보관 → 백업 복사 → 다시 열기
+        // 3) Keep the current file → copy the backup → open again
         let kept = dir.join(format!("takt.before-restore-{}.db", wall));
         let moved = std::fs::rename(&self.db_path, &kept);
         for side in ["-wal", "-shm"] {
@@ -623,7 +626,7 @@ impl<C: Clock + Clone> Controller<C> {
                 Ok(())
             }
             Err(e) => {
-                // 실패: 보관한 파일을 되돌려 놓고 다시 연다.
+                // Failed: put the kept file back and open it again.
                 if kept.exists() {
                     remove_db_files(&self.db_path);
                     let _ = std::fs::rename(&kept, &self.db_path);
@@ -653,39 +656,41 @@ impl<C: Clock + Clone> Controller<C> {
         result
     }
 
-    /// 고른 언어로 문구를 만든다. "시스템"이면 실행 파일이 정한다(여기서는 시스템 설정을 읽지 않는다).
+    /// Makes strings in the chosen language. With "System" the executable decides (the system settings are not read here).
     fn apply_lang(&self) {
         if let Some(l) = self.prefs.lang {
             takt_core::lang::set(l);
         }
     }
 
-    /// 자동 실행 항목을 정한다(실행 파일이 시작할 때 한 번). 정하지 않으면 설정이 보이지 않는다.
+    /// Sets the autostart entry (once, when the executable starts). If it is not set, the setting is not shown.
     pub fn set_autostart_entry(&mut self, entry: Option<Autostart>) {
         self.autostart = entry;
     }
 
-    /// Discord 설정을 다룰 수 있다고 알린다(실행 파일이 시작할 때 한 번). 부르지 않으면 설정의 그 줄에 커서가 서지 않는다.
+    /// Reports that the Discord setting can be managed (once, when the executable starts). If this is not called, the cursor does not
+    /// stop on that Settings row.
     pub fn set_discord_known(&mut self, known: bool) {
         self.discord_known = known;
     }
 
-    /// 새 버전을 물을 수 있게 한다(실행 파일이 시작할 때 한 번). 부르지 않으면 설정이 보이지 않고 묻지도 않는다.
+    /// Makes update checks possible (once, when the executable starts). If this is not called, the setting is not shown and no check
+    /// is made.
     pub fn enable_updates(&mut self, first_delay_ms: i64) {
         self.updates.enable(first_delay_ms);
     }
 
-    /// 새 버전을 물을 때인지([`Updates::next`]).
+    /// Whether it is time for an update check ([`Updates::next`]).
     pub fn next_update(&mut self) -> Next {
         self.updates.next(self.prefs.update_on, self.svc.store(), self.clock.now())
     }
 
-    /// 물은 결과. 실패면 `None`.
+    /// The result of the check. `None` if it failed.
     pub fn update_finished(&mut self, got: Option<Release>) {
         self.updates.finish(self.prefs.update_on, self.svc.store(), got);
     }
 
-    /// 메인 창이 최소화·닫힘으로 자리를 비웠는지, 돌아왔는지.
+    /// Whether the main window went away (minimized or closed) or came back.
     pub fn set_main_away(&mut self, away: bool) {
         self.main_away = away;
         if !away {
@@ -693,7 +698,7 @@ impl<C: Clock + Clone> Controller<C> {
         }
     }
 
-    /// 플로팅 타이머를 보일 때인지: 켜 두었거나, 메인 창이 자리를 비워 저절로 뜰 때.
+    /// Whether the floating timer is to be shown: it is turned on, or the main window is away and it appears by itself.
     pub fn float_visible(&self) -> bool {
         self.prefs.float_on || (self.prefs.float_auto && self.main_away && !self.float_dismissed)
     }
@@ -712,7 +717,7 @@ impl<C: Clock + Clone> Controller<C> {
         self.palette.is_some()
     }
 
-    /// 팔레트의 `:quit`(한 번만 참).
+    /// `:quit` from the palette (true only once).
     pub fn take_quit(&mut self) -> bool {
         std::mem::take(&mut self.quit_requested)
     }
@@ -725,7 +730,7 @@ impl<C: Clock + Clone> Controller<C> {
         self.page
     }
 
-    /// 깨어날 때. 완료·절전 감지·checkpoint, 실행 취소 기간 만료.
+    /// On wake-up. Completion, sleep detection, checkpoint, and the end of the undo period.
     pub fn tick(&mut self) -> Vec<Event> {
         let events = self.svc.tick();
         self.absorb(&events);
@@ -736,21 +741,22 @@ impl<C: Clock + Clone> Controller<C> {
         events
     }
 
-    /// 절전·종료 통지(platform → Action).
+    /// Sleep and shutdown notifications (platform → Action).
     pub fn system(&mut self, action: Action) -> Vec<Event> {
         let events = self.svc.dispatch(action).unwrap_or_default();
         self.absorb(&events);
         events
     }
 
-    /// 명시적 종료: 일시정지로 저장(AC-10).
+    /// Explicit quit: saves the session as paused.
     pub fn shutdown(&mut self) -> Vec<Event> {
         let events = self.svc.shutdown();
         self.absorb(&events);
         events
     }
 
-    /// 다음에 깨어날 때까지 ms. `visible`이면 초가 바뀌는 순간마다(화면 표시), 아니면 완료·checkpoint 때만.
+    /// Milliseconds until the next wake-up. With `visible`, at every change of the second (for display); otherwise only for
+    /// completion and checkpoint.
     pub fn next_wake_in_ms(&mut self, visible: bool) -> Option<i64> {
         let now = self.svc.now();
         let mut wake: Option<i64> = self.svc.next_wake_mono().map(|t| t - now.mono_ms);
@@ -767,7 +773,7 @@ impl<C: Clock + Clone> Controller<C> {
         wake.map(|w| w.max(1))
     }
 
-    /// 동작 하나. 돌려준 사건(완료·소리 등)은 화면이 트레이 아이콘 등에 쓴다.
+    /// One action. The UI uses the returned events (completion, sound and so on) for the tray icon and the like.
     pub fn handle(&mut self, cmd: Cmd) -> Vec<Event> {
         let mut events = Vec::new();
         let result = self.apply(cmd, &mut events);
@@ -779,7 +785,7 @@ impl<C: Clock + Clone> Controller<C> {
         events
     }
 
-    /// 창 닫기(X, Alt+F4). P-12: 처음 한 번만 안내.
+    /// Closing the window (X, Alt+F4). P-12: the hint is shown the first time only.
     pub fn close_requested(&mut self) -> CloseOutcome {
         if self.prefs.close == CloseAction::Quit {
             return CloseOutcome::Quit;
@@ -807,7 +813,7 @@ impl<C: Clock + Clone> Controller<C> {
 
     fn timer_action(&mut self, action: Action, events: &mut Vec<Event>) -> Result<(), String> {
         if self.svc.needs_confirmation(&action) {
-            // 확인을 기다리는 동안 타이머는 계속 간다(01 문서 1.7절).
+            // The timer keeps running while the confirmation is pending (docs/behavior.md).
             let session_id = self.svc.snapshot().session_id;
             self.confirm = Some(PendingConfirm { action, session_id, discard: false });
             return Ok(());
@@ -824,7 +830,7 @@ impl<C: Clock + Clone> Controller<C> {
             }
             Cmd::Reset => self.timer_action(Action::Reset, events),
             Cmd::Press(key) => {
-                // 단추를 눌렀으면 동작이 확인 질문으로 멈추더라도 소리는 난다(손이 누른 것에 대한 대답).
+                // A pressed button makes its sound even if the action stops at a confirmation prompt (it answers the press itself).
                 self.pressed = Some(key);
                 if self.prefs.click_on && self.prefs.volume > 0 {
                     self.click = Some(ClickRequest { key, volume: self.prefs.volume });
@@ -839,7 +845,8 @@ impl<C: Clock + Clone> Controller<C> {
             Cmd::ConfirmYes => {
                 let Some(p) = self.confirm.take() else { return Ok(()) };
                 let snap = self.svc.snapshot();
-                // 묻는 사이에 그 집중이 끝났거나(완료 기록됨) 다른 세션이 됐으면 아무것도 버리지 않는다.
+                // If that focus session ended while asking (its completion is recorded) or the session became another one, nothing is
+                // discarded.
                 if snap.session_id != p.session_id || !self.svc.needs_confirmation(&p.action) {
                     return Ok(());
                 }
@@ -865,7 +872,8 @@ impl<C: Clock + Clone> Controller<C> {
                 let snap = self.svc.snapshot();
                 let def = self.svc.settings().length(snap.mode);
                 if snap.status != Status::Ready || snap.target_ms == def {
-                    // 이번 세션에 거둘 것이 없으면 `:timer`로 정해 둔 다음 집중 길이를 거둔다(화면 안내와 같은 순서).
+                    // With nothing to take back in this session, the next focus length set with `:timer` is taken back (the same order
+                    // as the notice on screen).
                     if snap.next_focus_ms.is_some() {
                         return self.dispatch(Action::SetNextFocusLength(None), events);
                     }
@@ -877,7 +885,7 @@ impl<C: Clock + Clone> Controller<C> {
             Cmd::AddTask(title) => {
                 let wall = self.svc.now().wall_ms;
                 if title.trim().is_empty() {
-                    return Ok(()); // 빈 칸에서 Enter: 아무 일도 하지 않음
+                    return Ok(()); // Enter in an empty field: do nothing
                 }
                 self.svc.store_mut().add_task(&title, None, wall).map(|_| ()).map_err(|e| e.to_string())
             }
@@ -897,7 +905,7 @@ impl<C: Clock + Clone> Controller<C> {
             Cmd::SaveEdit { title } => {
                 let Some(e) = self.edit.clone() else { return Ok(()) };
                 let store = self.svc.store_mut();
-                // 제목을 비우면 바꾸지 않고 수정을 계속한다(오류 안내).
+                // An empty title changes nothing and the edit goes on (error notice).
                 store.rename_task(e.id, &title).map_err(|e| e.to_string())?;
                 store.set_task_estimate(e.id, e.estimate).map_err(|e| e.to_string())?;
                 self.edit = None;
@@ -929,7 +937,7 @@ impl<C: Clock + Clone> Controller<C> {
                 match u.kind {
                     UndoKind::Task { id, was_selected, .. } => {
                         self.svc.store_mut().restore_task(id).map_err(|e| e.to_string())?;
-                        // 지우기 전에 선택돼 있었고 그 사이 다른 할 일을 고르지 않았다면 다시 선택한다.
+                        // Select it again if it was selected before the delete and no other task was chosen in the meantime.
                         if was_selected && self.svc.snapshot().selected_task.is_none() {
                             self.svc.select_task(Some(id)).map(|ev| events.extend(ev)).map_err(service_msg)?;
                         }
@@ -944,7 +952,7 @@ impl<C: Clock + Clone> Controller<C> {
             }
             Cmd::MoveTask { id, up } => {
                 let all = self.svc.store().list_tasks(true).map_err(|e| e.to_string())?;
-                // 보이는 목록(완료 안 한 것) 안에서 한 칸. 저장 순서는 완료한 것까지 포함한 전체 순서다.
+                // One step within the visible list (tasks not completed). The stored order is the full order, completed tasks included.
                 let visible: Vec<&Task> = all.iter().filter(|t| !t.done).collect();
                 let Some(i) = visible.iter().position(|t| t.id == id) else { return Ok(()) };
                 let neighbor = if up {
@@ -965,7 +973,7 @@ impl<C: Clock + Clone> Controller<C> {
                 let Some(task) = self.find_task(id) else { return Ok(()) };
                 self.cursor = Some(id);
                 if task.done {
-                    return Ok(()); // 완료한 할 일은 고를 수 없다(01 문서 5.3절)
+                    return Ok(()); // a completed task cannot be selected (docs/behavior.md)
                 }
                 let selected = self.svc.snapshot().selected_task == Some(id);
                 let target = if selected { None } else { Some(id) };
@@ -1018,13 +1026,13 @@ impl<C: Clock + Clone> Controller<C> {
                 self.record_cursor = Some(record);
                 let choices = self.assign_choices(record);
                 let assigned = self.record_task(record);
-                // 지금 붙어 있는 할 일, 없으면 마지막으로 붙인 할 일에서 시작한다.
+                // Start at the task it is assigned to now, or else at the task last assigned.
                 let pick = [assigned, self.last_assigned].iter().flatten().find_map(|t| choices.iter().position(|c| *c == Some(*t))).unwrap_or(0);
                 self.assign = Some(Assign { record, pick });
                 Ok(())
             }
             Cmd::AssignChoose(i) => {
-                // 고를 것이 없으면(할 일이 하나도 없음) 닫기만 한다.
+                // With nothing to choose (no tasks at all), just close.
                 let Some(a) = self.assign.take() else { return Ok(()) };
                 match self.assign_choices(a.record).get(i).copied() {
                     Some(task) => self.apply(Cmd::AssignRecord { record: a.record, task }, events),
@@ -1072,7 +1080,7 @@ impl<C: Clock + Clone> Controller<C> {
                 if !self.notices.is_empty() {
                     let n = self.notices.remove(0);
                     if matches!(n, Notice::Quarantined(_)) {
-                        self.restore_offer = None; // 안내를 닫으면 제안도 거둔다
+                        self.restore_offer = None; // dismissing the notice withdraws the offer too
                     }
                 }
                 Ok(())
@@ -1099,7 +1107,7 @@ impl<C: Clock + Clone> Controller<C> {
                 }
                 if editing {
                     if t.trim().is_empty() {
-                        self.edit = None; // 빈 제목: 바꾸지 않고 나간다
+                        self.edit = None; // empty title: leave without changing anything
                         return Ok(());
                     }
                     return self.apply(Cmd::SaveEdit { title: t }, events);
@@ -1130,7 +1138,7 @@ impl<C: Clock + Clone> Controller<C> {
             }
             Cmd::Volume(delta) => self.set_prefs(|p| {
                 let v = (p.volume as i64 + delta * VOLUME_STEP).clamp(0, 100);
-                // 10% 칸에 맞춘다(저장 파일에 다른 값이 있어도)
+                // Snap to the 10% steps (even if the database file holds another value)
                 p.volume = ((v + VOLUME_STEP / 2) / VOLUME_STEP * VOLUME_STEP).clamp(0, 100) as u32;
             }),
             Cmd::SetVoice { cue, voice } => {
@@ -1138,7 +1146,7 @@ impl<C: Clock + Clone> Controller<C> {
                     SoundCue::FocusDone => p.focus_voice = voice,
                     SoundCue::BreakDone => p.break_voice = voice,
                 })?;
-                // 고르면 바로 한 번 들려준다(미리 듣기와 같음)
+                // Play it once as soon as it is chosen (the same as the preview)
                 self.sound = Some(SoundRequest { voice, cue, volume: self.prefs.volume });
                 Ok(())
             }
@@ -1178,7 +1186,7 @@ impl<C: Clock + Clone> Controller<C> {
                 if let Some(p) = &mut self.palette {
                     let n = command::suggestions(&p.input).len() as i64;
                     if n > 0 {
-                        // 고르지 않은 상태에서 ↓는 첫 줄, ↑는 마지막 줄
+                        // With nothing selected, ↓ goes to the first row and ↑ to the last
                         let cur = p.pick.map(|i| i as i64).unwrap_or(if delta > 0 { -1 } else { n });
                         p.pick = Some((cur + delta).rem_euclid(n) as usize);
                     }
@@ -1202,7 +1210,7 @@ impl<C: Clock + Clone> Controller<C> {
                 let Some(spec) = picked else { return self.run_command(&line, events) };
                 let filled = command::fill(spec, &line);
                 if !spec.arg.is_none() && filled.ends_with(' ') {
-                    // 고른 명령에 적을 것이 남았다: 채워 두고 기다린다
+                    // The chosen command still needs something typed after it: fill it in and wait
                     *p = Palette { input: filled, ..Palette::default() };
                     return Ok(());
                 }
@@ -1249,7 +1257,8 @@ impl<C: Clock + Clone> Controller<C> {
         }
     }
 
-    /// 팔레트의 명령 한 줄. 되면 팔레트를 닫고, 안 되면 까닭을 팔레트 안에 보인다(창 아래 안내 줄은 가려져 있다).
+    /// One command line from the palette. On success the palette closes; on failure the reason is shown inside the palette (the
+    /// notice line at the bottom of the window is covered).
     fn run_command(&mut self, line: &str, events: &mut Vec<Event>) -> Result<(), String> {
         let done = match command::parse(line) {
             Ok(None) => return Ok(()),
@@ -1267,7 +1276,7 @@ impl<C: Clock + Clone> Controller<C> {
         Ok(())
     }
 
-    /// 명령 → 화면의 단추와 같은 동작(NFR-03). 진행 중 집중을 버리는 것은 같은 확인 질문을 거친다.
+    /// Command → the same action as the button on screen. Discarding a running focus session goes through the same confirmation prompt.
     fn execute(&mut self, c: Command, events: &mut Vec<Event>) -> Result<(), String> {
         let snap = self.svc.snapshot();
         match c {
@@ -1321,23 +1330,23 @@ impl<C: Clock + Clone> Controller<C> {
         self.help
     }
 
-    /// 울릴 소리를 꺼낸다(한 번만 돌려준다).
+    /// Takes the sound to play (returned only once).
     pub fn take_sound(&mut self) -> Option<SoundRequest> {
         self.sound.take()
     }
 
-    /// 울릴 단추 클릭음을 꺼낸다(한 번만 돌려준다).
+    /// Takes the button click sound to play (returned only once).
     pub fn take_click(&mut self) -> Option<ClickRequest> {
         self.click.take()
     }
 
-    /// 방금 누른 시작·초기화 단추를 꺼낸다(한 번만).
+    /// Takes the start or reset button that was just pressed (only once).
     pub fn take_pressed(&mut self) -> Option<ClickKey> {
         self.pressed.take()
     }
 
-    /// 키보드 커서가 갈 수 있는 자리(보이는 순서): 완료 안 한 할 일, 완료한 할 일이 있으면 그것을 펼치는 단추
-    /// ([`DONE_TOGGLE`]), 펼쳐 두었으면 완료한 할 일.
+    /// Places the keyboard cursor can go to (in the order shown): tasks not completed, the button that expands the completed tasks
+    /// if there are any ([`DONE_TOGGLE`]), and the completed tasks if they are expanded.
     fn cursor_rows(&self) -> Vec<(i64, bool)> {
         let all = self.svc.store().list_tasks(true).unwrap_or_default();
         let mut rows: Vec<(i64, bool)> = all.iter().filter(|t| !t.done).map(|t| (t.id, false)).collect();
@@ -1350,7 +1359,7 @@ impl<C: Clock + Clone> Controller<C> {
         rows
     }
 
-    /// 지금 커서(없거나 사라진 할 일이면 없음).
+    /// The current cursor (none if there is none or its task is gone).
     pub fn cursor(&self) -> Option<i64> {
         let id = self.cursor?;
         self.cursor_rows().iter().any(|(r, _)| *r == id).then_some(id)
@@ -1367,14 +1376,14 @@ impl<C: Clock + Clone> Controller<C> {
         self.cursor = Some(rows[i].0);
     }
 
-    /// 커서 줄이 목록에서 빠질 때(삭제·완료) 커서를 다음 줄로, 없으면 앞 줄로.
+    /// When the cursor row leaves the list (deleted or completed), the cursor goes to the next row, or to the previous one if none follows.
     fn cursor_after_leave(&mut self, id: i64, rows_before: &[(i64, bool)]) {
         if self.cursor != Some(id) {
             return;
         }
         let rows = self.cursor_rows();
         let i = rows_before.iter().position(|(r, _)| *r == id).unwrap_or(0);
-        // 다음 할 일로 간다. 단추 자리로는 가지 않는다(지운 뒤 이어서 지우거나 고를 수 있게).
+        // Go to the next task, never to the button (so that deleting or selecting can go on after a delete).
         let next = rows_before[i + 1..]
             .iter()
             .chain(rows_before[..i].iter().rev())
@@ -1383,31 +1392,33 @@ impl<C: Clock + Clone> Controller<C> {
         self.cursor = next.map(|(r, _)| *r).or(self.cursor().filter(|c| *c != id));
     }
 
-    /// 지금 기록 화면에 보이는 기록들(보이는 순서).
+    /// The records the History screen shows now (in the order shown).
     fn record_rows(&self) -> Vec<i64> {
         self.svc.store().list_records(self.unassigned_only, RECORD_LIMIT).unwrap_or_default().iter().map(|r| r.id).collect()
     }
 
-    /// 기록 화면의 커서(없거나 목록에서 빠진 기록이면 없음).
+    /// Cursor of the History screen (none if there is none or its record left the list).
     pub fn record_cursor(&self) -> Option<i64> {
         let id = self.record_cursor?;
         self.record_rows().contains(&id).then_some(id)
     }
 
-    /// 기록 화면에는 늘 커서가 있다(기록이 하나라도 있으면): 화면에 들어서자마자 Enter로 할 일을 붙일 수 있게.
-    /// 전에 있던 줄이 남아 있으면 그 줄, 아니면 첫 줄. 테두리는 키보드를 쓴 뒤에만 보인다.
+    /// The History screen always has a cursor (if there is at least one record), so that Enter can assign a task right after the
+    /// screen is entered. The row it was on if that row is still there, otherwise the first row. The outline is shown only after the
+    /// keyboard was used.
     fn keep_record_cursor(&mut self) {
         if self.record_cursor().is_none() {
             self.record_cursor = self.record_rows().first().copied();
         }
     }
 
-    /// 기록에 지금 붙어 있는 할 일.
+    /// The task the record is assigned to now.
     fn record_task(&self, record: i64) -> Option<i64> {
         self.svc.store().list_records(false, RECORD_LIMIT).unwrap_or_default().iter().find(|r| r.id == record).and_then(|r| r.task_id)
     }
 
-    /// 기록에 붙일 수 있는 것(보이는 순서): 완료 안 한 할 일, 완료한 할 일, 이미 붙어 있으면 맨 끝에 할당 해제(`None`).
+    /// What a record can be assigned to (in the order shown): tasks not completed, completed tasks, and at the very end Unassign
+    /// (`None`) if it is already assigned.
     fn assign_choices(&self, record: i64) -> Vec<Option<i64>> {
         let all = self.svc.store().list_tasks(true).unwrap_or_default();
         let mut v: Vec<Option<i64>> = all.iter().filter(|t| !t.done).chain(all.iter().filter(|t| t.done)).map(|t| Some(t.id)).collect();
@@ -1417,7 +1428,7 @@ impl<C: Clock + Clone> Controller<C> {
         v
     }
 
-    /// 커서 줄이 목록에서 빠질 때(할당·삭제) 커서를 다음 줄로, 없으면 앞 줄로.
+    /// When the cursor row leaves the list (assigned or deleted), the cursor goes to the next row, or to the previous one if none follows.
     fn record_cursor_after_leave(&mut self, id: i64, rows_before: &[i64]) {
         if self.record_cursor != Some(id) {
             return;
@@ -1430,7 +1441,7 @@ impl<C: Clock + Clone> Controller<C> {
         self.record_cursor = rows_before[i + 1..].iter().chain(rows_before[..i].iter().rev()).find(|r| rows.contains(r)).copied();
     }
 
-    /// 지금 있는 영역: 0 할 일, 1 미할당 기록, 2 전체 기록. 설정·정보 화면은 영역이 아니다.
+    /// The current area: 0 tasks, 1 unassigned records, 2 all records. The Settings and About screens are not areas.
     fn area(&self) -> Option<usize> {
         match (self.page, self.unassigned_only) {
             (Page::Tasks, _) => Some(0),
@@ -1440,7 +1451,7 @@ impl<C: Clock + Clone> Controller<C> {
         }
     }
 
-    /// 키로 영역을 옮긴다.
+    /// Moves to another area with the keys.
     fn go_area(&mut self, area: usize) -> Vec<Event> {
         let mut ev = self.handle(Cmd::Page(if area == 0 { Page::Tasks } else { Page::Records }));
         if area > 0 {
@@ -1449,7 +1460,7 @@ impl<C: Clock + Clone> Controller<C> {
         ev
     }
 
-    /// 설정 화면에서 지금 커서가 설 수 있는 줄(보이는 순서). 이 실행에서 다룰 수 없는 설정은 화면에도 없다.
+    /// The Settings rows the cursor can stop on now (in the order shown). A setting that this run cannot manage is not on screen either.
     fn setting_rows(&self) -> Vec<SettingRow> {
         SettingRow::ALL
             .into_iter()
@@ -1463,7 +1474,7 @@ impl<C: Clock + Clone> Controller<C> {
             .collect()
     }
 
-    /// 설정 화면의 커서. 그 줄이 사라졌으면(새 버전 알림을 건너뜀 등) 그 뒤의 첫 줄.
+    /// Cursor of the Settings screen. If its row is gone (the update notice was skipped, for example), the first row after it.
     pub fn setting(&self) -> SettingView {
         let rows = self.setting_rows();
         let mut v = self.setting;
@@ -1475,10 +1486,10 @@ impl<C: Clock + Clone> Controller<C> {
         v
     }
 
-    /// Normal 상태의 키 하나(입력 칸 밖). 화면은 `outcome`에 따라 포커스를 옮긴다.
+    /// One key in Normal state (outside text fields). The UI moves keyboard focus according to `outcome`.
     pub fn key(&mut self, input: &KeyInput) -> (KeyOutcome, Vec<Event>) {
         let Some(chord) = keymap::chord(input) else { return (KeyOutcome::Ignored, Vec::new()) };
-        // 확인 질문이 보이는 동안에는 그 단추들의 키만 듣는다(도움말이 가리고 있으면 도움말의 키).
+        // While the confirmation prompt is shown, only the keys of its buttons are heard (the keys of the help if the help covers it).
         if self.confirm.is_some() && !self.help && self.palette.is_none() {
             self.keys.clear();
             return self.confirm_key(&chord);
@@ -1491,8 +1502,8 @@ impl<C: Clock + Clone> Controller<C> {
         }
     }
 
-    /// 확인 질문의 키: 좌우·Tab으로 단추를 옮기고 Enter·Space로 누른다. y는 버리기, n과 Esc는 계속하기.
-    /// 그 밖의 키는 아무 일도 하지 않는다(질문에 답하기 전에 다른 동작이 끼어들지 않게).
+    /// Keys of the confirmation prompt: left/right and Tab move between the buttons, Enter and Space press one. y discards, n and
+    /// Esc keep going. Other keys do nothing (so that no other action slips in before the question is answered).
     fn confirm_key(&mut self, chord: &str) -> (KeyOutcome, Vec<Event>) {
         use KeyOutcome::*;
         let discard = self.confirm.as_ref().is_some_and(|c| c.discard);
@@ -1510,7 +1521,7 @@ impl<C: Clock + Clone> Controller<C> {
         (Handled, Vec::new())
     }
 
-    /// 키 동작 → 마우스와 같은 Cmd.
+    /// Key action → the same Cmd as the mouse.
     pub fn key_action(&mut self, a: KeyAction) -> (KeyOutcome, Vec<Event>) {
         use KeyOutcome::*;
         let scroll = |a: KeyAction| match a {
@@ -1520,14 +1531,14 @@ impl<C: Clock + Clone> Controller<C> {
             KeyAction::CursorLast => Some(10_000),
             _ => None,
         };
-        // 도움말을 보는 동안에는 위아래로 넘기는 키와 닫는 키만 듣는다.
+        // While the help is shown, only the keys that scroll up and down and the keys that close it are heard.
         if self.help {
             if matches!(a, KeyAction::Help | KeyAction::Escape | KeyAction::Select) {
                 self.help = false;
             }
             return (scroll(a).map_or(Handled, Scroll), Vec::new());
         }
-        // 팔레트가 열려 있는데 입력 칸 밖에서 온 키(보통은 입력 칸이 받는다): 닫는 키만.
+        // A key that came from outside the input field while the palette is open (normally the input field gets it): closing key only.
         if self.palette.is_some() {
             if a == KeyAction::Escape {
                 return (Refocus, self.handle(Cmd::Palette(false)));
@@ -1538,7 +1549,7 @@ impl<C: Clock + Clone> Controller<C> {
             return self.assign_key(a);
         }
         let run = |c: &mut Self, cmd: Cmd, out: KeyOutcome| (out, c.handle(cmd));
-        // 어느 화면에서나 같은 키
+        // Keys that are the same on every screen
         match a {
             KeyAction::AddTask => {
                 if self.page != Page::Tasks {
@@ -1566,7 +1577,7 @@ impl<C: Clock + Clone> Controller<C> {
                 return (Handled, Vec::new());
             }
             KeyAction::Escape => {
-                // 닫기 → 할 일 화면 → 선택 풀기 → 커서 숨기기(01 문서 3.3절)
+                // Close → Tasks screen → deselect → hide the cursor (docs/behavior.md)
                 if self.confirm.is_some() {
                     return run(self, Cmd::ConfirmNo, Refocus);
                 }
@@ -1585,11 +1596,11 @@ impl<C: Clock + Clone> Controller<C> {
         }
         match self.page {
             Page::Settings => return self.setting_key(a),
-            // 정보 화면: 위아래로 넘기기만. 단추는 Tab으로 가서 누른다.
+            // About screen: scrolling up and down only. Buttons are reached with Tab and then pressed.
             Page::About => return (scroll(a).map_or(Ignored, Scroll), Vec::new()),
             Page::Tasks | Page::Records => {}
         }
-        // 타이머가 보이는 화면(할 일, 기록)
+        // Screens that show the timer (Tasks, History)
         match a {
             KeyAction::Toggle => return run(self, Cmd::Press(ClickKey::Start), Handled),
             KeyAction::Reset => return run(self, Cmd::Press(ClickKey::Reset), Handled),
@@ -1620,12 +1631,12 @@ impl<C: Clock + Clone> Controller<C> {
             return self.record_key(a);
         }
         let cursor = self.cursor();
-        // 할 일 줄에 있는 커서("완료한 할 일 보기" 단추 자리는 뺀다)
+        // The cursor on a task row (the position of the "Show completed tasks" button is left out)
         let task = cursor.filter(|id| *id != DONE_TOGGLE);
         match a {
             KeyAction::CursorUp | KeyAction::CursorDown | KeyAction::CursorFirst | KeyAction::CursorLast => {
                 let rows = self.cursor_rows();
-                // End는 마지막 할 일로 간다(단추 자리가 맨 끝이어도).
+                // End goes to the last task (even if the button is the very last position).
                 let last = rows.iter().rposition(|(id, _)| *id != DONE_TOGGLE).unwrap_or(rows.len().saturating_sub(1));
                 self.move_cursor(|cur, n| match (a, cur) {
                     (KeyAction::CursorFirst, _) => 0,
@@ -1677,7 +1688,7 @@ impl<C: Clock + Clone> Controller<C> {
         }
     }
 
-    /// 기록 화면의 키: 위아래로 기록을 옮겨 다니고, Enter로 붙일 할 일을 고르고, Delete로 지운다.
+    /// Keys of the History screen: up/down move between the records, Enter chooses the task to assign, Delete deletes.
     fn record_key(&mut self, a: KeyAction) -> (KeyOutcome, Vec<Event>) {
         use KeyOutcome::*;
         let cursor = self.record_cursor();
@@ -1711,7 +1722,7 @@ impl<C: Clock + Clone> Controller<C> {
         }
     }
 
-    /// 할 일 고르기 목록이 열려 있을 때: 위아래로 고르고 Enter로 붙이고 Esc로 닫는다. 그 밖의 키는 듣지 않는다.
+    /// While the task picker list is open: up/down choose, Enter assigns, Esc closes. Other keys are not heard.
     fn assign_key(&mut self, a: KeyAction) -> (KeyOutcome, Vec<Event>) {
         use KeyOutcome::*;
         let Some(now) = self.assign.clone() else { return (Ignored, Vec::new()) };
@@ -1729,8 +1740,8 @@ impl<C: Clock + Clone> Controller<C> {
         (Handled, Vec::new())
     }
 
-    /// 설정 화면의 키: 위아래로 줄을 옮기고, 좌우(와 −, +)로 값을 바꾸고, Enter·Space로 켜고 끄거나 단추를 누른다.
-    /// 타이머 키(초기화, 모드)는 듣지 않는다: 가려진 타이머가 모르는 사이에 바뀌지 않게.
+    /// Keys of the Settings screen: up/down move between the rows, left/right (and −, +) change the value, Enter and Space turn a
+    /// setting on or off or press a button. Timer keys (reset, mode) are not heard, so that the covered timer does not change unnoticed.
     fn setting_key(&mut self, a: KeyAction) -> (KeyOutcome, Vec<Event>) {
         use KeyOutcome::*;
         match a {
@@ -1757,7 +1768,8 @@ impl<C: Clock + Clone> Controller<C> {
         }
     }
 
-    /// 커서 줄의 값을 한 칸 줄이거나(-1) 늘린다(+1). 켜고 끄는 줄은 끄기·켜기, 단추가 여럿인 줄은 단추 옮기기.
+    /// Decreases (-1) or increases (+1) the value of the cursor row by one step. An on/off row is turned off or on; in a row with
+    /// several buttons the selection moves between the buttons.
     fn setting_adjust(&mut self, d: i64) -> (KeyOutcome, Vec<Event>) {
         use KeyOutcome::*;
         let now = self.setting();
@@ -1807,7 +1819,7 @@ impl<C: Clock + Clone> Controller<C> {
         (Handled, self.handle(cmd))
     }
 
-    /// 커서 줄을 누른다: 켜고 끄기, 들어 보기, 견본 색 쓰기, 단추.
+    /// Presses the cursor row: turn on or off, play, use the swatch color, button.
     fn setting_activate(&mut self) -> (KeyOutcome, Vec<Event>) {
         use KeyOutcome::*;
         let now = self.setting();
@@ -1838,7 +1850,7 @@ impl<C: Clock + Clone> Controller<C> {
             SettingRow::UpdateFound => Cmd::SkipUpdate,
             SettingRow::UpdateNow => Cmd::CheckUpdate,
             SettingRow::About => return (Refocus, self.handle(Cmd::Page(Page::About))),
-            // 숫자·목록 줄은 좌우로 바꾼다
+            // Number and list rows are changed with left/right
             SettingRow::FocusLen
             | SettingRow::ShortLen
             | SettingRow::LongLen
@@ -1849,7 +1861,7 @@ impl<C: Clock + Clone> Controller<C> {
             | SettingRow::ColorTarget => return (Handled, Vec::new()),
         };
         let events = self.handle(cmd);
-        // 누른 줄이 사라졌으면(새 버전 건너뛰기) 커서가 옮겨 간 줄로 포커스도 옮긴다.
+        // If the pressed row is gone (skip this version), keyboard focus also moves to the row the cursor went to.
         (if self.setting().row == now.row { Handled } else { Refocus }, events)
     }
 
@@ -1860,7 +1872,7 @@ impl<C: Clock + Clone> Controller<C> {
         self.dispatch(Action::UpdateSettings(s), events)
     }
 
-    /// 기다리던 실행 취소를 확정한다(다른 것을 지우기 직전, 기간 만료 때).
+    /// Makes the pending undo final (right before something else is deleted, and when the period is over).
     fn finalize_undo(&mut self) {
         if self.undo.take().is_some() {
             self.purge_deleted();
@@ -1872,8 +1884,8 @@ impl<C: Clock + Clone> Controller<C> {
         self.undo = Some(UndoSlot { kind, expires_mono: now.mono_ms + UNDO_MS });
     }
 
-    /// 삭제 표시를 실제로 지운다. 실행 취소를 기다리는 것이 없을 때만 부른다(그래서 전부 지운다).
-    /// 할 일을 지우면 그 할 일의 기록은 미할당으로 남는다(01 문서 5.3절).
+    /// Really deletes what is marked as deleted. Called only when no undo is pending (so it deletes everything).
+    /// When a task is deleted, its records stay as unassigned (docs/behavior.md).
     fn purge_deleted(&mut self) {
         debug_assert!(self.undo.is_none());
         let store = self.svc.store_mut();
@@ -1890,7 +1902,7 @@ impl<C: Clock + Clone> Controller<C> {
             match e {
                 Event::Completed { .. } => {
                     self.completed_unseen = true;
-                    // 확인을 기다리던 집중이 끝났다면 질문을 거둔다.
+                    // If the focus session that was waiting for confirmation ended, the prompt is withdrawn.
                     if let Some(p) = &self.confirm {
                         if self.svc.snapshot().session_id != p.session_id {
                             self.confirm = None;
@@ -1900,7 +1912,8 @@ impl<C: Clock + Clone> Controller<C> {
                 Event::SleepDetected { .. } => self.notify(Notice::SleepDetected),
                 Event::StoreError(m) => self.notify(Notice::StoreError(m.clone())),
                 Event::Sound(cue) => {
-                    // 완료 한 번에 소리 한 번(AC-18). 같은 처리에서 완료가 여럿이면(깨어날 때 밀린 완료) 마지막 것만.
+                    // One sound per completion. With several completions in one pass (completions that piled up before a wake-up),
+                    // only the last one.
                     if self.prefs.sound_on && self.prefs.volume > 0 {
                         self.sound = Some(SoundRequest { voice: self.prefs.voice(*cue), cue: *cue, volume: self.prefs.volume });
                     }
@@ -1908,7 +1921,7 @@ impl<C: Clock + Clone> Controller<C> {
                 Event::CycleReset(_) => {}
             }
         }
-        // 세션이 바뀌어 더는 물을 것이 없으면 질문을 거둔다.
+        // If the session changed and there is nothing left to ask, the prompt is withdrawn.
         if let Some(p) = &self.confirm {
             if !self.svc.needs_confirmation(&p.action) {
                 self.confirm = None;
@@ -1916,7 +1929,7 @@ impl<C: Clock + Clone> Controller<C> {
         }
     }
 
-    /// 앱 이름이 바뀌기 전의 기록을 이어받았다고 알린다.
+    /// Reports that the records from before the app was renamed were carried over.
     pub fn imported(&mut self, from: PathBuf) {
         self.notify(Notice::Imported(from));
     }
@@ -1931,7 +1944,7 @@ impl<C: Clock + Clone> Controller<C> {
         }
     }
 
-    /// Discord에 보일 것. 설정이 꺼져 있거나 준비 상태면 없음. 저장 파일을 읽지 않는다.
+    /// What to show on Discord. None when the setting is off or the timer is ready. Does not read the database file.
     pub fn activity(&mut self) -> Option<Activity> {
         if !self.prefs.discord_on {
             return None;
@@ -1956,7 +1969,7 @@ impl<C: Clock + Clone> Controller<C> {
         self.notices.first() == Some(&Notice::CloseHint)
     }
 
-    /// 지금 화면에 그릴 것.
+    /// What to draw on screen now.
     pub fn view(&mut self) -> View {
         let snap = self.svc.snapshot();
         let settings = self.svc.settings().clone();
@@ -2004,11 +2017,11 @@ impl<C: Clock + Clone> Controller<C> {
         } else {
             Vec::new()
         };
-        // 할당할 수 있는 할 일: 완료 안 한 것 먼저, 완료한 것은 뒤에(지난 작업을 사후 할당할 수 있게).
+        // Tasks that can be assigned: not completed first, completed ones after them (so that past work can be assigned afterwards).
         let mut choices: Vec<Choice> = open.iter().map(|t| Choice { task_id: t.id, title: t.title.clone() }).collect();
         choices.extend(all.iter().filter(|t| t.done).map(|t| Choice { task_id: t.id, title: text::done_choice(&t.title) }));
 
-        // 고르던 기록이 목록에서 빠졌으면(다른 곳에서 지움 등) 고르기도 거둔다.
+        // If the record being assigned left the list (deleted elsewhere, for example), the picker is withdrawn too.
         if self.assign.as_ref().is_some_and(|a| !records.iter().any(|r| r.id == a.record)) {
             self.assign = None;
         }
@@ -2088,13 +2101,13 @@ impl<C: Clock + Clone> Controller<C> {
             }),
             float_visible: self.float_visible(),
             autostart: self.autostart.as_ref().filter(|_| self.page == Page::Settings).map(|a| a.is_enabled()),
-            // 일시정지한 집중도 끝난 것이 아니다.
+            // A paused focus session has not ended either.
             update: self.updates.view(self.prefs.update_on, snap.mode == Mode::Focus && snap.status != Status::Ready),
         }
     }
 }
 
-/// `takt-YYYY-MM-DD.db` → 날짜.
+/// `takt-YYYY-MM-DD.db` → the date.
 fn backup_date(p: &Path) -> Option<String> {
     let name = p.file_name()?.to_str()?;
     let d = name.strip_prefix("takt-")?.strip_suffix(".db")?;
@@ -2112,7 +2125,7 @@ fn remove_db_files(p: &Path) {
     for side in ["", "-wal", "-shm"] {
         let _ = std::fs::remove_file(path_with_suffix(p, side));
     }
-    // 확인용 사본이 손상으로 격리됐다면 그것도 지운다.
+    // If the check copy was quarantined as damaged, that is deleted too.
     if let (Some(dir), Some(stem)) = (p.parent(), p.file_stem().and_then(|s| s.to_str())) {
         if let Ok(rd) = std::fs::read_dir(dir) {
             for e in rd.flatten() {
@@ -2129,7 +2142,7 @@ fn service_msg(e: ServiceError) -> String {
     e.to_string()
 }
 
-/// 열 때 알게 된 것 → 안내 문구.
+/// What was learned on opening → notices.
 pub fn open_notices(info: &OpenInfo) -> Vec<Notice> {
     let mut v = Vec::new();
     if let Some(q) = &info.report.quarantined {

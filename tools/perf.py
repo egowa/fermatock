@@ -1,9 +1,9 @@
-"""4단계 성능 측정(D-12 임시 목표와 비교). 측정 함수는 winproc.py:
-기동 = 프로세스 생성 → 이벤트 루프가 처음 한가해진 때(앱이 probe에 기록), 11회 중 뒤 10회 중앙값.
-메모리 = private(커밋 전용), working set. CPU = 구간 동안의 CPU 사이클 ÷ 초당 사이클(코어 1개 대비).
-입력 장치는 쓰지 않는다. 앱 조작은 두 번째 실행(--cmd)으로만 한다.
+"""Performance measurement (compared with the provisional targets of D-12 in docs/decisions.md). The measuring functions are in winproc.py:
+startup = from process creation until the event loop is first idle (the app records it in the probe file), median of the last 10 of 11 runs.
+memory = private (committed, not shared) and working set. CPU = CPU cycles over the interval ÷ cycles per second (relative to one core).
+No input devices are used. The app is operated only through a second launch (--cmd).
 
-    py -3 tools/perf.py <fermatock.exe> <결과.json> [상태당 초]
+    py -3 tools/perf.py <fermatock.exe> <results.json> [seconds per state]
 """
 import json, os, statistics, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -84,7 +84,7 @@ def states(exe, secs):
     out["tray_running"] = measure_state(p.pid, secs)
     cmd(exe, data, "quit")
     p.wait(timeout=10)
-    # 처음부터 트레이로(로그인 자동 실행에 해당)
+    # Straight into the tray (what starting with Windows at sign-in does)
     data2 = Path(tempfile.mkdtemp(prefix="takt-perf-tray-"))
     p = launch(exe, data2, "--demo", "--tray")
     time.sleep(5)

@@ -1,13 +1,13 @@
 [package]
 name = "takt-platform"
-description = "Windows 연결: 깨어 있는 시간 시계, 절전·종료 통지를 Action으로, 날짜, 데이터 위치."
+description = "Windows integration: a clock that counts awake time, sleep and shutdown notifications as actions, dates, the data folder."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [features]
-# 시험용: 암호화하지 않은 로컬 서버에도 물을 수 있게 한다. 배포판에는 켜지 않는다.
+# For tests: allow asking an unencrypted local server too. Never enabled in release builds.
 plain-http = []
 
 [dependencies]

@@ -1,12 +1,16 @@
-; 설치 프로그램(7단계, 7-1). Inno Setup 6.
-;   ISCC.exe installer\setup.iss                    -> dist\<앱 이름>-Setup-<버전>.exe
-;   시험용: tools\test_install.py 가 /D로 별도 앱 ID·이름·폴더·데이터 폴더를 준다(사용자의 실제 설치·데이터와 섞이지 않게).
+; Installer script for Inno Setup 6.
+;   ISCC.exe installer\setup.iss                    -> dist\<app name>-Setup-<version>.exe
+;   For tests, tools\test_install.py passes a separate app ID, name, folder and data folder with /D, so that a test never
+;   mixes with a real installation or real data.
 ;
-; 원칙: 사용자 단위(관리자 권한 없음), 할 일·기록(%APPDATA% 아래 폴더)은 만들지도 지우지도 않는다.
-; 떠 있는 앱 끝내기와 자동 실행 정리는 앱의 실행 파일이 직접 한다(--quit-wait, --take-autostart, --forget-autostart).
+; Principles: installed per user (no administrator rights); tasks and history (the folder under %APPDATA%) are never
+; created or deleted here.
+; Closing a running app and tidying the autostart entry are done by the app's own executable
+; (--quit-wait, --take-autostart, --forget-autostart).
 ;
-; 앱 이름이 바뀌어도 AppGuid는 바꾸지 않는다. 그래야 옛 이름으로 설치한 것을 새 버전으로 바꾸고 설치 목록에 하나만 남는다
-; (docs/14-rename.md). 이름은 모두 실행 파일에서 읽으므로 이 파일에서 고칠 것은 아래 Exe 한 줄이다(tools/set_name.py가 고친다).
+; AppGuid stays the same when the app is renamed. That way a copy installed under the old name is replaced by the new
+; version and only one entry remains in the list of installed apps (docs/rename.md).
+; Every name is read from the executable, so the only line to change in this file is Exe below (tools/set_name.py does it).
 
 #ifndef AppGuid
   #define AppGuid "7C1D0B52-5E0B-4B7E-9F0C-2B6C5B7F3A61"
@@ -14,7 +18,7 @@
 #ifndef Exe
   #define Exe "..\target\release\fermatock.exe"
 #endif
-; 앱 이름은 실행 파일에서 읽는다(.cargo/config.toml의 APP_NAME).
+; The app name is read from the executable (APP_NAME in .cargo/config.toml).
 #define AppName GetStringFileInfo(Exe, "ProductName")
 #ifndef AppTitle
   #define AppTitle AppName
@@ -28,12 +32,12 @@
 #ifndef OutName
   #define OutName AppName + "-Setup"
 #endif
-; 시험용 실행 인자(예: --data "C:\...\data"). 실제 설치에서는 비어 있다.
+; Extra arguments for tests (for example --data "C:\...\data"). Empty in a real installation.
 #ifndef ExtraArgs
   #define ExtraArgs ""
 #endif
 #define Ver GetStringFileInfo(Exe, "ProductVersion")
-; 데이터 폴더 이름(.cargo/config.toml의 APP_ID). 실행 파일의 InternalName에 들어 있다.
+; Name of the data folder (APP_ID in .cargo/config.toml). It is the InternalName of the executable.
 #define DataDir GetStringFileInfo(Exe, "InternalName")
 #define ExeName GetStringFileInfo(Exe, "OriginalFilename")
 
@@ -50,7 +54,8 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.22000
 DisableProgramGroupPage=yes
 DisableDirPage=yes
-; 폴더 이름도 앱 이름을 따른다. 옛 이름의 폴더는 새것을 다 설치한 뒤 지운다(아래 RemoveOldInstall).
+; The folder is named after the app too. A folder with the old name is removed after the new one is fully installed
+; (RemoveOldInstall below).
 UsePreviousAppDir=no
 DisableReadyPage=yes
 CloseApplications=no
@@ -62,14 +67,15 @@ OutputDir={#OutDir}
 OutputBaseFilename={#OutName}-{#Ver}
 Compression=lzma2/max
 SolidCompression=yes
-; 묻지 않고 Windows 표시 언어를 따른다. 아래에 없는 언어면 맨 위의 영어. 홍콩·마카오는 번체, 싱가포르는 간체가 된다.
+; Follows the Windows display language without asking. A language not listed below gets English, the first entry.
+; Hong Kong and Macau get Traditional Chinese; Singapore gets Simplified Chinese.
 ShowLanguageDialog=no
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"
 Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
-; 중국어 문구 파일은 Inno Setup에 들어 있지 않아 직접 옮겼다.
+; Inno Setup does not ship Chinese message files, so they were translated for this app.
 Name: "zh_CN"; MessagesFile: "compiler:Default.isl,lang\zh-CN.isl"
 Name: "zh_TW"; MessagesFile: "compiler:Default.isl,lang\zh-TW.isl"
 
@@ -78,7 +84,7 @@ ja.DialogFontName=Yu Gothic UI
 ja.WelcomeFontName=Yu Gothic UI
 
 [CustomMessages]
-; 함께 설치한 사용 설명 중 이 언어의 것
+; The user guide in this language, among those installed
 en.Guide=guide.en.html
 ko.Guide=guide.ko.html
 ja.Guide=guide.ja.html
@@ -128,7 +134,7 @@ Source: "guide.zh-TW.html"; DestDir: "{app}"; Flags: ignoreversion
 Source: "licenses.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
-; 공개 전의 초기 빌드는 설명이 한국어 하나(guide.html)였다.
+; Early builds before the first release had a single user guide, in Korean (guide.html).
 [InstallDelete]
 Type: files; Name: "{app}\guide.html"
 
@@ -145,7 +151,8 @@ const
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{{#AppGuid}}_is1';
 
 var
-  { 이미 설치된 것(없으면 빈 글자). 이름이 바뀌기 전 버전이면 폴더, 실행 파일, 바로 가기 이름이 지금과 다르다. }
+  { What is already installed (empty if nothing). A version from before the rename has a different folder, executable
+    and shortcut name. }
   OldDir, OldExe, OldUninstaller, OldTitle, OldTasks: String;
 
 function RunApp(const Exe, Args: String): Boolean;
@@ -160,8 +167,9 @@ begin
     Result := '';
 end;
 
-{ Inno Setup 6.7.3은 체크 상자 자리를 배율 100%의 폭(13픽셀)으로 잡아 두고 상자는 화면 배율에 맞는 크기로 그린다.
-  모자란 폭만큼 왼쪽으로 밀려나, 배율 200%에서는 상자의 왼쪽이 목록 밖으로 잘린다. 그만큼 목록의 왼쪽 여백을 넓힌다. }
+{ Inno Setup 6.7.3 reserves the width of a check box at 100% scaling (13 pixels) but draws the box at the size for the
+  display's scaling. The box is pushed left by the missing width, so at 200% its left side is cut off by the edge of the
+  list. Widen the left margin of the list by that much. }
 procedure InitializeWizard();
 var Margin: Integer;
 begin
@@ -170,14 +178,15 @@ begin
   WizardForm.RunList.Offset := Margin;
 end;
 
-{ 설치 직전: 새 실행 파일을 임시 폴더에 풀어 떠 있는 앱을 정상 종료시킨다(진행 중이면 일시정지로 저장). 옛 이름의 앱도 끝낸다. }
+{ Just before installing: extract the new executable to a temporary folder and use it to close a running app normally
+  (a running session is saved as paused). An app with the old name is closed too. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   ExtractTemporaryFile('{#ExeName}');
   if not RunApp(ExpandConstant('{tmp}\{#ExeName}'), '--quit-wait') then
     Result := CustomMessage('CannotQuitInstall');
-  { 새로 등록하면 사라지는 값이라 지금 읽어 둔다. }
+  { Registering again erases this value, so read it now. }
   OldDir := RemoveBackslashUnlessRoot(OldValue('Inno Setup: App Path'));
   OldExe := RemoveQuotes(OldValue('DisplayIcon'));
   OldUninstaller := RemoveQuotes(OldValue('UninstallString'));
@@ -185,7 +194,8 @@ begin
   OldTasks := OldValue('Inno Setup: Selected Tasks');
 end;
 
-{ 옛 이름으로 설치한 것을 지운다. 우리가 설치했던 파일만 이름으로 지우고, 폴더는 비었을 때만 없앤다. }
+{ Removes a copy installed under the old name. Only the files this installer put there are deleted, by name, and the
+  folder is removed only if it is empty. }
 procedure RemoveOldInstall();
 var NewDir: String;
 begin

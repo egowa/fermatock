@@ -1,15 +1,18 @@
-"""8시간 연속 실행 시험(7-4). 실제 fermatock.exe(release 사본)를 별도 데이터 폴더에서 둘 띄워 두고 1분마다 상태를 적는다.
+"""8-hour continuous run test. Starts two instances of the real fermatock.exe (a copy of the release build), each in its own
+data folder, and records their state every minute.
 
-- window: 메인 창을 띄운 채 집중 1분·휴식 1분을 자동으로 계속(완료를 많이 겪게). 창은 화면 오른쪽 아래, 맨 뒤.
-- tray:   창 없이 트레이로만, 기본 25분·5분 자동 시작.
+- window: keeps the main window open and repeats 1 minute of focus and 1 minute of break automatically (so that many sessions
+          finish). The window sits at the bottom right of the screen, behind all others.
+- tray:   no window, tray only, with the default 25 and 5 minutes and auto-start.
 
-소리는 내지 않는다(TAKT_SILENT). 사용자의 실제 데이터·설정·자동 실행은 건드리지 않는다. 도중에 PC가 절전하면 앱은 일시정지하고
-(D-04), 이 도구가 그 사실을 적은 뒤 다시 시작시킨다. 절전했거나 누가 시험용 창을 눌러 멈췄으면(자동 시작이라 저절로는 "준비"가 되지 않는다)
-연속 실행이 아니므로 "통과"라고 하지 않는다. 밤에 돌리기: tools\\soak-night.cmd
+No sound is played (TAKT_SILENT). The user's real data, settings and autostart entry are not touched. If the PC goes to sleep
+partway, the app pauses (D-04), and this tool records that and starts the session again. If the PC slept, or someone clicked
+the test window and stopped the session (with auto-start it never becomes "ready" by itself), the run was not continuous,
+so the result is not called "PASS".
 
-    py -3 tools/soak.py start  <fermatock.exe> <폴더> [시간=8]   # 시험을 돌린다(끝날 때까지 돌아오지 않음)
-    py -3 tools/soak.py report <폴더>                       # 지금까지의 결과(진행 중에도 됨). 끝났고 모두 맞으면 "통과"
-    py -3 tools/soak.py stop   <폴더>                       # 도중에 끝내기(이 도구가 띄운 앱만)
+    py -3 tools/soak.py start  <fermatock.exe> <folder> [hours=8]   # runs the test (does not return until it ends)
+    py -3 tools/soak.py report <folder>                             # the result so far (works mid-run); "PASS" if finished and all is right
+    py -3 tools/soak.py stop   <folder>                             # ends it early (only the apps this tool started)
 """
 import ctypes, json, os, shutil, sqlite3, subprocess, sys, time
 from ctypes import wintypes as wt
@@ -68,7 +71,7 @@ def start(exe, root, hours):
     for n, a in APPS.items():
         d = root / n
         d.mkdir()
-        subprocess.Popen([str(copy), "--data", str(d), "--tray"], env=env_for(d))  # 저장 파일을 먼저 만든다
+        subprocess.Popen([str(copy), "--data", str(d), "--tray"], env=env_for(d))  # creates the database file first
         time.sleep(2)
         cmd(d, "quit")
         time.sleep(1)
@@ -85,7 +88,7 @@ def start(exe, root, hours):
         ws = [w for w in sl.windows([p.pid]) if sl.APP_NAME in w["title"]]
         if ws:
             sl.park(ws[0]["hwnd"], 0)
-            u32.SetWindowPos(ws[0]["hwnd"], wt.HWND(1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)  # 맨 뒤로
+            u32.SetWindowPos(ws[0]["hwnd"], wt.HWND(1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)  # to the bottom of the Z-order
         cmd(d, "toggle")
     (root / "info.json").write_text(json.dumps({"exe": str(exe), "started": time.time(), "hours": hours, "soak_pid": os.getpid(),
                                                 "pids": {n: p.pid for n, p in procs.items()}}, ensure_ascii=False), encoding="utf-8")
@@ -112,7 +115,7 @@ def start(exe, root, hours):
                 if st[1] != "running":
                     write(ev="resume", app=n)
                     cmd(d, "toggle")
-            except Exception as e:  # 한 번 못 읽어도 시험은 계속한다
+            except Exception as e:  # one failed read does not stop the test
                 write(ev="read_error", app=n, error=repr(e))
         time.sleep(EVERY)
     done = time.time() >= end
@@ -150,7 +153,8 @@ def report(root):
         rec = con.execute("SELECT session_id, duration_ms, completed_at_utc FROM focus_records ORDER BY completed_at_utc").fetchall()
         con.close()
         f = a["focus"] * 60_000
-        # 자동으로 이어지므로 완료 간격은 정확히 집중 + 휴식이어야 한다(네 번째 뒤는 긴 휴식). 절전·재개가 있으면 그 사이는 뺀다.
+        # Sessions follow each other automatically, so the interval between completions must be exactly focus + break
+        # (a long break after the fourth). Intervals that contain a sleep or a resume are left out.
         gaps = [b[2] - c[2] for c, b in zip(rec, rec[1:])]
         want = {(a["focus"] + a["short"]) * 60_000, (a["focus"] + a["long"]) * 60_000}
         off = [min(abs(g - w) for w in want) for g in gaps]
@@ -170,11 +174,11 @@ def report(root):
                    and r["handles"][1] - r["handles"][0] < 30 and r["gdi"][1] - r["gdi"][0] < 20 and r["user"][1] - r["user"][0] < 20)
         ok &= r["ok"]
         out["apps"][n] = r
-    why = (["절전"] if out["slept"] else []) + (["시험용 창이 눌려 멈춤"] if any(a["stopped_by_input_at"] for a in out["apps"].values()) else [])
+    why = (["sleep"] if out["slept"] else []) + (["stopped by a click on the test window"] if any(a["stopped_by_input_at"] for a in out["apps"].values()) else [])
     if why:
-        out["result"] = f"통과 아님: 연속 실행이 끊김({', '.join(why)}). " + ("그 밖의 이상은 없음" if ok else "그 밖의 이상도 있음")
+        out["result"] = f"Not a pass: the run was interrupted ({', '.join(why)}). " + ("No other problems" if ok else "Other problems too")
     else:
-        out["result"] = ("통과" if ok else "실패") if out["finished"] else ("진행 중, 지금까지 이상 없음" if ok and not ended else "진행 중, 이상 있음" if not ended else "도중에 끝남(통과 아님)")
+        out["result"] = ("PASS" if ok else "FAIL") if out["finished"] else ("Running, no problems so far" if ok and not ended else "Running, with problems" if not ended else "Ended early (not a pass)")
     (root / "report.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(out, ensure_ascii=False, indent=1))
 
@@ -187,4 +191,4 @@ if __name__ == "__main__":
         report(root)
     else:
         (root / "stop").write_text("")
-        print("1분 안에 끝납니다")
+        print("It ends within a minute")

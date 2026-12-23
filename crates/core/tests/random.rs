@@ -1,15 +1,18 @@
-//! 3-3. 무작위 순서 시험: 동작을 무작위로 수천 번 넣고 매 단계 불변식을 확인한다.
+//! Random-order test: feeds thousands of random actions and checks the invariants at every step.
 //!
-//! 불변식(03 문서 3-3)
-//! 1. 세션당 완료 기록은 많아야 하나.
-//! 2. 같은 세션 안에서 남은 시간은 늘지 않는다(Running 중이든 일시정지·설정 변경·절전 통지를 거치든).
-//!    비정상 종료 복원만 예외이며, 그때도 마지막 저장값으로만 돌아간다(그 이상은 늘지 않는다).
-//! 3. 완료 없이 기록 없음: 기록은 집중 세션의 완료 사건과 함께만 나오고, 그 세션은 실제로 깨어 있는
-//!    Running 시간으로 길이를 다 채웠다(절전·일시정지·꺼져 있던 시간은 세지 않는다).
-//! 4. 상태 모양: Ready면 세션 ID 없음·남은 시간 = 길이, Running이면 실행 정보 있음, 0 ≤ 남은 시간 ≤ 길이.
+//! Invariants
+//! 1. At most one session record per session.
+//! 2. Within one session the remaining time never grows (whether Running, or across a pause, a settings change or a sleep
+//!    notification). The only exception is the restore after an abnormal exit, and even then it only goes back to the last
+//!    saved value (it never grows beyond that).
+//! 3. No record without completion: a record appears only together with the completion event of a focus session, and that
+//!    session filled its whole length with Running time that was really awake (sleep, pauses and time while the app was off
+//!    are not counted).
+//! 4. Shape of the state: Ready has no session ID and remaining time = length, Running has run-time information,
+//!    0 ≤ remaining time ≤ length.
 //!
-//! 시드는 고정이라 같은 결과가 나온다. 다른 시드로 더 돌리려면 `TAKT_RANDOM_SEEDS=<개수>`,
-//! 단계 수는 `TAKT_RANDOM_STEPS=<수>`.
+//! The seeds are fixed, so the result is the same every time. To run more seeds use `TAKT_RANDOM_SEEDS=<count>`; the number
+//! of steps is `TAKT_RANDOM_STEPS=<number>`.
 
 mod common;
 use common::*;
@@ -51,12 +54,12 @@ fn random_settings(r: &mut Rng) -> Settings {
 
 #[derive(Default)]
 struct Model {
-    /// 세션별로 실제 깨어 있는 Running 시간(시험 쪽에서 따로 센 값).
+    /// Running time that was really awake, per session (counted separately on the test side).
     awake_running: HashMap<String, i64>,
-    /// 세션별 시작 당시 길이.
+    /// The length at the time each session started.
     target_at_start: HashMap<String, i64>,
     recorded: HashSet<String>,
-    /// 마지막 동작 이후 Running 중에 흐른 깨어 있는 시간과, 그 구간이 시작될 때의 남은 시간.
+    /// Awake time that passed while Running since the last action, and the remaining time when that stretch began.
     pending_ms: i64,
     pending_start_rem: i64,
     completions: u64,
@@ -66,32 +69,32 @@ struct Model {
 }
 
 fn check_shape(s: &TimerState, ctx: &str) {
-    assert!(s.target_ms > 0, "{}: 길이 > 0", ctx);
+    assert!(s.target_ms > 0, "{}: length > 0", ctx);
     match s.status {
         Status::Ready => {
-            assert!(s.session_id.is_none(), "{}: Ready에 세션 ID", ctx);
-            assert!(s.run.is_none(), "{}: Ready에 실행 정보", ctx);
-            assert_eq!(s.remaining_ms, s.target_ms, "{}: Ready 남은 시간", ctx);
+            assert!(s.session_id.is_none(), "{}: session ID in Ready", ctx);
+            assert!(s.run.is_none(), "{}: run-time information in Ready", ctx);
+            assert_eq!(s.remaining_ms, s.target_ms, "{}: remaining time in Ready", ctx);
         }
         Status::Running => {
-            assert!(s.session_id.is_some() && s.run.is_some(), "{}: Running 모양", ctx);
+            assert!(s.session_id.is_some() && s.run.is_some(), "{}: shape of Running", ctx);
         }
         Status::Paused => {
-            assert!(s.session_id.is_some() && s.run.is_none(), "{}: Paused 모양", ctx);
+            assert!(s.session_id.is_some() && s.run.is_none(), "{}: shape of Paused", ctx);
         }
     }
-    assert!((0..=s.target_ms).contains(&s.remaining_ms), "{}: 남은 시간 범위 {}", ctx, s.remaining_ms);
+    assert!((0..=s.target_ms).contains(&s.remaining_ms), "{}: remaining time out of range {}", ctx, s.remaining_ms);
 }
 
 fn run_seed(seed: u64, steps: u64, model: &mut Model) {
-    // 시험 도우미의 세션 ID는 시드마다 다시 1부터 시작하므로 세션별 장부는 시드마다 새로 연다.
+    // The test helper's session IDs start again from 1 for every seed, so the per-session books are reopened for every seed.
     model.awake_running.clear();
     model.target_at_start.clear();
     model.recorded.clear();
     model.pending_ms = 0;
     let mut r = Rng(seed);
     let mut h = H::new(random_settings(&mut r));
-    // 마지막으로 "저장된" 상태(SaveState 효과마다 갱신, 30초 checkpoint도 흉내).
+    // The last "saved" state (updated on every SaveState effect; the 30-second checkpoint is imitated as well).
     let mut saved = h.t.state.checkpoint_view(h.now);
     let mut last_checkpoint_mono = h.now.mono_ms;
 
@@ -101,7 +104,7 @@ fn run_seed(seed: u64, steps: u64, model: &mut Model) {
         let before_id = h.t.state.session_id.clone();
         let before_rem = h.rem();
         let before_status = h.status();
-        // 같은 호출 안에서 설정이 바뀌어도, 밀려 있던 완료는 바뀌기 전 설정으로 처리된다.
+        // Even when the settings change within the same call, completions that were overdue are handled with the settings from before.
         let before_settings = h.t.settings.clone();
         let before_next_focus = h.t.state.next_focus_ms;
         let mut crashed = false;
@@ -110,7 +113,7 @@ fn run_seed(seed: u64, steps: u64, model: &mut Model) {
         let roll = r.below(100);
         let effects: Vec<Effect> = match roll {
             0..=29 => {
-                // 깨어 있는 시간 경과(짧게 또는 길게) 후 tick 여부
+                // Awake time passes (a short or a long stretch), then maybe a tick
                 let ms = if r.chance(70) { r.below(20_000) as i64 } else { r.below(4 * MIN as u64) as i64 };
                 if h.status() == Status::Running {
                     if model.pending_ms == 0 {
@@ -146,7 +149,7 @@ fn run_seed(seed: u64, steps: u64, model: &mut Model) {
                 h.act(Action::SwitchMode(m))
             }
             68 => {
-                // `:timer`: 다음 집중 한 번의 길이(범위 밖 값도 섞는다)
+                // `:timer`: the length of the next focus session only (out-of-range values are mixed in)
                 let ms = if r.chance(20) { None } else { Some((r.below(8) as i64) * MIN) };
                 h.try_act(Action::SetNextFocusLength(ms)).unwrap_or_else(|_| {
                     settle = false;
@@ -154,16 +157,16 @@ fn run_seed(seed: u64, steps: u64, model: &mut Model) {
                 })
             }
             69..=70 => {
-                let ms = (r.below(200) as i64 - 10) * MIN; // 범위 밖 값도 섞는다
+                let ms = (r.below(200) as i64 - 10) * MIN; // out-of-range values are mixed in
                 h.try_act(Action::SetSessionLength(ms)).unwrap_or_else(|_| {
-                    settle = false; // 거절되면 상태가 그대로다(밀린 완료도 다음 동작에서 처리)
+                    settle = false; // when rejected the state is unchanged (overdue completions are also handled on the next action)
                     vec![]
                 })
             }
             71..=73 => {
                 let mut s = random_settings(&mut r);
                 if r.chance(15) {
-                    s.long_break_interval = 0; // 거절돼야 하는 값
+                    s.long_break_interval = 0; // a value that must be rejected
                 }
                 h.try_act(Action::UpdateSettings(s)).unwrap_or_else(|_| {
                     settle = false;
@@ -180,7 +183,7 @@ fn run_seed(seed: u64, steps: u64, model: &mut Model) {
             85..=86 => h.act(Action::SystemResume),
             87..=89 => h.act(Action::Shutdown),
             90..=94 => {
-                // 30초 checkpoint 흉내
+                // Imitates the 30-second checkpoint
                 if h.status() == Status::Running && h.now.mono_ms - last_checkpoint_mono >= 30_000 {
                     saved = h.t.state.checkpoint_view(h.now);
                     last_checkpoint_mono = h.now.mono_ms;
@@ -188,14 +191,14 @@ fn run_seed(seed: u64, steps: u64, model: &mut Model) {
                 h.tick()
             }
             _ => {
-                // 비정상 종료 → 재시작: 마지막 저장값으로 복원
+                // Abnormal exit → restart: restore from the last saved value
                 crashed = true;
                 model.crashes += 1;
                 let (restored, _) = TimerState::restore(saved.clone(), &h.t.settings);
                 if let (Some(a), Some(b)) = (&before_id, &restored.session_id) {
                     if a == b {
-                        assert!(restored.remaining_ms >= before_rem, "{}: 복원은 실제보다 적게 남기지 않는다", ctx);
-                        assert!(restored.remaining_ms <= saved.remaining_ms, "{}: 저장값보다 늘지 않는다", ctx);
+                        assert!(restored.remaining_ms >= before_rem, "{}: a restore never leaves less than really remained", ctx);
+                        assert!(restored.remaining_ms <= saved.remaining_ms, "{}: it does not grow beyond the saved value", ctx);
                     }
                 }
                 h.t.state = restored;
@@ -217,19 +220,19 @@ fn run_seed(seed: u64, steps: u64, model: &mut Model) {
             model.pending_ms,
             effects.iter().filter(|e| !matches!(e, Effect::SaveState)).collect::<Vec<_>>()
         ));
-        // 저장 흉내: SaveState가 있으면 이 순간의 상태가 저장된다(기록과 같은 트랜잭션).
+        // Imitates saving: with a SaveState, the state at this moment is saved (in the same transaction as the record).
         if effects.contains(&Effect::SaveState) {
             saved = h.t.state.checkpoint_view(h.now);
             last_checkpoint_mono = h.now.mono_ms;
         }
 
-        // 새로 시작된 세션의 길이 기억
+        // Remember the length of a newly started session
         if let Some(id) = &h.t.state.session_id {
             model.target_at_start.entry(id.clone()).or_insert(h.t.state.target_ms);
         }
 
-        // 마지막 동작 이후 흐른 깨어 있는 시간을, 그 사이 Running이던 세션들에 순서대로 나눠 준다
-        // (시험 쪽의 독립 계산. 늦은 tick에 자동 시작이 이어진 경우도 포함).
+        // Hand out the awake time that passed since the last action, in order, to the sessions that were Running in between
+        // (an independent computation on the test side; it also covers auto-starts chained on a late tick).
         if settle && model.pending_ms > 0 {
             let mut left = model.pending_ms;
             let chain: Vec<(Mode, String, bool)> = effects
@@ -250,7 +253,7 @@ fn run_seed(seed: u64, steps: u64, model: &mut Model) {
                     credit(id, model.pending_start_rem, &mut left);
                 }
             } else {
-                let mut next_focus = before_next_focus; // 이어진 첫 집중에만 쓰인다
+                let mut next_focus = before_next_focus; // used only for the first chained focus session
                 for (i, (mode, id, _)) in chain.iter().enumerate() {
                     let cap = if i == 0 {
                         model.pending_start_rem
@@ -271,7 +274,7 @@ fn run_seed(seed: u64, steps: u64, model: &mut Model) {
             model.pending_ms = 0;
         }
 
-        // 불변식 1, 3
+        // Invariants 1, 3
         let completed_focus: HashSet<String> = effects
             .iter()
             .filter_map(|e| match e {
@@ -283,19 +286,19 @@ fn run_seed(seed: u64, steps: u64, model: &mut Model) {
             match e {
                 Effect::RecordFocus(rec) => {
                     model.records += 1;
-                    assert!(model.recorded.insert(rec.session_id.clone()), "{}: 같은 세션 기록 두 번 {}", ctx, rec.session_id);
-                    assert!(completed_focus.contains(&rec.session_id), "{}: 완료 사건 없는 기록", ctx);
+                    assert!(model.recorded.insert(rec.session_id.clone()), "{}: same session recorded twice {}", ctx, rec.session_id);
+                    assert!(completed_focus.contains(&rec.session_id), "{}: record without a completion event", ctx);
                     let ran = model.awake_running.get(&rec.session_id).copied().unwrap_or(0);
                     assert!(
                         ran >= rec.duration_ms,
-                        "{}: 깨어 있던 Running 시간 {} < 기록 길이 {}\n{}",
+                        "{}: awake Running time {} < recorded length {}\n{}",
                         ctx,
                         ran,
                         rec.duration_ms,
                         trace[trace.len().saturating_sub(14)..].join("\n")
                     );
                     if let Some(t) = model.target_at_start.get(&rec.session_id) {
-                        assert_eq!(rec.duration_ms, *t, "{}: 기록 길이 = 시작 때 길이", ctx);
+                        assert_eq!(rec.duration_ms, *t, "{}: recorded length = length at start", ctx);
                     }
                 }
                 Effect::Completed { .. } => model.completions += 1,
@@ -304,13 +307,13 @@ fn run_seed(seed: u64, steps: u64, model: &mut Model) {
             }
         }
 
-        // 불변식 2
+        // Invariant 2
         let after_id = h.t.state.session_id.clone();
         if !crashed && before_id.is_some() && before_id == after_id && before_status != Status::Ready {
-            assert!(h.rem() <= before_rem, "{}: 같은 세션의 남은 시간이 늘었다 {} → {}", ctx, before_rem, h.rem());
+            assert!(h.rem() <= before_rem, "{}: the remaining time of the same session grew {} → {}", ctx, before_rem, h.rem());
         }
 
-        // 불변식 4
+        // Invariant 4
         check_shape(&h.t.state, &ctx);
     }
 }
@@ -324,7 +327,7 @@ fn random_action_sequences_keep_invariants() {
         run_seed(0xC0FFEE ^ (seed * 7919), steps, &mut model);
     }
     eprintln!(
-        "무작위 시험: 시드 {} × {} 단계 = {} 동작, 완료 사건 {}, 집중 기록 {}, 비정상 종료 {}, 절전 감지 {}",
+        "random test: {} seeds × {} steps = {} actions, {} completion events, {} focus records, {} abnormal exits, {} sleeps detected",
         seeds,
         steps,
         seeds * steps,
@@ -333,8 +336,8 @@ fn random_action_sequences_keep_invariants() {
         model.crashes,
         model.sleeps_detected
     );
-    // 시험이 실제로 의미 있는 경우를 지나갔는지
-    assert!(model.records > 100, "완료 기록이 너무 적다: {}", model.records);
+    // Whether the test really went through meaningful cases
+    assert!(model.records > 100, "too few session records: {}", model.records);
     assert!(model.crashes > 100);
     assert!(model.sleeps_detected > 10);
 }

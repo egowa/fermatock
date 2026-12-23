@@ -1,5 +1,5 @@
-//! 언어 설정: 저장, 다시 열기, 보이던 안내까지 바로 바뀌는지. Discord에 보내는 글자도 같은지.
-//! 언어가 프로세스에 하나라 시험을 한 번에 하나씩 돌린다(`ONE`).
+//! Language setting: it is saved, survives reopening, and changes even a notice that is already showing. The text sent to
+//! Discord follows it too. The language is one per process, so the tests run one at a time (`ONE`).
 
 use std::sync::Mutex;
 use takt_app::{Cmd, Controller};
@@ -25,8 +25,8 @@ fn language_setting_is_saved_and_applies_at_once() {
     let open = || Controller::open(&db, clock.clone(), Options::default(), utc).unwrap();
 
     let mut c = open();
-    assert_eq!(c.prefs().lang, None, "처음은 시스템 언어");
-    assert_eq!(lang::current(), Lang::Ko, "시스템을 따를 때 controller는 언어를 바꾸지 않는다");
+    assert_eq!(c.prefs().lang, None, "starts with the system language");
+    assert_eq!(lang::current(), Lang::Ko, "when following the system, the controller does not change the language");
     c.handle(Cmd::AddTask("보고서".into()));
     let id = c.view().tasks[0].id;
     c.handle(Cmd::DeleteTask(id));
@@ -37,18 +37,18 @@ fn language_setting_is_saved_and_applies_at_once() {
 
     c.handle(Cmd::SetLang(Some(Lang::En)));
     let en = c.view();
-    assert_eq!((en.primary.as_str(), en.undo.as_deref()), ("Start", Some("Deleted “보고서”")), "할 일 제목은 그대로");
-    assert!(en.notice.unwrap().starts_with("Closing the window"), "이미 떠 있던 안내도 바뀐다");
-    assert!(c.has_close_hint(), "안내의 단추도 그대로");
+    assert_eq!((en.primary.as_str(), en.undo.as_deref()), ("Start", Some("Deleted “보고서”")), "the task title stays as it is");
+    assert!(en.notice.unwrap().starts_with("Closing the window"), "a notice that was already showing changes too");
+    assert!(c.has_close_hint(), "the notice keeps its button");
     drop(c);
 
     lang::set(Lang::Ko);
     let mut c = open();
-    assert_eq!((c.prefs().lang, lang::current()), (Some(Lang::En), Lang::En), "다시 열어도 고른 언어");
+    assert_eq!((c.prefs().lang, lang::current()), (Some(Lang::En), Lang::En), "the chosen language survives reopening");
     c.handle(Cmd::SetLang(Some(Lang::Ko)));
     assert_eq!(c.view().primary, "시작");
     c.handle(Cmd::SetLang(None));
-    // 한 칸씩 넘기면 시스템과 가진 언어를 모두 한 번씩 지나 제자리로 온다.
+    // Stepping one at a time passes System and every available language once and comes back to where it started.
     for l in Lang::ALL.iter().copied().map(Some).chain([None]) {
         c.handle(Cmd::LangBy(1));
         assert_eq!(c.prefs().lang, l);
@@ -74,12 +74,12 @@ fn discord_text_follows_the_language_and_fits() {
     for m in Mode::ALL {
         c.handle(Cmd::SwitchMode(m));
         for _ in 0..2 {
-            c.handle(Cmd::Toggle); // 시작, 그다음 일시정지
+            c.handle(Cmd::Toggle); // start, then pause
             for l in Lang::ALL {
                 c.handle(Cmd::SetLang(Some(*l)));
                 let a = c.activity().unwrap();
                 for s in [&a.details, &a.state] {
-                    assert!((2..=128).contains(&s.chars().count()), "Discord가 받는 길이가 아님: {}", s);
+                    assert!((2..=128).contains(&s.chars().count()), "not a length Discord accepts: {}", s);
                 }
                 if *l == Lang::En {
                     seen.push(format!("{} / {}", a.details, a.state));

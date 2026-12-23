@@ -1,8 +1,8 @@
-//! 일본어 번역 표. 용어는 docs/11-languages.md 6절의 용어표를 따른다.
+//! Japanese translation table. Terms follow the glossary in docs/translating.md.
 
 use super::Row;
 
-#[rustfmt::skip] // 한 문구에 한 줄
+#[rustfmt::skip] // one string per line
 pub(super) const ROWS: &[Row] = &[
     (", 선택됨", ", selected", "、選択中"),
     (":{} 뒤에는 아무것도 적지 않습니다", ":{} takes nothing after it", ":{} の後ろには何も書きません"),

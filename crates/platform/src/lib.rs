@@ -1,20 +1,21 @@
-//! platform(Windows): 03 문서 1절의 아래 상자.
+//! platform (Windows): the bottom layer, the part of the app that talks to the operating system.
 //!
-//! - [`SystemClock`]: 절전 제외 시계 + 절전 포함 시계 + UTC 벽시계.
-//! - 절전·종료 통지를 [`PlatformEvent`]로 받아 [`to_action`]으로 core의 `Action`으로 바꾼다(3-5).
-//!   통지 경로는 둘이다: 전원 콜백(`PowerRegisterSuspendResumeNotification`, Modern Standby에서도 오는 방식)과
-//!   숨은 최상위 창의 메시지(`WM_POWERBROADCAST`, `WM_QUERYENDSESSION`, `WM_ENDSESSION`). 같은 절전이
-//!   두 번 들어와도 core에서 무해하다(일시정지는 멱등).
-//! - 데이터 위치(`%APPDATA%\<APP_ID>`), 현지 날짜(백업 파일 이름).
+//! - [`SystemClock`]: a clock that excludes sleep + a clock that includes sleep + the UTC wall clock.
+//! - Sleep and shutdown notifications arrive as [`PlatformEvent`], and [`to_action`] turns them into core's `Action`.
+//!   There are two notification paths: the power callback (`PowerRegisterSuspendResumeNotification`, which also fires under
+//!   Modern Standby) and the messages of a hidden top-level window (`WM_POWERBROADCAST`, `WM_QUERYENDSESSION`, `WM_ENDSESSION`).
+//!   The same sleep arriving twice is harmless in core (pausing is idempotent).
+//! - Data location (`%APPDATA%\<APP_ID>`) and the local date (for backup file names).
 //!
-//! - 단일 실행(4단계, [`instance`]). 트레이는 Slint의 `SystemTrayIcon`이 맡는다(앱 크레이트).
-//! - 알림음(5단계, [`sound`]): 직접 합성 + `PlaySoundW`. 시스템 테마(라이트·다크) 읽기([`system_prefers_dark`]).
+//! - Single instance ([`instance`]). The tray is handled by Slint's `SystemTrayIcon` (in the app crate).
+//! - Notification sounds ([`sound`]): synthesized here and played with `PlaySoundW`. Reading the system theme (light or dark)
+//!   ([`system_prefers_dark`]).
 //!
-//! - 플로팅 타이머 창 처리(6단계, [`floating`]), 로그인 때 자동 실행(6단계, [`autostart`]). Discord 활동 상태([`discord`]).
-//! - 새 버전 확인에 쓰는 HTTPS 요청 하나([`https`]).
+//! - Floating timer window handling ([`floating`]), start with Windows at sign-in ([`autostart`]). Discord status ([`discord`]).
+//! - The one HTTPS request used by the update check ([`https`]).
 //!
-//! 상태는 갖지 않는다.
-//! Win32 함수는 필요한 몇 개만 직접 선언한다(외부 크레이트 없음).
+//! Holds no state.
+//! Only the few Win32 functions that are needed are declared directly (no external crates).
 
 use std::path::PathBuf;
 use takt_core::lang::Lang;
@@ -28,13 +29,13 @@ pub mod instance;
 pub mod sound;
 pub use instance::{acquire_single_instance, instance_name, quit_and_wait, send_to_first, serve_commands, InstanceGuard};
 
-/// 폴더나 문서를 탐색기로 연다(사용자가 정해 둔 프로그램으로 열림).
+/// Opens a folder or document through Explorer (it opens in the program the user has chosen for it).
 pub fn open_path(p: &std::path::Path) -> std::io::Result<()> {
     let explorer = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| r"C:\Windows".into()).join("explorer.exe");
     std::process::Command::new(explorer).arg(p).spawn().map(|_| ())
 }
 
-/// 웹 페이지를 기본 브라우저로 연다. `https://` 주소만 받는다.
+/// Opens a web page in the default browser. Only `https://` addresses are accepted.
 pub fn open_url(url: &str) -> std::io::Result<()> {
     if !url.starts_with("https://") {
         return Err(std::io::ErrorKind::InvalidInput.into());
@@ -42,29 +43,30 @@ pub fn open_url(url: &str) -> std::io::Result<()> {
     win::shell_open(url)
 }
 
-/// Windows가 보내는 통지(앱이 알아야 하는 것만).
+/// Notifications sent by Windows (only the ones the app needs to know about).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformEvent {
-    /// 절전·최대절전 진입.
+    /// Entering sleep or hibernation.
     Suspend,
-    /// 절전에서 복귀.
+    /// Resuming from sleep.
     Resume,
-    /// "종료해도 되나?" 질문(WM_QUERYENDSESSION). 이후 취소될 수 있다.
+    /// The "may I shut down?" question (WM_QUERYENDSESSION). It can still be canceled afterwards.
     QueryEndSession,
-    /// 종료·재시작·로그오프가 확정됐는지(`ending`) 또는 취소됐는지(WM_ENDSESSION).
+    /// Whether shutdown, restart or sign-out was confirmed (`ending`) or canceled (WM_ENDSESSION).
     EndSession { ending: bool },
-    /// 모니터 연결·해상도·배율 또는 작업 표시줄 자리가 바뀌었다(플로팅 창이 화면 밖에 남지 않게, 6단계).
+    /// A monitor connection, the resolution, the display scaling or the taskbar position changed (so that the floating window
+    /// is not left off-screen).
     DisplayChange,
-    /// 콘솔 창 닫기·Ctrl+C·로그오프·종료(명령줄 실행기용). 값은 CTRL_* 종류.
+    /// Console window closed, Ctrl+C, sign-out or shutdown (for the command-line runner). The value is the CTRL_* kind.
     ConsoleCtrl(u32),
 }
 
-/// 통지 → core 동작. 앱은 이 동작을 타이머 서비스에 보내고, 저장이 끝날 때까지 통지 처리를 붙잡는다
-/// (Windows는 통지 처리가 끝나면 곧 절전하거나 프로세스를 끝낸다).
+/// Notification → core action. The app sends this action to the timer service and holds the notification handler until the
+/// save has finished (Windows sleeps or ends the process soon after the handler returns).
 ///
-/// - 절전 진입 → `SystemSuspend`(일시정지로 저장). 복귀 → `SystemResume`(자동 재개 없음, D-04).
-/// - 종료 질문은 취소될 수 있으므로 일시정지하지 않는다(`None`). 확정(`ending`)되면 `Shutdown`.
-/// - 콘솔 종료 신호 → `Shutdown`.
+/// - Entering sleep → `SystemSuspend` (saved as paused). Resuming → `SystemResume` (no automatic resume, D-04).
+/// - The shutdown question can be canceled, so it does not pause (`None`). Once confirmed (`ending`) → `Shutdown`.
+/// - Console termination signal → `Shutdown`.
 pub fn to_action(ev: PlatformEvent) -> Option<Action> {
     match ev {
         PlatformEvent::Suspend => Some(Action::SystemSuspend),
@@ -72,12 +74,12 @@ pub fn to_action(ev: PlatformEvent) -> Option<Action> {
         PlatformEvent::QueryEndSession => None,
         PlatformEvent::EndSession { ending: true } => Some(Action::Shutdown),
         PlatformEvent::EndSession { ending: false } => None,
-        PlatformEvent::DisplayChange => None, // 타이머와 무관
+        PlatformEvent::DisplayChange => None, // unrelated to the timer
         PlatformEvent::ConsoleCtrl(_) => Some(Action::Shutdown),
     }
 }
 
-/// Windows 메시지 번호(시험과 명령줄 실행기의 가상 통지용).
+/// Windows message numbers (for the simulated notifications of the tests and the command-line runner).
 pub mod msg {
     pub const WM_QUERYENDSESSION: u32 = 0x0011;
     pub const WM_ENDSESSION: u32 = 0x0016;
@@ -88,7 +90,7 @@ pub mod msg {
     pub const PBT_APMRESUMEAUTOMATIC: usize = 0x0012;
 }
 
-/// 창 메시지 하나를 통지로 바꾼다(창 프로시저가 쓰는 순수 함수).
+/// Turns one window message into a notification (a pure function used by the window procedure).
 pub fn event_from_message(message: u32, wparam: usize) -> Option<PlatformEvent> {
     match (message, wparam) {
         (msg::WM_POWERBROADCAST, msg::PBT_APMSUSPEND) => Some(PlatformEvent::Suspend),
@@ -102,18 +104,18 @@ pub fn event_from_message(message: u32, wparam: usize) -> Option<PlatformEvent> 
     }
 }
 
-/// 데이터 폴더 `%APPDATA%\<APP_ID>`(P-17).
+/// The data folder `%APPDATA%\<APP_ID>` (P-17).
 pub fn data_dir() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join(takt_core::APP_ID))
 }
 
-/// 앱 이름이 바뀌기 전의 데이터 폴더들(최근 이름부터). 있는지는 보지 않는다.
+/// The data folders from before the app was renamed (most recent name first). Does not check whether they exist.
 pub fn old_data_dirs() -> Vec<PathBuf> {
     let Some(base) = std::env::var_os("APPDATA").map(PathBuf::from) else { return Vec::new() };
     takt_core::old_app_ids().map(|id| base.join(id)).collect()
 }
 
-/// 이 폴더가 있는 디스크에서 지금 사용자가 쓸 수 있는 빈 공간(바이트).
+/// Free space, in bytes, that the current user can use on the disk that holds this folder.
 pub fn free_space(dir: &std::path::Path) -> Option<u64> {
     win::free_space(dir)
 }
@@ -122,7 +124,7 @@ fn wall_now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
-/// 실제 시계.
+/// The real clock.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SystemClock;
 
@@ -132,12 +134,12 @@ impl Clock for SystemClock {
     }
 }
 
-/// 현지 날짜 `YYYY-MM-DD`(하루 한 번 백업 파일 이름).
+/// Local date as `YYYY-MM-DD` (for the name of the once-a-day backup file).
 pub fn local_date() -> String {
     win::local_date()
 }
 
-/// 현지 시각의 각 부분(화면 표시용).
+/// The parts of a local time (for display).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct LocalTime {
     pub year: u16,
@@ -147,51 +149,53 @@ pub struct LocalTime {
     pub minute: u16,
 }
 
-/// UTC 유닉스 ms → 현지 시각(Windows 시간대 설정, 그 날짜의 일광 절약 시간 반영).
+/// UTC Unix ms → local time (using the Windows time zone setting and the daylight saving time of that date).
 pub fn to_local(utc_ms: i64) -> LocalTime {
     win::to_local(utc_ms)
 }
 
-/// Windows "앱 모드"가 다크인지(설정 → 개인 설정 → 색 → 기본 앱 모드). 읽을 수 없으면 라이트로 본다.
+/// Whether the Windows "app mode" is dark (Settings → Personalization → Colors → default app mode). Treated as light when it
+/// cannot be read.
 pub fn system_prefers_dark() -> bool {
     win::system_prefers_dark()
 }
 
-/// 사용자의 언어 설정에 맞는 화면 언어.
+/// The interface language that matches the user's language settings.
 ///
-/// Windows는 설정 → 시간 및 언어 → 언어의 "기본 설정 언어" 목록을 먼저 본다("앱은 이 목록에서 지원하는 첫 언어로
-/// 표시됩니다"). Windows 표시 언어와 다를 수 있다. 목록을 못 읽으면 표시 언어. 다른 OS는 `LC_ALL`·`LC_MESSAGES`·`LANG`.
+/// Windows looks first at the "Preferred languages" list under Settings → Time & language → Language ("apps appear in the
+/// first language in this list that they support"). It can differ from the Windows display language. If the list cannot be
+/// read, the display language is used. Other OSes use `LC_ALL`, `LC_MESSAGES`, `LANG`.
 pub fn system_language() -> Lang {
     Lang::from_preferred(win::preferred_languages())
 }
 
-/// 창 제목 표시줄을 다크로 그릴지 정한다(`DWMWA_USE_IMMERSIVE_DARK_MODE`, Windows 11). 창 핸들은 앱이 준다.
-/// 돌려준 값은 성공했는지.
+/// Sets whether the window's title bar is drawn dark (`DWMWA_USE_IMMERSIVE_DARK_MODE`, Windows 11). The app supplies the window
+/// handle. Returns whether it succeeded.
 pub fn set_dark_title_bar(hwnd: isize, dark: bool) -> bool {
     win::set_dark_title_bar(hwnd, dark)
 }
 
-/// 창 제목 표시줄 바탕색과 글자색(`DWMWA_CAPTION_COLOR`·`DWMWA_TEXT_COLOR`, Windows 11 22000 이상).
-/// `None`이면 Windows 기본색으로 돌린다. 돌려준 값은 성공했는지(Windows 10에서는 실패하고 기본색 그대로).
+/// Background and text color of the window's title bar (`DWMWA_CAPTION_COLOR`, `DWMWA_TEXT_COLOR`; Windows 11 build 22000 or later).
+/// `None` restores the Windows default color. Returns whether it succeeded (on Windows 10 it fails and the default colors stay).
 pub fn set_caption_color(hwnd: isize, caption: Option<(u8, u8, u8)>, text: Option<(u8, u8, u8)>) -> bool {
     win::set_caption_color(hwnd, caption, text)
 }
 
-/// 이미 칠한 제목 표시줄의 바탕색만 바꾼다(색이 섞이는 동안 여러 번 부른다).
+/// Changes only the background color of a title bar that is already colored (called repeatedly while the color blends).
 pub fn set_caption_background(hwnd: isize, rgb: (u8, u8, u8)) -> bool {
     win::set_caption_background(hwnd, rgb)
 }
 
-/// Windows가 다음 화면을 합성할 때까지 기다린다(`DwmFlush`). 화면 스레드에서 부르지 않는다.
-/// 합성을 기다릴 수 없으면 한 화면쯤 쉰다.
+/// Waits until Windows composes the next frame (`DwmFlush`). Do not call it from the UI thread.
+/// If it cannot wait for composition, it sleeps for about one frame.
 pub fn wait_frame() {
     if !win::wait_frame() {
         std::thread::sleep(std::time::Duration::from_millis(15));
     }
 }
 
-/// 그리기를 Windows의 합성과 겹치지 않게 한다: 이번 화면의 합성이 끝났고 다음 합성까지 `need`(그리는 데 걸릴 시간)가
-/// 남은 때까지 쉰다. 길어야 화면 두 장이고, 합성 시각을 모르면 쉬지 않는다.
+/// Keeps painting from overlapping Windows' composition: sleeps until this frame's composition has finished and `need` (the time
+/// painting will take) is left before the next composition. At most two frames; if the composition time is unknown, no sleep.
 pub fn avoid_frame_edge(need: std::time::Duration) {
     let began = std::time::Instant::now();
     while let Some(f) = win::frame_timing() {
@@ -202,59 +206,60 @@ pub fn avoid_frame_edge(need: std::time::Duration) {
     }
 }
 
-/// 창에 그린 것(GDI)을 Windows가 모아 두지 않고 다음 합성에 넣게 한다. 창의 한 점을 되읽으면 그 창에 밀린 그리기가 끝난다.
+/// Makes Windows put what was drawn to the window (GDI) into the next composition instead of batching it. Reading back one
+/// pixel of the window finishes the drawing that is pending for that window.
 pub fn finish_drawing(hwnd: isize) {
     win::finish_drawing(hwnd)
 }
 
-/// 지금이 화면 한 장의 어디쯤인지.
+/// Where the present moment falls within one frame.
 struct FrameTiming {
     period: std::time::Duration,
-    /// 마지막 vblank에서 지난 시간.
+    /// Time elapsed since the last vblank.
     since: std::time::Duration,
-    /// 그 vblank 뒤의 합성이 끝난 것을 [`wait_frame`]이 보았는지.
+    /// Whether [`wait_frame`] has seen the composition after that vblank finish.
     composed: bool,
 }
 
 impl FrameTiming {
     fn clear_for(&self, need: std::time::Duration) -> bool {
-        // 합성을 지켜보는 스레드가 없을 때는 화면 1/3이 지나면 끝난 것으로 본다(잰 값은 1.3~4 ms).
+        // With no thread watching composition, it counts as finished once a third of the frame has passed (measured: 1.3 to 4 ms).
         let composed = self.composed || self.since >= self.period / 3;
-        // 주사율이 높거나 PC가 바빠 한 장 안에 못 그릴 것 같으면, 합성이 끝나자마자 시작하는 데까지만 맞춘다.
+        // If the refresh rate is high or the PC is too busy to paint within one frame, only aim to start right after composition ends.
         composed && self.since <= self.period.saturating_sub(need).max(self.period * 2 / 5)
     }
 }
 
-/// 이 스레드를 잠깐 먼저 돌게 한다(`false`면 원래대로).
+/// Lets this thread run ahead of others for a moment (`false` puts it back).
 pub fn hurry(on: bool) {
     win::hurry(on)
 }
 
-/// Windows 설정의 "애니메이션 효과"가 켜져 있는지.
+/// Whether "Animation effects" is turned on in Windows Settings.
 pub fn animations_enabled() -> bool {
     win::animations_enabled()
 }
 
 pub type Handler = std::sync::Arc<dyn Fn(PlatformEvent) + Send + Sync>;
 
-/// 통지 받기를 시작한다(프로세스에 한 번). 숨은 창을 가진 스레드를 하나 띄우고 전원 콜백을 등록한다.
-/// `handler`는 그 스레드(또는 시스템 스레드)에서 불린다. 저장이 끝날 때까지 돌아오지 않아야 한다.
+/// Starts receiving notifications (once per process). Spawns one thread that owns a hidden window and registers the power callback.
+/// `handler` is called on that thread (or on a system thread). It must not return until the save has finished.
 pub fn start_watcher(handler: Handler) -> Result<(), String> {
     win::start_watcher(handler)
 }
 
-/// 콘솔 종료 신호(Ctrl+C, 창 닫기, 로그오프, 종료)도 통지로 받는다(명령줄 실행기용).
+/// Also receives console termination signals (Ctrl+C, window close, sign-out, shutdown) as notifications (for the command-line runner).
 pub fn watch_console() -> Result<(), String> {
     win::watch_console()
 }
 
-/// 이 프로세스의 숨은 통지 창 제목(다른 프로세스가 찾을 때 쓴다).
+/// The title of this process's hidden watcher window (other processes use it to find the window).
 pub fn watcher_window_title(pid: u32) -> String {
     format!("takt-platform-{}", pid)
 }
 
-/// 시험용 가상 통지: 프로세스 `pid`의 숨은 통지 창에 메시지를 보내고 창의 답을 돌려준다.
-/// 실제 Windows가 보내는 것과 같은 경로(창 프로시저)를 지난다. 앱 자신의 창에만 보낸다.
+/// Simulated notification for tests: sends a message to the hidden watcher window of process `pid` and returns the window's reply.
+/// It takes the same path (the window procedure) as a message from Windows itself. It is only sent to the app's own window.
 pub fn send_to_watcher(pid: u32, message: u32, wparam: usize) -> Result<isize, String> {
     win::send_to_watcher(pid, message, wparam)
 }
@@ -385,7 +390,7 @@ mod win {
         fn DwmGetCompositionTimingInfo(hwnd: HWND, info: *mut u8) -> i32;
     }
 
-    /// 마지막으로 합성이 끝난 것을 본 때(QPC).
+    /// When composition was last seen to finish (QPC).
     static COMPOSED: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 
     #[link(name = "kernel32")]
@@ -464,7 +469,7 @@ mod win {
             fn ShellExecuteW(hwnd: isize, verb: *const u16, file: *const u16, args: *const u16, dir: *const u16, show: i32) -> isize;
         }
         let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
-        // 32보다 크면 성공이고, 그 이하는 오류 번호다.
+        // Greater than 32 means success; anything else is an error code.
         match unsafe { ShellExecuteW(0, w("open").as_ptr(), w(what).as_ptr(), std::ptr::null(), std::ptr::null(), 1) } {
             33.. => Ok(()),
             e => Err(std::io::Error::from_raw_os_error(e as i32)),
@@ -534,7 +539,7 @@ mod win {
                 return list;
             }
         }
-        // 낮은 10비트가 언어, 나머지는 지역
+        // the low 10 bits are the language, the rest is the region
         let display = unsafe { GetUserDefaultUILanguage() } & 0x3ff;
         vec![if display == LANG_KOREAN { "ko" } else { "en" }.into()]
     }
@@ -563,7 +568,7 @@ mod win {
     }
 
     pub fn to_local(utc_ms: i64) -> super::LocalTime {
-        // 1601-01-01부터의 100 ns 단위
+        // in 100 ns units since 1601-01-01
         let ft = ((utc_ms.max(0) as u64) + 11_644_473_600_000) * 10_000;
         let mut utc = SYSTEMTIME::default();
         let mut local = SYSTEMTIME::default();
@@ -587,7 +592,7 @@ mod win {
         if let Some(ev) = event_from_message(m, w) {
             deliver(ev);
             return match ev {
-                PlatformEvent::QueryEndSession => 1, // 종료를 막지 않는다
+                PlatformEvent::QueryEndSession => 1, // do not block the shutdown
                 PlatformEvent::EndSession { .. } => 0,
                 _ => 1, // WM_POWERBROADCAST: TRUE
             };
@@ -630,7 +635,7 @@ mod win {
                     let _ = tx.send(Err(pick("창 클래스 등록 실패", "window class registration failed").into()));
                     return;
                 }
-                // 메시지 전용 창은 WM_ENDSESSION 같은 방송 메시지를 받지 못하므로 보이지 않는 최상위 창을 만든다.
+                // A message-only window does not receive broadcast messages such as WM_ENDSESSION, so create an invisible top-level window.
                 let title = wide(&super::watcher_window_title(std::process::id()));
                 let hwnd = CreateWindowExW(0, class.as_ptr(), title.as_ptr(), 0, 0, 0, 0, 0, 0, 0, inst, std::ptr::null_mut());
                 if hwnd == 0 {
@@ -691,7 +696,7 @@ mod win {
 
 #[cfg(not(windows))]
 mod win {
-    //! Windows 밖에서는 컴파일만 되게 한다(Linux 지원은 범위 밖, NFR-04).
+    //! Outside Windows this only has to compile (Linux support is out of scope).
     use super::Handler;
     use takt_core::lang::pick;
 
@@ -770,14 +775,14 @@ mod frame_tests {
     #[test]
     fn paints_only_when_composition_is_done_and_there_is_time_before_the_next() {
         assert!(clear(16.7, 4.0, true, 7.0));
-        assert!(!clear(16.7, 2.0, false, 7.0), "이번 합성이 아직 안 끝남");
-        assert!(!clear(16.7, 12.0, true, 7.0), "다음 합성에 걸침");
-        assert!(clear(16.7, 6.0, false, 7.0), "지켜보는 스레드가 없으면 1/3이 지났을 때부터");
+        assert!(!clear(16.7, 2.0, false, 7.0), "this frame's composition has not finished yet");
+        assert!(!clear(16.7, 12.0, true, 7.0), "runs into the next composition");
+        assert!(clear(16.7, 6.0, false, 7.0), "with no watching thread, from the point where a third has passed");
     }
 
     #[test]
     fn every_frame_has_a_window_to_start_even_if_painting_takes_longer() {
-        // 144 Hz(한 장 6.9 ms), 또는 PC가 바빠 그리는 데 12 ms
+        // 144 Hz (6.9 ms per frame), or a PC so busy that painting takes 12 ms
         assert!(clear(6.9, 2.0, true, 7.0));
         assert!(!clear(6.9, 5.0, true, 7.0));
         assert!(clear(16.7, 5.0, true, 12.0));

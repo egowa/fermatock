@@ -1,7 +1,8 @@
-"""실행 파일에 들어가는 외부 라이브러리의 라이선스 목록을 만든다(7단계, installer/licenses.txt).
+"""Generates the license list of the third-party libraries that go into the executable (installer/licenses.txt).
 
-네트워크를 쓰지 않는다. `cargo tree`로 fermatock.exe에 링크되는 크레이트(빌드 때만 쓰는 것 제외)를 뽑고, 받아 둔 소스
-(~/.cargo/registry/src)에서 라이선스 본문을 읽어 같은 글끼리 묶는다. 라이선스 파일이 없는 크레이트는 이름을 화면에 알린다.
+Uses no network. Takes the crates linked into fermatock.exe (not the build-only ones) from `cargo tree`, reads the license
+texts from the downloaded sources (~/.cargo/registry/src) and groups identical texts. Crates without a license file are named
+on the console.
 
     py -3 tools/licenses.py installer/licenses.txt
 """
@@ -24,7 +25,7 @@ def main():
     names = set()
     for line in cargo("tree", "-p", "takt-app", "-e", "normal,no-proc-macro", "--target", TARGET, "--prefix", "none", "--format", "{p}").splitlines():
         m = re.match(r"(\S+) v(\S+)", line)
-        if m and pk[(m[1], m[2])]["source"]:  # source 없음 = 앱 자신의 크레이트
+        if m and pk[(m[1], m[2])]["source"]:  # no source = one of the app's own crates
             names.add((m[1], m[2]))
     texts, missing = collections.OrderedDict(), []
     for key in sorted(names):
@@ -34,7 +35,7 @@ def main():
                        and re.match(r"(licen[sc]e|copying|notice|unlicense|copyright)", f.name, re.I) and f.suffix.lower() not in (".rs", ".toml", ".html"))
         if d.joinpath("LICENSES").is_dir():
             files = sorted(set(files) | {f for f in d.joinpath("LICENSES").iterdir() if f.is_file()})
-        if key[0].startswith(("slint", "i-slint")):  # 고른 조건(무료 사용 2.0)만 싣는다
+        if key[0].startswith(("slint", "i-slint")):  # include only the terms that were chosen (Royalty-free 2.0)
             files = [f for f in files if "Royalty-free" in f.name]
         if not files:
             missing.append(key)
@@ -66,7 +67,7 @@ def main():
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(L) + "\n", encoding="utf-8-sig", newline="\r\n")
     odd = sorted({pk[k]["license"] for k in names if not re.search(r"MIT|Apache-2.0|Zlib|BSD|BSL|Unicode-3.0|Slint", pk[k]["license"] or "")}, key=str)
-    print(f"{len(names)}개, 본문 {len(texts)}종, 본문 없음 {len(missing)}: {[m[0] for m in missing]}\n살펴볼 라이선스: {odd}\n{out} {out.stat().st_size // 1024} KB")
+    print(f"{len(names)} libraries, {len(texts)} license texts, {len(missing)} without text: {[m[0] for m in missing]}\nLicenses to review: {odd}\n{out} {out.stat().st_size // 1024} KB")
 
 
 if __name__ == "__main__":

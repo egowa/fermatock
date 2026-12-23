@@ -1,8 +1,8 @@
-//! 중국어 간체(중국 대륙에서 쓰는 말) 번역 표. 용어는 docs/11-languages.md 6절의 용어표를 따른다.
+//! Simplified Chinese (as used in mainland China) translation table. Terms follow the glossary in docs/translating.md.
 
 use super::Row;
 
-#[rustfmt::skip] // 한 문구에 한 줄
+#[rustfmt::skip] // one string per line
 pub(super) const ROWS: &[Row] = &[
     (", 선택됨", ", selected", "，已选中"),
     (":{} 뒤에는 아무것도 적지 않습니다", ":{} takes nothing after it", ":{} 后面不需要填写内容"),

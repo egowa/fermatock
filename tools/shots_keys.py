@@ -1,10 +1,13 @@
-"""키보드만으로 쓰기 그림(docs/15-keyboard-only.md): 커서와 포커스가 어디 있는지 보이는지를 라이트·다크와 세 모드 색에서 찍는다.
+"""Screenshots for keyboard-only use (docs/keyboard.md): captures, in light and dark and in the three mode colors,
+whether it is visible where the cursor and the keyboard focus are.
 
-기록 줄의 커서, 붙일 할 일 고르기, 확인 질문의 두 단추, 설정 줄의 커서(숫자·켜고 끄기·색 견본·색 값), 키 도움말.
-임시 데이터 폴더로 띄우고 앱 창에만 키 메시지를 넣는다(test_keyboard.py와 같은 방법). 자기 창만 찍는다.
+The cursor on a record row, choosing a task to assign, the two buttons of a confirmation prompt, the cursor on Settings rows
+(number, on/off, color swatch, color code), key help.
+Starts the app with a temporary data folder and posts key messages only to the app window (the same method as test_keyboard.py).
+Captures only its own window.
 
-    py -3 tools/shots_keys.py <fermatock.exe> <출력 폴더>
-    py -3 tools/hidden.py tools/shots_keys.py <fermatock.exe> <출력 폴더>    # 창을 화면에 내놓지 않고
+    py -3 tools/shots_keys.py <fermatock.exe> <output folder>
+    py -3 tools/hidden.py tools/shots_keys.py <fermatock.exe> <output folder>    # without showing the window on screen
 """
 import sys, time
 from pathlib import Path
@@ -16,7 +19,7 @@ from shots_themes import crop_frame  # noqa: E402
 
 sl = kt.sl
 
-# 이름: (모드를 고르는 키, 그 뒤에 누를 키들)
+# name: (keys that choose the mode, keys to press after that)
 SCENES = {
     "tasks-cursor": ((), ("j", "j")),
     "tasks-done-button": ((), ("j", "x", "End", "j")),
@@ -58,14 +61,14 @@ def main():
             continue
         for theme in ("light", "dark"):
             shot(exe, out, f"{theme}-{scene}", theme, mode, keys)
-    # 모드 색 위에서도 보이는지: 짧은 휴식(2), 긴 휴식(3)
+    # Whether they are visible on the mode colors too: short break (2), long break (3)
     for mode, key in (("short", "2"), ("long", "3")):
         for scene in ("records-cursor", "confirm-discard", "tasks-done-button"):
             if only and scene not in only:
                 continue
             keys = SCENES[scene][1]
             if scene == "confirm-discard":
-                # 휴식은 버려도 묻지 않는다: 집중을 시작한 뒤 그 모드로 가려 할 때의 질문을 찍는다
+                # Discarding a break asks nothing: capture the prompt shown on switching to that mode after starting a focus session
                 keys = ("Space", key, "→")
                 shot(exe, out, f"light-{scene}-to-{mode}", "light", (), keys)
                 continue

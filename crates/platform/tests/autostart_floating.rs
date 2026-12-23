@@ -1,4 +1,4 @@
-//! 6단계: 자동 실행 등록(시험용 키에만 쓴다)과 플로팅 창 처리.
+//! Autostart registration (written only to test keys) and the floating window handling.
 #![cfg(windows)]
 
 use std::path::Path;
@@ -16,7 +16,7 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-/// 끝나면 시험용 키를 통째로 지운다.
+/// Deletes the whole test key when it is done.
 struct TestKey(String);
 impl TestKey {
     fn new(tag: &str) -> TestKey {
@@ -33,21 +33,21 @@ impl Drop for TestKey {
 fn autostart_entry_is_per_user_and_starts_in_tray() {
     let a = Autostart::for_current_exe().unwrap();
     assert_eq!((a.run_key.as_str(), a.approved_key.as_str()), (RUN_KEY, APPROVED_KEY));
-    assert!(a.command.starts_with('"') && a.command.ends_with("\" --tray"), "빈칸이 든 경로도 되게 따옴표: {}", a.command);
+    assert!(a.command.starts_with('"') && a.command.ends_with("\" --tray"), "quoted so that a path with spaces works too: {}", a.command);
     assert_eq!(command_for(Path::new(r"C:\a b\fermatock.exe")), r#""C:\a b\fermatock.exe" --tray"#);
-    assert!(!a.is_enabled(), "시험 실행 파일은 등록돼 있지 않다");
+    assert!(!a.is_enabled(), "the test executable is not registered");
 }
 
 #[test]
 fn autostart_on_off_round_trip() {
     let k = TestKey::new("onoff");
     let a = Autostart::under(&k.0, Path::new(r"C:\Program Files\Takt\fermatock.exe"));
-    assert!(!a.is_enabled(), "기본은 꺼짐");
-    a.set(false).unwrap(); // 없는 것을 꺼도 괜찮다
+    assert!(!a.is_enabled(), "off by default");
+    a.set(false).unwrap(); // turning off what is not there is fine
     a.set(true).unwrap();
     assert!(a.is_enabled());
     a.set(true).unwrap();
-    // 다른 위치의 실행 파일에서 보면 꺼진 것(켜면 그 파일로 바뀐다)
+    // seen from an executable in another location it is off (turning it on changes the entry to that file)
     let moved = Autostart::under(&k.0, Path::new(r"D:\new\fermatock.exe"));
     assert!(!moved.is_enabled());
     moved.set(true).unwrap();
@@ -61,7 +61,7 @@ fn autostart_disabled_in_task_manager_shows_off_and_can_be_turned_on_again() {
     let k = TestKey::new("approved");
     let a = Autostart::under(&k.0, Path::new(r"C:\t\fermatock.exe"));
     a.set(true).unwrap();
-    // 작업 관리자가 "사용 안 함"으로 남기는 모양(첫 바이트 3)과 "사용"(2)
+    // what Task Manager leaves for "Disabled" (first byte 3) and for "Enabled" (2)
     let mark = |b: u8| {
         let data = [b, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8];
         let r = unsafe { RegSetKeyValueW(HKCU, wide(&a.approved_key).as_ptr(), wide(&a.value).as_ptr(), 3, data.as_ptr(), 12) };
@@ -70,9 +70,9 @@ fn autostart_disabled_in_task_manager_shows_off_and_can_be_turned_on_again() {
     mark(2);
     assert!(a.is_enabled());
     mark(3);
-    assert!(!a.is_enabled(), "작업 관리자에서 끈 것이 보인다");
+    assert!(!a.is_enabled(), "turning it off in Task Manager shows");
     a.set(true).unwrap();
-    assert!(a.is_enabled(), "앱에서 다시 켜면 실제로 켜진다");
+    assert!(a.is_enabled(), "turning it on again in the app really turns it on");
 }
 
 #[test]
@@ -85,7 +85,8 @@ fn monitors_are_listed_with_scale() {
     }
 }
 
-/// 숨은 시험 창에 플로팅 처리를 걸고, 다른 코드(winit)가 확장 스타일을 통째로 다시 써도 유지되는지.
+/// Applies the floating handling to a hidden test window and checks that it holds even when other code (winit) rewrites the
+/// whole extended style.
 #[test]
 fn floating_style_survives_rewrites() {
     #[link(name = "user32")]
@@ -107,13 +108,13 @@ fn floating_style_survives_rewrites() {
             let ex = GetWindowLongPtrW(h, -20);
             assert!(ex & NOACTIVATE != 0 && ex & TOOLWINDOW != 0 && ex & APPWINDOW == 0, "{}: {:#x}", what, ex);
         };
-        check("처음");
+        check("at first");
         SetWindowLongPtrW(h, -20, APPWINDOW | 0x8);
-        check("다시 쓴 뒤");
-        assert!(floating::make_floating(h), "두 번 걸어도 괜찮다");
+        check("after a rewrite");
+        assert!(floating::make_floating(h), "applying it twice is fine");
         SetWindowLongPtrW(h, -20, 0);
-        check("0으로 쓴 뒤");
-        assert_eq!(SendMessageW(h, 0x0021 /* WM_MOUSEACTIVATE */, 0, 0), 3, "눌러도 활성화하지 않음");
+        check("after writing 0");
+        assert_eq!(SendMessageW(h, 0x0021 /* WM_MOUSEACTIVATE */, 0, 0), 3, "a click does not activate it either");
         assert!(floating::move_window(h, 300, 200));
         let r = floating::window_rect(h).unwrap();
         assert_eq!((r.left, r.top, r.width(), r.height()), (300, 200, 100, 40));
@@ -121,26 +122,27 @@ fn floating_style_survives_rewrites() {
     }
 }
 
-/// 7단계(제거): 이 실행 파일로 된 등록만 지운다. 작업 관리자에서 꺼 둔 흔적도 함께.
+/// Uninstall: deletes only the entry for this executable, together with the trace of it having been turned off in Task Manager.
 #[test]
 fn autostart_forget_removes_only_this_exe() {
     let k = TestKey::new("forget");
     let a = Autostart::under(&k.0, Path::new(r"C:\Users\a\AppData\Local\Programs\Takt\fermatock.exe"));
     let other = Autostart::under(&k.0, Path::new(r"D:\dev\fermatock.exe"));
-    assert_eq!(a.forget(), Ok(false), "없으면 아무 일도 없음");
+    assert_eq!(a.forget(), Ok(false), "nothing happens when there is no entry");
     other.set(true).unwrap();
     assert_eq!(a.forget(), Ok(false));
-    assert!(other.is_enabled(), "다른 위치의 앱 등록은 그대로");
+    assert!(other.is_enabled(), "the entry of the app in another location stays");
     a.set(true).unwrap();
     let off = [3u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     unsafe { RegSetKeyValueW(HKCU, wide(&a.approved_key).as_ptr(), wide(&a.value).as_ptr(), 3, off.as_ptr(), off.len() as u32) };
     assert!(!a.is_enabled());
-    assert_eq!(a.forget(), Ok(true), "꺼 둔 등록도 지운다");
+    assert_eq!(a.forget(), Ok(true), "an entry that was turned off is deleted too");
     a.set(true).unwrap();
-    assert!(a.is_enabled(), "꺼 둔 흔적이 남지 않았다");
+    assert!(a.is_enabled(), "no trace of having been turned off is left");
 }
 
-/// 앱 이름이 바뀐 뒤: 옛 이름의 등록을 새 실행 파일로 옮긴다. 꺼 둔 것은 켜지 않고, 이름만 같은 남의 것은 두고 온다.
+/// After the app was renamed: moves the entry under the old name to the new executable. One that was turned off is not turned
+/// on, and an entry of someone else that merely has the same name is left alone.
 #[test]
 fn autostart_moves_from_the_old_name() {
     let run = |tag: &str, command: &str, off: bool, already: bool| {
@@ -161,8 +163,8 @@ fn autostart_moves_from_the_old_name() {
         (new.is_enabled(), left, elsewhere.is_enabled())
     };
     let ours = r#""C:\Programs\OldName\oldname.exe" --tray"#;
-    assert_eq!(run("move", ours, false, false), (true, false, false), "켜져 있던 것은 새것으로");
-    assert_eq!(run("moveoff", ours, true, false), (false, false, false), "꺼 둔 것은 켜지 않고 지운다");
-    assert_eq!(run("moveboth", ours, false, true), (false, false, true), "새 이름의 등록이 있으면 그대로");
-    assert_eq!(run("moveother", r#""C:\Other\OldName.exe""#, false, false), (false, true, false), "다른 프로그램의 것은 건드리지 않음");
+    assert_eq!(run("move", ours, false, false), (true, false, false), "one that was on moves to the new one");
+    assert_eq!(run("moveoff", ours, true, false), (false, false, false), "one that was turned off is deleted without being turned on");
+    assert_eq!(run("moveboth", ours, false, true), (false, false, true), "an existing entry under the new name stays as it is");
+    assert_eq!(run("moveother", r#""C:\Other\OldName.exe""#, false, false), (false, true, false), "another program's entry is not touched");
 }

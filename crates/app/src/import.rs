@@ -1,10 +1,13 @@
-//! 앱 이름(`APP_ID`)이 바뀐 뒤 처음 켤 때, 옛 이름의 데이터 폴더를 통째로 복사해 이어 쓴다(docs/14-rename.md).
+//! On the first start after the app name (`APP_ID`) changed, the data folder of the old name is copied whole and carried over
+//! (docs/rename.md).
 //!
-//! - 옛 폴더에는 아무것도 쓰지 않는다. SQLite로 열지도 않는다(열었다 닫으면 `-wal`이 본 파일에 합쳐져 원본이 바뀐다).
-//! - 옆 폴더에 다 복사한 뒤 이름을 한 번에 바꾼다. 도중에 실패하거나 꺼져도 새 폴더는 생기지 않아, 다음에 처음부터 다시 한다.
-//! - 새 폴더에 이미 저장 파일이나 다른 파일이 있으면 아무것도 하지 않는다.
+//! - Nothing is written to the old folder. It is not even opened with SQLite (opening and closing merges `-wal` into the main file,
+//!   which changes the original).
+//! - Everything is copied into a sibling folder first, then that folder is renamed in one step. If the copy fails or the app is
+//!   killed midway, the new folder never appears, so the next start begins again from scratch.
+//! - If the new folder already holds a database file or any other file, nothing is done.
 //!
-//! 옛 이름의 앱을 끝내고 다시 켜지지 못하게 잡아 두는 일은 부르는 쪽(`main.rs`)이 먼저 한다.
+//! Quitting the app with the old name and holding it so that it cannot start again is done first by the caller (`main.rs`).
 
 use std::fs::{self, File};
 use std::io;
@@ -12,24 +15,24 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use takt_core::tr;
 
-/// 저장 파일 이름. 앱 이름이 바뀌어도 그대로 둔다.
+/// The database file name. It stays the same even when the app name changes.
 pub const DB_FILE: &str = "takt.db";
 
-/// 복사한 뒤에도 남겨 둘 빈 공간.
+/// Free space to leave even after the copy.
 const SPARE: u64 = 16 << 20;
 
-/// 다른 프로그램이 쓰기로 열어 둔 파일(ERROR_SHARING_VIOLATION).
+/// A file another program has open for writing (ERROR_SHARING_VIOLATION).
 const SHARING_VIOLATION: i32 = 32;
 
-/// 옛 폴더에서 이어받지 못했다. 옛 폴더는 그대로이고 새 폴더는 만들지 않았다.
+/// Carrying over from the old folder failed. The old folder is untouched and the new folder was not created.
 #[derive(Debug)]
 pub struct Failed {
     pub from: PathBuf,
     pub why: String,
 }
 
-/// `new_dir`에 아직 아무것도 없고 `old_dirs`(최근 이름부터) 중 저장 파일이 있는 폴더가 있으면 복사한다.
-/// 이어받았으면 그 옛 폴더. `free`는 그 폴더가 있는 디스크의 빈 공간(모르면 `None`).
+/// Copies if `new_dir` holds nothing yet and one of `old_dirs` (most recent name first) has a database file.
+/// Returns that old folder if data was carried over. `free` is the free space on the disk holding a folder (`None` if unknown).
 pub fn import(new_dir: &Path, old_dirs: &[PathBuf], free: &dyn Fn(&Path) -> Option<u64>) -> Result<Option<PathBuf>, Failed> {
     if fs::read_dir(new_dir).is_ok_and(|mut d| d.next().is_some()) {
         return Ok(None);
@@ -48,7 +51,7 @@ pub fn import(new_dir: &Path, old_dirs: &[PathBuf], free: &dyn Fn(&Path) -> Opti
     }
 }
 
-/// 지난번에 복사하다 만 것을 지운다.
+/// Removes what was left of a copy that did not finish last time.
 fn discard(staging: &Path) -> Result<(), String> {
     match fs::remove_dir_all(staging) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(format!("{}: {}", staging.display(), e)),
@@ -57,7 +60,8 @@ fn discard(staging: &Path) -> Result<(), String> {
 }
 
 fn copy_all(old: &Path, to: &Path, free: &dyn Fn(&Path) -> Option<u64>) -> Result<(), String> {
-    // 저장 파일과 그 곁의 파일은 복사가 끝날 때까지 아무도 쓰지 못하게 잡아 둔다. 이미 쓰는 프로그램이 있으면 여기서 실패한다.
+    // The database file and the files next to it are held so that nobody can write to them until the copy ends.
+    // If a program is already writing to them, this fails here.
     let mut held: Vec<(PathBuf, File)> = Vec::new();
     for suffix in ["", "-wal", "-journal"] {
         let p = old.join(format!("{DB_FILE}{suffix}"));
@@ -100,7 +104,8 @@ fn copy_all(old: &Path, to: &Path, free: &dyn Fn(&Path) -> Option<u64>) -> Resul
     Ok(())
 }
 
-/// 폴더 안의 모든 파일. `-shm`은 SQLite가 `-wal`에서 다시 만드는 메모리 공유용 파일이라 뺀다(남의 것이면 오히려 틀린다).
+/// Every file in the folder. `-shm` is left out: it is a shared-memory file SQLite rebuilds from `-wal` (someone else's copy would
+/// even be wrong).
 fn list(root: &Path, rel: &Path, dirs: &mut Vec<PathBuf>, files: &mut Vec<(PathBuf, u64)>) -> Result<(), String> {
     let dir = root.join(rel);
     let at = |e: io::Error| format!("{}: {}", dir.display(), e);
@@ -129,7 +134,7 @@ fn copy_file(src: &mut File, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// 다른 쪽은 읽기만 할 수 있게 연다. 방금 끝난 앱이 파일을 놓을 때까지 잠깐(3초) 기다린다.
+/// Opens the file so that others can only read it. Waits briefly (3 seconds) for an app that just quit to let go of the file.
 fn open_still(p: &Path) -> io::Result<File> {
     let mut o = fs::OpenOptions::new();
     o.read(true);
@@ -138,10 +143,10 @@ fn open_still(p: &Path) -> io::Result<File> {
     retry(30, |e| e.raw_os_error() == Some(SHARING_VIOLATION), || o.open(p))
 }
 
-/// 다 복사한 폴더를 새 이름으로 바꾼다. 백신이 새 파일을 검사하는 동안에는 잠깐 실패할 수 있다.
+/// Renames the fully copied folder to the new name. This can fail for a moment while antivirus software scans the new files.
 fn put_in_place(staging: &Path, new_dir: &Path) -> io::Result<()> {
     match fs::remove_dir(new_dir) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e), // 빈 폴더만 지워진다
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e), // only an empty folder gets removed
         _ => {}
     }
     retry(30, |e| e.kind() == io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(SHARING_VIOLATION), || fs::rename(staging, new_dir))

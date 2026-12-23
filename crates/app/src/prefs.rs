@@ -1,5 +1,6 @@
-//! 화면 설정(5단계, 6단계): 플로팅 타이머, 사용자 정의 색, 테마, 언어, Vim 키, 닫기 동작, 알림음, 단추 클릭음. 저장 파일의 settings 표에 글자로 둔다(스키마 변경 없음).
-//! 타이머 설정(`takt_core::Settings`)과 달리 타이머 규칙에 영향이 없어 controller가 직접 읽고 쓴다.
+//! Interface settings: floating timer, custom colors, theme, language, Vim keys, close behavior, notification sound, button click sound.
+//! They are stored as text in the settings table of the database file (no schema change).
+//! Unlike the timer settings (`takt_core::Settings`) they do not affect the timer rules, so the controller reads and writes them directly.
 
 use crate::colors::{CustomColors, Rgb, Target};
 use takt_core::{Lang, SoundCue};
@@ -8,36 +9,36 @@ use takt_store::Store;
 pub use takt_store::K_VIM;
 
 pub const K_THEME: &str = "ui.theme";
-/// 화면 언어: `system`(기본) 또는 언어 이름(`ko`, `en`).
+/// Interface language: `system` (default) or a language id (`ko`, `en`).
 pub const K_LANG: &str = "ui.lang";
 pub const K_CLOSE: &str = "ui.close";
 pub const K_SOUND_ON: &str = "sound.on";
 pub const K_VOLUME: &str = "sound.volume";
 pub const K_FOCUS_VOICE: &str = "sound.focus";
 pub const K_BREAK_VOICE: &str = "sound.break";
-/// 시작·초기화 단추 클릭음. 1/0, 기본 1.
+/// Click sound of the start and reset buttons. 1/0, default 1.
 pub const K_CLICK: &str = "sound.click";
-/// 플로팅 타이머를 켜 둠(6-1). 1/0, 기본 0.
+/// The floating timer is turned on. 1/0, default 0.
 pub const K_FLOAT: &str = "float.on";
-/// 최소화하거나 닫으면 플로팅 타이머를 띄움(6-1). 1/0, 기본 0(PRD FR-U03 "선택적으로", decisions.md D-23).
+/// Show the floating timer when the window is minimized or closed. 1/0, default 0 (an optional behavior; see D-23 in docs/decisions.md).
 pub const K_FLOAT_AUTO: &str = "float.auto";
-/// Discord에 타이머 상태 보이기. 1/0, 기본 0(다른 사람에게 보이는 것이라 직접 켤 때만).
+/// Show the timer status on Discord. 1/0, default 0 (other people can see it, so it is on only when the user turns it on).
 pub const K_DISCORD: &str = "discord.on";
-/// 하루에 한 번 새 버전 확인. 1/0, 기본 1. 0이면 네트워크에 전혀 접속하지 않는다.
+/// Check for a new version once a day. 1/0, default 1. When 0, the app never connects to the network.
 pub const K_UPDATE: &str = "update.on";
-/// 사용자 정의 색(6-3): `#rrggbb`, 기본색이면 빈 글자. 순서는 [`Target::ALL`].
+/// Custom colors: `#rrggbb`, or an empty string for the default color. The order is [`Target::ALL`].
 pub const K_COLORS: [&str; 4] = ["color.focus", "color.short_break", "color.long_break", "color.accent"];
 
-/// 기본 음색(decisions.md D-18).
+/// Default sounds (see D-18 in docs/decisions.md).
 pub const DEFAULT_FOCUS_VOICE: Voice = Voice::Soft;
 pub const DEFAULT_BREAK_VOICE: Voice = Voice::Soft;
 pub const DEFAULT_VOLUME: u32 = 70;
-/// 음량을 한 번에 바꾸는 폭(%).
+/// How much the volume changes in one step (%).
 pub const VOLUME_STEP: i64 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ThemePref {
-    /// Windows 앱 모드를 따른다(기본).
+    /// Follows the Windows app mode (default).
     #[default]
     System,
     Light,
@@ -55,7 +56,7 @@ impl ThemePref {
     pub fn from_id(s: &str) -> Option<ThemePref> {
         [ThemePref::System, ThemePref::Light, ThemePref::Dark].into_iter().find(|t| t.id() == s)
     }
-    /// 실제로 다크로 그릴지. `system_dark`는 Windows 앱 모드.
+    /// Whether to actually draw in dark. `system_dark` is the Windows app mode.
     pub fn is_dark(self, system_dark: bool) -> bool {
         match self {
             ThemePref::System => system_dark,
@@ -65,22 +66,22 @@ impl ThemePref {
     }
 }
 
-/// 창 닫기(X, Alt+F4)를 어떻게 할지(P-12).
+/// What closing the window (X, Alt+F4) does (P-12).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum CloseAction {
-    /// 트레이로 숨김(기본).
+    /// Hide to the tray (default).
     #[default]
     Tray,
-    /// 끝냄(진행 중이면 일시정지로 저장, AC-10과 같음).
+    /// Quit (a running session is saved as paused, as with any explicit quit).
     Quit,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Prefs {
     pub theme: ThemePref,
-    /// 화면 언어. `None`이면 시스템 언어를 따른다(기본).
+    /// Interface language. `None` follows the system language (default).
     pub lang: Option<Lang>,
-    /// Vim 키(D-05: 기본 꺼짐).
+    /// Vim keys (D-05: off by default).
     pub vim: bool,
     pub close: CloseAction,
     pub sound_on: bool,
@@ -88,7 +89,7 @@ pub struct Prefs {
     pub volume: u32,
     pub focus_voice: Voice,
     pub break_voice: Voice,
-    /// 시작·초기화 단추 클릭음(기본 켜짐). 알림음 켜기와 따로, 음량은 같이 쓴다.
+    /// Click sound of the start and reset buttons (on by default). Separate from the notification sound switch; the volume is shared.
     pub click_on: bool,
     pub float_on: bool,
     pub float_auto: bool,
@@ -119,7 +120,7 @@ impl Default for Prefs {
 }
 
 impl Prefs {
-    /// 저장 파일에서 읽는다. 없거나 알 수 없는 값은 기본값.
+    /// Reads from the database file. A missing or unknown value becomes the default.
     pub fn load(store: &Store) -> Prefs {
         let d = Prefs::default();
         let get = |k: &str| store.get_setting(k).ok().flatten();
@@ -135,8 +136,8 @@ impl Prefs {
         Prefs {
             theme: get(K_THEME).and_then(|v| ThemePref::from_id(&v)).unwrap_or(d.theme),
             lang: get(K_LANG).and_then(|v| Lang::from_id(&v)),
-            // 새 저장 파일에는 처음부터 0이 적혀 있다(takt_store). 값이 없는 파일은 기본이 켜짐이던 때 만든 것이라
-            // 쓰던 대로 켜 둔다.
+            // A new database file has 0 written from the start (takt_store). A file without the value was created when the default
+            // was on, so it stays on as the user had it.
             vim: flag(K_VIM, true),
             close: match get(K_CLOSE).as_deref() {
                 Some("quit") => CloseAction::Quit,
@@ -156,7 +157,7 @@ impl Prefs {
         }
     }
 
-    /// 전부 저장한다(바뀐 것만 골라 쓰지 않는다: 작고 드물다).
+    /// Saves everything (it does not pick out only what changed: the data is small and saving is rare).
     pub fn save(&self, store: &Store) -> Result<(), String> {
         let b = |v: bool| if v { "1" } else { "0" };
         let pairs = [

@@ -1,30 +1,30 @@
-//! 알림음(5-4): 직접 합성한 짧은 음과 재생.
+//! Notification sounds: short tones synthesized here, and their playback.
 //!
-//! - 음원 파일을 싣지 않는다. 실행할 때 이 코드가 소리를 만든다(라이선스 문제 없음, 01 문서 5.4절, P-16).
-//! - 음색(`Voice`) 넷 중에서 집중 완료·휴식 완료에 각각 하나를 고른다(FR-N01). 같은 음색이라도
-//!   집중 완료는 내려가는 세 음, 휴식 완료는 올라가는 두 음이라 둘이 구별된다.
-//! - 재생은 Windows `PlaySoundW`(메모리의 WAV, 비동기). winmm.dll은 처음 울릴 때 불러온다(기동·메모리에 영향 없음).
-//!   새로 울리면 앞의 소리는 멈춘다(한 번에 하나).
-//! - 합성은 순수 함수라 시험에서 길이·크기·결정성을 확인한다.
+//! - No audio files are shipped. This code makes the sound at run time (no licensing questions, docs/behavior.md, P-16).
+//! - One of four timbres (`Voice`) is chosen for each of focus finished and break finished. Even with the same timbre,
+//!   focus finished is three descending notes and break finished is two ascending notes, so the two can be told apart.
+//! - Playback is Windows `PlaySoundW` (a WAV in memory, asynchronous). winmm.dll is loaded the first time a sound plays (no
+//!   effect on startup or memory). A new sound stops the previous one (one at a time).
+//! - Synthesis is a pure function, so the tests check length, level and determinism.
 
 use takt_core::lang::pick;
 use takt_core::SoundCue;
 
-/// 표본 빈도(Hz). 16비트 모노.
+/// Sample rate (Hz). 16-bit mono.
 pub const RATE: u32 = 44_100;
-/// 정규화한 최고 크기(음량 100%일 때). 약 −3 dBFS.
+/// Normalized peak level (at 100% volume). About −3 dBFS.
 const PEAK: f32 = 0.70;
 
-/// 음색. 저장 값은 [`Voice::id`].
+/// Timbre. The stored value is [`Voice::id`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Voice {
-    /// 나무 실로폰처럼 짧고 둥근 음.
+    /// A short, round tone like a wooden xylophone.
     Wood,
-    /// 유리 종처럼 맑고 길게 남는 음.
+    /// A clear, long-ringing tone like a glass bell.
     Glass,
-    /// 전자 피아노처럼 부드러운 음.
+    /// A soft tone like an electric piano.
     Soft,
-    /// 부엌 타이머를 순하게 만든 짧은 신호음.
+    /// A short beep, like a kitchen timer made gentler.
     Beep,
 }
 
@@ -44,7 +44,7 @@ impl Voice {
         Voice::ALL.into_iter().find(|v| v.id() == id)
     }
 
-    /// 화면 이름.
+    /// The name shown in the interface.
     pub fn label(self) -> &'static str {
         match self {
             Voice::Wood => pick("나무", "Wood"),
@@ -55,14 +55,14 @@ impl Voice {
     }
 }
 
-/// 음 하나: 시작(초), 기본 주파수(Hz), 세기(0~1).
+/// One note: start (seconds), fundamental frequency (Hz), strength (0 to 1).
 struct Note {
     at: f32,
     freq: f32,
     gain: f32,
 }
 
-/// 배음 하나: 주파수 배수, 세기, 감쇠 시간 상수(초).
+/// One partial: frequency ratio, strength, decay time constant (seconds).
 struct Partial {
     ratio: f32,
     amp: f32,
@@ -72,11 +72,11 @@ struct Partial {
 struct Spec {
     partials: &'static [Partial],
     attack: f32,
-    /// 음 하나의 최대 길이(초).
+    /// Maximum length of one note (seconds).
     hold: f32,
-    /// 끝을 부드럽게 줄이는 길이(초). 뚝 끊기는 소리를 막는다.
+    /// Length of the fade at the end (seconds). Prevents the sound from being cut off abruptly.
     release: f32,
-    /// 감쇠 대신 일정한 크기로 울리는 신호음인지.
+    /// Whether it is a beep that sounds at a constant level instead of decaying.
     flat: bool,
 }
 
@@ -97,7 +97,7 @@ const SOFT: &[Partial] = &[
     Partial { ratio: 2.0, amp: 0.30, tau: 0.35 },
     Partial { ratio: 3.0, amp: 0.10, tau: 0.20 },
 ];
-// 삼각파에 가까운 홀수 배음(1, 3, 5). 사각파보다 귀가 덜 따갑다.
+// Odd harmonics (1, 3, 5), close to a triangle wave. Less harsh on the ear than a square wave.
 const BEEP: &[Partial] = &[
     Partial { ratio: 1.0, amp: 1.0, tau: 0.0 },
     Partial { ratio: 3.0, amp: 1.0 / 9.0, tau: 0.0 },
@@ -113,7 +113,7 @@ fn spec(v: Voice) -> Spec {
     }
 }
 
-// 음 높이(Hz)
+// Pitches (Hz)
 const C5: f32 = 523.25;
 const E5: f32 = 659.26;
 const G5: f32 = 783.99;
@@ -123,7 +123,8 @@ const G6: f32 = 1567.98;
 const A5: f32 = 880.0;
 const D6: f32 = 1174.66;
 
-/// 음색과 사건 → 음 배열. 집중 완료는 내려가는 세 음(쉬자), 휴식 완료는 올라가는 두 음(시작하자).
+/// Timbre and event → sequence of notes. Focus finished is three descending notes (time to rest), break finished is two
+/// ascending notes (time to start).
 fn notes(v: Voice, cue: SoundCue) -> Vec<Note> {
     let n = |at: f32, freq: f32, gain: f32| Note { at, freq, gain };
     match (v, cue) {
@@ -138,7 +139,7 @@ fn notes(v: Voice, cue: SoundCue) -> Vec<Note> {
     }
 }
 
-/// 합성(음량 100% 기준, −1~1). 같은 입력이면 늘 같은 결과.
+/// Synthesis (at 100% volume, −1 to 1). The same input always gives the same result.
 pub fn synth(v: Voice, cue: SoundCue) -> Vec<f32> {
     let sp = spec(v);
     let ns = notes(v, cue);
@@ -169,13 +170,13 @@ pub fn synth(v: Voice, cue: SoundCue) -> Vec<f32> {
     out
 }
 
-/// 음량(0~100) → 곱할 값. 귀에 고르게 들리도록 제곱 곡선(50% ≈ −12 dB).
+/// Volume (0 to 100) → multiplier. A square curve, so that the steps sound even to the ear (50% ≈ −12 dB).
 pub fn gain(volume: u32) -> f32 {
     let v = volume.min(100) as f32 / 100.0;
     v * v
 }
 
-/// 16비트 모노 WAV 파일 바이트.
+/// The bytes of a 16-bit mono WAV file.
 pub fn wav(samples: &[f32], volume: u32) -> Vec<u8> {
     let g = gain(volume);
     let data_len = (samples.len() * 2) as u32;
@@ -185,7 +186,7 @@ pub fn wav(samples: &[f32], volume: u32) -> Vec<u8> {
     b.extend_from_slice(b"WAVEfmt ");
     b.extend_from_slice(&16u32.to_le_bytes());
     b.extend_from_slice(&1u16.to_le_bytes()); // PCM
-    b.extend_from_slice(&1u16.to_le_bytes()); // 모노
+    b.extend_from_slice(&1u16.to_le_bytes()); // mono
     b.extend_from_slice(&RATE.to_le_bytes());
     b.extend_from_slice(&(RATE * 2).to_le_bytes());
     b.extend_from_slice(&2u16.to_le_bytes());
@@ -199,25 +200,27 @@ pub fn wav(samples: &[f32], volume: u32) -> Vec<u8> {
     b
 }
 
-// ---------------- 단추 클릭음 ----------------
+// ---------------- Button click sound ----------------
 //
-// 시작·초기화 단추를 누를 때 나는 짧은 "딸깍".
-// 알림음처럼 직접 합성한다(외부 음원 없음). 기계식 스위치처럼 누름·걸림 두 번이 34 ms 간격으로 붙는다.
-// 한 번은 짧은 잡음 터짐(접점) + 빨리 사라지는 공명 몇 개(플라스틱 몸통). 잡음은 고정 씨앗이라 늘 같은 소리.
+// The short "click" heard when the start or reset button is pressed.
+// Synthesized here like the notification sounds (no external audio). Like a mechanical switch, it is two hits, press and catch,
+// 34 ms apart. One hit is a short burst of noise (the contact) + a few resonances that die away quickly (the plastic body).
+// The noise has a fixed seed, so the sound is always the same.
 
-/// 어느 단추인지. 초기화는 같은 소리를 조금 낮게(귀로 구별).
+/// Which button. Reset is the same sound a little lower (told apart by ear).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ClickKey {
     Start,
     Reset,
 }
 
-/// 클릭음 길이(초).
+/// Length of the click sound (seconds).
 pub const CLICK_SECS: f32 = 0.11;
-/// 클릭음 최고 크기(음량 100%). 알림음(−3 dBFS)보다 약 6 dB 작다: 자주 듣는 소리라 거슬리지 않게.
+/// Peak level of the click sound (at 100% volume). About 6 dB quieter than the notification sounds (−3 dBFS): it is heard often,
+/// so it should not grate.
 pub const CLICK_PEAK: f32 = 0.35;
 
-/// 한 번의 타격: 시작(초), 세기, 공명들(주파수, 세기, 감쇠 시간 상수), 잡음 세기·감쇠.
+/// One hit: start (seconds), strength, resonances (frequency, strength, decay time constant), noise strength and decay.
 struct Hit {
     at: f32,
     gain: f32,
@@ -233,7 +236,7 @@ const HITS: [Hit; 2] = [
     Hit { at: 0.034, gain: 0.7, modes: CATCH, noise: 0.25, noise_tau: 0.0004 },
 ];
 
-/// 클릭음 합성(음량 100% 기준). 0.11초, 끝은 0으로 줄어든다. 같은 입력이면 늘 같은 결과.
+/// Click sound synthesis (at 100% volume). 0.11 seconds, fading to 0 at the end. The same input always gives the same result.
 pub fn click_synth(key: ClickKey) -> Vec<f32> {
     let pitch = match key {
         ClickKey::Start => 1.0,
@@ -242,7 +245,8 @@ pub fn click_synth(key: ClickKey) -> Vec<f32> {
     let rate = RATE as f32;
     let len = (CLICK_SECS * rate) as usize;
     let mut out = vec![0f32; len];
-    // 잡음: 고정 씨앗 xorshift(결정적). 앞 표본과의 차이로 낮은 소리를 덜어 "칙" 소리만 남긴다.
+    // Noise: xorshift with a fixed seed (deterministic). Taking the difference from the previous sample removes the low end and
+    // leaves only the hiss.
     let mut seed: u32 = 0x9e37_79b9;
     let mut rnd = move || {
         seed ^= seed << 13;
@@ -262,12 +266,12 @@ pub fn click_synth(key: ClickKey) -> Vec<f32> {
             let n = rnd();
             s += h.noise * (-t / h.noise_tau).exp() * (n - prev);
             prev = n;
-            // 첫 0.3 ms는 부드럽게 올린다(디지털 "틱" 방지)
+            // ramp up smoothly over the first 0.3 ms (prevents a digital "tick")
             let attack = (t / 0.0003).min(1.0);
             out[start + i] += s * h.gain * attack;
         }
     }
-    // 끝 20 ms는 0으로 줄인다.
+    // Fade the last 20 ms to 0.
     let fade = (0.02 * rate) as usize;
     for i in 0..fade {
         out[len - 1 - i] *= i as f32 / fade as f32;
@@ -280,7 +284,8 @@ pub fn click_synth(key: ClickKey) -> Vec<f32> {
     out
 }
 
-/// 클릭음 한 번(비동기). 울리던 알림음은 멈춘다(`PlaySoundW`는 한 번에 하나): 단추를 눌렀다면 이미 들은 것이다.
+/// One click sound (asynchronous). A notification sound that is playing stops (`PlaySoundW` plays one at a time): if a button
+/// was pressed, the user has already heard it.
 pub fn play_click(key: ClickKey, volume: u32) -> bool {
     if volume == 0 {
         return false;
@@ -288,8 +293,8 @@ pub fn play_click(key: ClickKey, volume: u32) -> bool {
     imp::play(wav(&click_synth(key), volume))
 }
 
-/// 소리 한 번(비동기). 앞의 소리는 멈춘다. 실패해도 조용히 넘어간다(소리 장치가 없을 수 있음).
-/// 돌려준 값은 재생을 시작했는지.
+/// One sound (asynchronous). The previous sound stops. A failure is passed over silently (there may be no sound device).
+/// Returns whether playback started.
 pub fn play(v: Voice, cue: SoundCue, volume: u32) -> bool {
     if volume == 0 {
         stop();
@@ -298,7 +303,7 @@ pub fn play(v: Voice, cue: SoundCue, volume: u32) -> bool {
     imp::play(wav(&synth(v, cue), volume))
 }
 
-/// 울리고 있는 소리를 멈춘다.
+/// Stops the sound that is playing.
 pub fn stop() {
     imp::stop();
 }
@@ -320,7 +325,7 @@ mod imp {
     const SND_NODEFAULT: u32 = 0x0002;
     const SND_MEMORY: u32 = 0x0004;
 
-    /// 울리는 동안 WAV 바이트를 살려 둔다(SND_MEMORY + SND_ASYNC의 조건).
+    /// Keeps the WAV bytes alive while the sound plays (required by SND_MEMORY + SND_ASYNC).
     static PLAYING: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 
     fn play_sound() -> Option<PlaySoundFn> {
@@ -340,7 +345,7 @@ mod imp {
         let Some(f) = play_sound() else { return false };
         let mut slot = PLAYING.lock().unwrap_or_else(|e| e.into_inner());
         unsafe {
-            // 앞의 소리를 멈춘 뒤에 버퍼를 바꾼다.
+            // Change the buffer only after the previous sound has been stopped.
             f(std::ptr::null(), 0, 0);
         }
         *slot = Some(bytes);

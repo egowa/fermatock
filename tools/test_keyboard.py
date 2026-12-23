@@ -1,13 +1,17 @@
-"""키보드만으로 쓰기 시험(AC-15, docs/15-keyboard-only.md). 시작·초기화 클릭음 횟수도 본다(TAKT_SILENT라 실제 소리는 안 냄): 실제 fermatock.exe에 키 메시지를 보내 마우스 없이 화면마다 할 일을 끝까지 해 본다
-(할 일, 기록·미할당 붙이기, 확인 질문, 설정, 키 도움말, 입력 칸).
+"""Keyboard-only test (docs/keyboard.md): sends key messages to the real fermatock.exe and carries the work of every
+screen through to the end without the mouse (tasks, History and assigning unassigned records, the confirmation prompt,
+Settings, the keyboard shortcuts screen, text fields). It also counts the click sounds of Start and Reset
+(TAKT_SILENT is set, so no sound is actually played).
 
-입력 장치(SendInput)를 쓰지 않는다: 앱 자신의 창에 WM_KEYDOWN/WM_CHAR/WM_KEYUP을 PostMessage로 넣을 뿐이라
-사용자의 키보드·마우스·맨 앞 창을 건드리지 않는다. 그래서 Ctrl·Alt·Shift 조합은 여기서 보내지 못한다
-(Windows가 수식키 상태를 실제 입력에서만 읽는다). 조합 키는 자동 테스트(tests/keyboard.rs)가 같은 표로 확인한다.
-상태는 앱이 쓰는 probe 파일(TAKT_PROBE)로 읽는다. 시험용 임시 데이터 폴더를 쓰고, 띄운 앱만 끝낸다.
+No input device is used (no SendInput): WM_KEYDOWN/WM_CHAR/WM_KEYUP are only posted to the app's own window with
+PostMessage, so the user's keyboard, mouse and foreground window are not touched. For the same reason combinations
+with Ctrl, Alt or Shift cannot be sent from here (Windows reads the state of the modifier keys from real input only).
+Key combinations are checked by the automated test (tests/keyboard.rs) against the same table.
+The state is read from the probe file that the app writes (TAKT_PROBE). A temporary data folder for the test is used,
+and only the app that this tool started is closed.
 
-    py -3 tools/test_keyboard.py <fermatock.exe> <결과.json>
-    py -3 tools/hidden.py tools/test_keyboard.py <fermatock.exe> <결과.json>    # 창을 화면에 내놓지 않고
+    py -3 tools/test_keyboard.py <fermatock.exe> <results.json>
+    py -3 tools/hidden.py tools/test_keyboard.py <fermatock.exe> <results.json>    # without putting the window on the screen
 """
 import ctypes, json, os, subprocess, sys, tempfile, time
 from ctypes import wintypes as wt
@@ -16,7 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import winproc as sl  # noqa: E402
 
-os.environ["TAKT_VIM"] = "1"  # 새 저장 파일은 Vim 키가 꺼져 있다. 글자 키로 시험하므로 켠다
+os.environ["TAKT_VIM"] = "1"  # Vim keys are off in a new database file. The test uses letter keys, so turn them on
 
 u32 = ctypes.windll.user32
 u32.PostMessageW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
@@ -46,7 +50,7 @@ def post_key(hwnd, name):
 
 
 def post_text(hwnd, text):
-    """영문·숫자·공백만(키 메시지로 보낸다. 한글은 입력기가 필요해 이 방법으로는 못 넣는다)."""
+    """English letters, digits and spaces only (sent as key messages; Hangul needs an input method and cannot be entered this way)."""
     for c in text:
         post_key(hwnd, "Space" if c == " " else c)
         time.sleep(0.03)
@@ -67,7 +71,7 @@ class Run:
                 break
             time.sleep(0.1)
         if not self.hwnd:
-            raise RuntimeError("창을 찾지 못함")
+            raise RuntimeError("window not found")
         sl.park(self.hwnd)
         time.sleep(0.8)
 
@@ -77,7 +81,7 @@ class Run:
                 return json.loads(self.probe.read_text(encoding="utf-8"))
             except Exception:
                 time.sleep(0.05)
-        raise RuntimeError("probe 읽기 실패")
+        raise RuntimeError("could not read the probe file")
 
     def key(self, *names, wait=0.25):
         for n in names:
@@ -102,10 +106,10 @@ def main():
 
     def check(name, ok, detail=""):
         results.append({"step": name, "ok": bool(ok), "detail": detail})
-        print(("통과 " if ok else "실패 ") + name + (f"  ({detail})" if detail else ""))
+        print(("PASS " if ok else "FAIL ") + name + (f"  ({detail})" if detail else ""))
 
     def goto(r, row, down="j"):
-        """설정 화면에서 그 줄까지 키로 간다."""
+        """Moves to that row of the Settings screen with keys."""
         s = r.key("Home", wait=0.15)
         for _ in range(40):
             if s["keys"]["setting"]["row"] == row:
@@ -113,124 +117,141 @@ def main():
             s = r.key(down, wait=0.1)
         return s
 
-    # ---------- 할 일 화면, 확인 질문, 키 도움말, 설정 (Vim 켬. 표준 키도 함께) ----------
+    # ---------- Tasks screen, confirmation prompt, keyboard shortcuts screen, Settings (Vim on; the standard keys too) ----------
     r = Run(exe)
     try:
         s = r.state()
-        check("처음 포커스는 시작 단추(01 문서 3.3절)", s["focus"].startswith("시작"), s["focus"])
-        # AC-01: Space 한 번으로 시작
+        check("Keyboard focus starts on the Start button (docs/behavior.md)", s["focus"].startswith("시작"), s["focus"])
+        # One press of Space starts the timer
         s = r.key("Space")
-        check("Space → 집중 진행(AC-01)", s["status"] == "running", s["status"])
+        check("Space → Focus running", s["status"] == "running", s["status"])
         s = r.key("Space")
-        check("Space → 일시정지", s["status"] == "paused", s["status"])
-        # Vim(켜고 시작): o → 추가 칸, 글자, Enter, Esc
+        check("Space → paused", s["status"] == "paused", s["status"])
+        # Vim (on from the start): o → add field, text, Enter, Esc
         s = r.key("o")
-        check("o → 할 일 추가 칸(Insert)", s["typing"] and "할 일 추가" in s["focus"], s["focus"])
+        check("o → the Add a task field (Insert)", s["typing"] and "할 일 추가" in s["focus"], s["focus"])
         s = r.text("jkrdo 123 hl")
-        check("입력 칸에서 글자 키와 숫자 키는 글자로(AC-16): 타이머·모드·화면 그대로", s["status"] == "paused" and s["mode"] == "focus" and s["page"] == 0 and not s["tasks"],
-              f"status={s['status']} mode={s['mode']} page={s['page']} 칸={s['add_text']}")
+        check("In a text field, letter keys and digit keys are text: timer, mode and screen unchanged",
+              s["status"] == "paused" and s["mode"] == "focus" and s["page"] == 0 and not s["tasks"],
+              f"status={s['status']} mode={s['mode']} page={s['page']} field={s['add_text']}")
         s = r.key("Enter")
         s = r.text("mail")
         s = r.key("Enter")
         s = r.text("slides")
         s = r.key("Esc")
         titles = [t["title"] for t in s["tasks"]]
-        check("Enter로 추가, Vim Esc는 남은 글자를 추가하고 나감", titles == ["jkrdo 123 hl", "mail", "slides"] and not s["typing"], str(titles))
+        check("Enter adds; Vim Esc adds the remaining text and leaves the field",
+              titles == ["jkrdo 123 hl", "mail", "slides"] and not s["typing"], str(titles))
         s = r.key("j", "j")
-        check("j j → 커서 둘째 줄, 포커스도 그 줄", s["cursor"] == s["tasks"][1]["id"] and s["focus"] == "할 일: mail", f"{s['cursor']} {s['focus']}")
+        check("j j → cursor on the second row, keyboard focus on that row too",
+              s["cursor"] == s["tasks"][1]["id"] and s["focus"] == "할 일: mail", f"{s['cursor']} {s['focus']}")
         s = r.key("Enter")
-        check("Enter → 이번 세션 대상 선택", s["tasks"][1]["selected"] and s["session_target"].endswith("mail"), s["session_target"])
+        check("Enter → picked for this session", s["tasks"][1]["selected"] and s["session_target"].endswith("mail"), s["session_target"])
         s = r.key("i")
-        check("i → 수정 칸", s["editing"] and s["typing"], s["focus"])
+        check("i → edit field", s["editing"] and s["typing"], s["focus"])
         s = r.key("End")
         s = r.text(" reply")
         s = r.key("Esc")
         titles = [t["title"] for t in s["tasks"]]
-        check("Vim Esc → 수정 저장(01 문서 3.4절)", titles[1] == "mail reply" and not s["editing"], str(titles))
+        check("Vim Esc → the edit is saved (docs/behavior.md)", titles[1] == "mail reply" and not s["editing"], str(titles))
         s = r.key("x")
         titles = [t["title"] for t in s["tasks"]]
-        check("x → 완료(목록에서 빠짐)", titles == ["jkrdo 123 hl", "slides"] and len(s["done_tasks"]) == 1, str(titles))
-        # 완료한 할 일을 펼치는 단추도 위아래 키로 간다
+        check("x → done (leaves the list)", titles == ["jkrdo 123 hl", "slides"] and len(s["done_tasks"]) == 1, str(titles))
+        # The button that unfolds the completed tasks is also reached with the up and down keys
         s = r.key("j")
-        check("j(마지막 할 일 아래) → '완료한 할 일 보기' 단추", s["keys"]["done_cursor"] and s["focus"].startswith("완료한 할 일"), s["focus"])
+        check("j (below the last task) → the 'Show completed tasks' button",
+              s["keys"]["done_cursor"] and s["focus"].startswith("완료한 할 일"), s["focus"])
         s = r.key("Enter")
-        check("Enter → 완료한 할 일 펼치기", s["show_done"], str(s["show_done"]))
+        check("Enter → the completed tasks unfold", s["show_done"], str(s["show_done"]))
         s = r.key("j")
-        check("j → 완료한 할 일 줄", s["cursor"] == s["done_tasks"][0]["id"] and s["focus"] == "할 일: mail reply", s["focus"])
+        check("j → the row of a completed task", s["cursor"] == s["done_tasks"][0]["id"] and s["focus"] == "할 일: mail reply", s["focus"])
         s = r.key("k", "Enter", "k")
-        check("k Enter k → 접고 마지막 할 일로", not s["show_done"] and s["cursor"] == s["tasks"][1]["id"], f"{s['show_done']} {s['focus']}")
+        check("k Enter k → folded again, on the last task",
+              not s["show_done"] and s["cursor"] == s["tasks"][1]["id"], f"{s['show_done']} {s['focus']}")
         s = r.key("d", "d")
         titles = [t["title"] for t in s["tasks"]]
-        check("dd → 삭제 + 실행 취소 줄", len(titles) == 1 and s["undo"] != "", f"{titles} / {s['undo']}")
+        check("dd → deleted + undo line", len(titles) == 1 and s["undo"] != "", f"{titles} / {s['undo']}")
         s = r.key("u")
-        check("u → 실행 취소", len(s["tasks"]) == 2, str([t["title"] for t in s["tasks"]]))
-        # 표준 키(Vim도 켜진 채 동작): ↑ ↓ Home End F2 Delete
+        check("u → undo", len(s["tasks"]) == 2, str([t["title"] for t in s["tasks"]]))
+        # Standard keys (they work with Vim on too): ↑ ↓ Home End F2 Delete
         s = r.key("Home")
-        check("Home → 첫 줄", s["cursor"] == s["tasks"][0]["id"], str(s["cursor"]))
+        check("Home → first row", s["cursor"] == s["tasks"][0]["id"], str(s["cursor"]))
         s = r.key("F2")
-        check("F2 → 수정 칸", s["editing"], s["focus"])
+        check("F2 → edit field", s["editing"], s["focus"])
         s = r.key("Esc")
-        check("Esc(Vim) → 바꾼 것 없이 저장하고 나감", not s["editing"] and s["tasks"][0]["title"] == "jkrdo 123 hl", s["tasks"][0]["title"])
+        check("Esc (Vim) → saves with nothing changed and leaves",
+              not s["editing"] and s["tasks"][0]["title"] == "jkrdo 123 hl", s["tasks"][0]["title"])
         s = r.key("Delete")
-        check("Delete → 삭제", len(s["tasks"]) == 1 and s["undo"] != "", s["undo"])
+        check("Delete → deleted", len(s["tasks"]) == 1 and s["undo"] != "", s["undo"])
 
-        # 확인 질문: r → 질문(포커스는 계속하기). 좌우·Tab으로 단추를 옮기고 Enter로 누른다. y 버리기, n·Esc 계속하기
+        # Confirmation prompt: r → prompt (keyboard focus on Keep going). Left, right and Tab move between the buttons,
+        # Enter presses. y discards, n and Esc keep going
         s = r.key("Space")
         s = r.key("r")
-        check("r(진행 중 집중) → 확인 질문, 포커스는 '계속하기'", s["confirm"] != "" and s["focus"].startswith("계속하기"), s["focus"])
+        check("r (focus running) → confirmation prompt, keyboard focus on 'Keep going'",
+              s["confirm"] != "" and s["focus"].startswith("계속하기"), s["focus"])
         s = r.key("Enter")
-        check("Enter → 계속하기(버리지 않음)", s["confirm"] == "" and s["status"] == "running", s["status"])
+        check("Enter → keep going (nothing discarded)", s["confirm"] == "" and s["status"] == "running", s["status"])
         s = r.key("r")
         s = r.key("Esc")
-        check("Esc → 계속하기", s["confirm"] == "" and s["status"] == "running", s["status"])
+        check("Esc → keep going", s["confirm"] == "" and s["status"] == "running", s["status"])
         s = r.key("r")
         s = r.key("Tab")
-        check("질문 중 Tab → '버리기' 단추로", s["focus"].startswith("버리기") and s["keys"]["confirm_discard"], s["focus"])
+        check("Tab in the prompt → to the 'Discard' button", s["focus"].startswith("버리기") and s["keys"]["confirm_discard"], s["focus"])
         s = r.key("Tab")
-        check("Tab 한 번 더 → 다시 '계속하기'(두 단추 밖으로 나가지 않음)", s["focus"].startswith("계속하기") and not s["keys"]["confirm_discard"], s["focus"])
+        check("Tab once more → back to 'Keep going' (it never leaves the two buttons)",
+              s["focus"].startswith("계속하기") and not s["keys"]["confirm_discard"], s["focus"])
         s = r.key("→")
         a = s["focus"]
         s = r.key("←")
-        check("→ ← 로 단추 옮기기", a.startswith("버리기") and s["focus"].startswith("계속하기"), f"{a} / {s['focus']}")
+        check("→ ← move between the buttons", a.startswith("버리기") and s["focus"].startswith("계속하기"), f"{a} / {s['focus']}")
         s = r.key("l")
         a = s["focus"]
         s = r.key("j", "3", ",")
-        check("h l로도 옮기고, 답하기 전에는 다른 키가 끼어들지 않음", a.startswith("버리기") and s["confirm"] != "" and s["page"] == 0 and s["mode"] == "focus" and s["focus"].startswith("버리기"),
+        check("h l move too, and no other key gets through before the answer",
+              a.startswith("버리기") and s["confirm"] != "" and s["page"] == 0 and s["mode"] == "focus" and s["focus"].startswith("버리기"),
               f"{a} / page={s['page']} mode={s['mode']} {s['focus']}")
         s = r.key("Enter")
-        check("'버리기'에서 Enter → 버림(준비 상태), 포커스는 기본 자리", s["confirm"] == "" and s["status"] == "ready" and s["focus"] != "" and not s["focus"].startswith("버리기"), f"{s['status']} {s['focus']}")
+        check("Enter on 'Discard' → discarded (ready), keyboard focus on its default place",
+              s["confirm"] == "" and s["status"] == "ready" and s["focus"] != "" and not s["focus"].startswith("버리기"),
+              f"{s['status']} {s['focus']}")
         s = r.key("Space", "r", "n")
-        check("n → 계속하기", s["confirm"] == "" and s["status"] == "running", s["status"])
+        check("n → keep going", s["confirm"] == "" and s["status"] == "running", s["status"])
         s = r.key("r", "y")
-        check("y → 버리기", s["confirm"] == "" and s["status"] == "ready", s["status"])
+        check("y → discard", s["confirm"] == "" and s["status"] == "ready", s["status"])
 
-        # 모드: 숫자 1 2 3 (좌우 화살표는 영역 이동)
+        # Modes: digits 1 2 3 (the left and right arrows move between areas)
         s = r.key("2")
         a = s["mode"]
         s = r.key("3")
         b = s["mode"]
         s = r.key("1")
-        check("2 3 1 → 짧은 휴식, 긴 휴식, 집중", (a, b, s["mode"]) == ("short_break", "long_break", "focus"), f"{a} {b} {s['mode']}")
+        check("2 3 1 → short break, long break, focus", (a, b, s["mode"]) == ("short_break", "long_break", "focus"), f"{a} {b} {s['mode']}")
 
-        # 키 도움말
+        # Keyboard shortcuts screen
         s = r.key("F1")
-        check("F1 → 키 도움말, 포커스는 닫기", s["help"] and s["focus"].startswith("닫기"), s["focus"])
+        check("F1 → keyboard shortcuts screen, keyboard focus on Close", s["help"] and s["focus"].startswith("닫기"), s["focus"])
         s = r.key("j", "End", "2", "r", ",")
-        check("도움말에서 위아래 키는 넘기기만, 다른 키는 듣지 않음", s["help"] and s["status"] == "ready" and s["mode"] == "focus" and s["page"] == 0, f"{s['status']} {s['mode']} page={s['page']}")
+        check("In the shortcuts screen the up and down keys only scroll, other keys are ignored",
+              s["help"] and s["status"] == "ready" and s["mode"] == "focus" and s["page"] == 0,
+              f"{s['status']} {s['mode']} page={s['page']}")
         s = r.key("Esc")
-        check("Esc → 도움말 닫기", not s["help"], "")
+        check("Esc → shortcuts screen closed", not s["help"], "")
 
-        # 설정: 위아래로 줄, 좌우로 값, Enter·Space로 켜고 끄기
+        # Settings: up and down for the row, left and right for the value, Enter and Space to turn on and off
         s = r.key(",")
-        check(", → 설정 화면, 커서와 포커스는 첫 줄(집중 길이)", s["page"] == 2 and s["keys"]["setting"]["row"] == "FocusLen" and s["focus"].startswith("집중 길이"), s["focus"])
+        check(", → Settings screen, cursor and keyboard focus on the first row (focus length)",
+              s["page"] == 2 and s["keys"]["setting"]["row"] == "FocusLen" and s["focus"].startswith("집중 길이"), s["focus"])
         s = r.key("l")
         a = s["keys"]["focus_min"]
         s = r.key("h", "h")
         b = s["keys"]["focus_min"]
         s = r.key("+")
-        check("l h h + → 집중 길이 26, 24, 25분", (a, b, s["keys"]["focus_min"]) == (26, 24, 25), f"{a} {b} {s['keys']['focus_min']}")
+        check("l h h + → focus length 26, 24, 25 minutes",
+              (a, b, s["keys"]["focus_min"]) == (26, 24, 25), f"{a} {b} {s['keys']['focus_min']}")
         s = r.key("↓", "j")
-        check("↓ j → 셋째 줄(긴 휴식 길이)로, 포커스도 그 줄", s["keys"]["setting"]["row"] == "LongLen" and s["focus"].startswith("긴 휴식 길이"), s["focus"])
+        check("↓ j → to the third row (long break length), keyboard focus on that row too",
+              s["keys"]["setting"]["row"] == "LongLen" and s["focus"].startswith("긴 휴식 길이"), s["focus"])
         s = goto(r, "AutoBreaks")
         s = r.key("Enter")
         a = s["keys"]["auto_breaks"]
@@ -239,7 +260,8 @@ def main():
         s = r.key("l")
         c = s["keys"]["auto_breaks"]
         s = r.key("h")
-        check("켜고 끄는 줄: Enter 켬, Space 끔, l 켬, h 끔(타이머는 그대로)", (a, b, c, s["keys"]["auto_breaks"]) == (True, False, True, False) and s["status"] == "ready",
+        check("On/off row: Enter on, Space off, l on, h off (the timer is unchanged)",
+              (a, b, c, s["keys"]["auto_breaks"]) == (True, False, True, False) and s["status"] == "ready",
               f"{a} {b} {c} {s['keys']['auto_breaks']} {s['status']}")
         s = goto(r, "Theme")
         s = r.key("l", wait=0.5)
@@ -247,97 +269,114 @@ def main():
         s = r.key("l", wait=0.5)
         b = s["theme"]
         s = r.key("h", "h", wait=0.5)
-        check("테마 줄: l l → 라이트, 다크, h h → 시스템", (a, b, s["theme"]) == ("light", "dark", "system"), f"{a} {b} {s['theme']}")
+        check("Theme row: l l → light, dark; h h → system", (a, b, s["theme"]) == ("light", "dark", "system"), f"{a} {b} {s['theme']}")
         s = goto(r, "Vim")
         s = r.key("Enter")
         a = s["vim"]
         s = r.key("Enter")
-        check("Vim 줄: Enter로 끄고 다시 켬", (a, s["vim"]) == (False, True), f"{a} {s['vim']}")
+        check("Vim row: Enter turns it off and on again", (a, s["vim"]) == (False, True), f"{a} {s['vim']}")
         s = goto(r, "Volume")
         s = r.key("h")
-        check("음량 줄: h → 60%", s["volume"] == 60, str(s["volume"]))
+        check("Volume row: h → 60%", s["volume"] == 60, str(s["volume"]))
         s = goto(r, "FocusVoice")
         n0, v0 = s["sounds_played"], s["focus_voice"]
         s = r.key("l")
         a = (s["sounds_played"], s["focus_voice"])
         s = r.key("Enter")
-        check("소리 줄: l → 다음 음색(바로 들려줌), Enter → 들어 보기", a[0] == n0 + 1 and a[1] != v0 and s["sounds_played"] == n0 + 2, f"{n0},{v0} → {a} → {s['sounds_played']}")
+        check("Sound row: l → next sound (played at once), Enter → Play",
+              a[0] == n0 + 1 and a[1] != v0 and s["sounds_played"] == n0 + 2, f"{n0},{v0} → {a} → {s['sounds_played']}")
         s = goto(r, "ColorTarget")
         s = r.key("l")
-        check("색 대상 줄: l → 짧은 휴식", s["keys"]["setting"]["target"] == 1, str(s["keys"]["setting"]))
+        check("Color target row: l → short break", s["keys"]["setting"]["target"] == 1, str(s["keys"]["setting"]))
         s = r.key("j", "l", "l")
         a = dict(s["keys"]["setting"]), list(s["colors"]["custom"])
         s = r.key("Enter")
-        check("색 견본 줄: l l로 고르고 Enter로 그 색을 씀", a[0]["row"] == "ColorPreset" and a[0]["preset"] == 2 and a[1][1] == "" and s["colors"]["custom"][1] != "",
+        check("Color swatch row: l l selects one, Enter uses that color",
+              a[0]["row"] == "ColorPreset" and a[0]["preset"] == 2 and a[1][1] == "" and s["colors"]["custom"][1] != "",
               f"{a} → {s['colors']['custom']}")
         s = r.key("j", "Enter")
-        check("색 값 줄: Enter → 색 값 칸에 들어감", s["typing"] and "색 값" in s["focus"], s["focus"])
+        check("Color code row: Enter → into the color code field", s["typing"] and "색 값" in s["focus"], s["focus"])
         s = r.text("336699")
         s = r.key("Enter")
         a = s["colors"]["custom"][1]
         s = r.key("Esc")
-        check("색 값을 적고 Enter → 적용, Esc → 칸에서 나와 그 줄로", a == "#336699" and not s["typing"] and s["keys"]["setting"]["row"] == "ColorValue" and "색 값" in s["focus"], f"{a} {s['focus']}")
+        check("Type a color code, Enter → applied; Esc → out of the field, back on the row",
+              a == "#336699" and not s["typing"] and s["keys"]["setting"]["row"] == "ColorValue" and "색 값" in s["focus"],
+              f"{a} {s['focus']}")
         s = r.key("l", "Enter")
-        check("색 값 줄: l로 '기본으로' 단추, Enter → 그 색만 기본으로", s["colors"]["custom"][1] == "", str(s["colors"]["custom"]))
+        check("Color code row: l goes to the 'Default' button, Enter → only that color back to default",
+              s["colors"]["custom"][1] == "", str(s["colors"]["custom"]))
         s = r.key("End")
         a = s["focus"]
         s = r.key("Enter")
-        check("End → 마지막 줄(정보), Enter → 정보 화면", s["page"] == 3 and "정보" in a, f"{a} page={s['page']}")
+        check("End → last row (About), Enter → About screen", s["page"] == 3 and "정보" in a, f"{a} page={s['page']}")
         s = r.key("j", "j")
         s = r.key("Esc")
-        check("Esc → 할 일 화면", s["page"] == 0, str(s["page"]))
+        check("Esc → Tasks screen", s["page"] == 0, str(s["page"]))
         s = r.key(",")
-        check("설정을 다시 열면 보던 줄에 커서", s["keys"]["setting"]["row"] == "About", s["keys"]["setting"]["row"])
-        # 설정에서 Tab: 줄마다 한 번씩(줄 안의 단추마다 서지 않는다)
+        check("Reopening Settings puts the cursor on the row last viewed",
+              s["keys"]["setting"]["row"] == "About", s["keys"]["setting"]["row"])
+        # Tab in Settings: one stop per row (it does not stop at every button inside a row)
         s = r.key("Home")
         seen = []
         for _ in range(4):
             s = r.key("Tab", wait=0.12)
             seen.append(s["keys"]["setting"]["row"])
-        check("설정에서 Tab도 줄을 차례로 옮긴다", seen == ["ShortLen", "LongLen", "Interval", "AutoBreaks"], str(seen))
+        check("In Settings, Tab also moves from row to row", seen == ["ShortLen", "LongLen", "Interval", "AutoBreaks"], str(seen))
         s = r.key("Esc")
 
-        # Tab 순서 한 바퀴(입력 장치 없이)
+        # One round of the Tab order (without an input device)
         seen = []
         for _ in range(22):
             s = r.key("Tab", wait=0.12)
             seen.append(s["focus"])
-        check("Tab으로 화면을 한 바퀴 돈다", "할 일 추가 (Enter)" in " ".join(seen) and any(x.startswith("시작") or x.startswith("일시정지") for x in seen), " → ".join(seen))
+        check("Tab goes all the way around the screen",
+              "할 일 추가 (Enter)" in " ".join(seen) and any(x.startswith("시작") or x.startswith("일시정지") for x in seen), " → ".join(seen))
         r.key("Esc", "Esc")
     finally:
         r.close()
 
-    # ---------- 기록 화면: 미할당 기록을 할 일에 붙이기 (Vim 키) ----------
+    # ---------- History screen: assigning unassigned records to tasks (Vim keys) ----------
     r = Run(exe, ["--demo"])
     try:
         s = r.state()
         un0 = s["unassigned"]
         s = r.key("l")
-        check("l → 미할당 영역, 첫 기록에 커서와 포커스", s["page"] == 1 and s["keys"]["unassigned_only"] and s["records"] and s["keys"]["record_cursor"] == s["records"][0]["id"] and s["focus"].startswith("기록:"),
+        check("l → Unassigned area, cursor and keyboard focus on the first record",
+              s["page"] == 1 and s["keys"]["unassigned_only"] and s["records"] and s["keys"]["record_cursor"] == s["records"][0]["id"] and s["focus"].startswith("기록:"),
               f"page={s['page']} {s['focus']}")
         s = r.key("j")
         a = s["keys"]["record_cursor"]
         s = r.key("k")
-        check("j k → 기록 사이 이동", len(s["records"]) < 2 or (a == s["records"][1]["id"] and s["keys"]["record_cursor"] == s["records"][0]["id"]), f"{a} {s['keys']['record_cursor']}")
+        check("j k → move between records",
+              len(s["records"]) < 2 or (a == s["records"][1]["id"] and s["keys"]["record_cursor"] == s["records"][0]["id"]),
+              f"{a} {s['keys']['record_cursor']}")
         s = r.key("Enter", wait=0.4)
         asg = s["keys"]["assign"]
-        check("Enter → 붙일 할 일 고르기 목록(첫 줄에서 시작)", asg is not None and asg["pick"] == 0 and len(asg["rows"]) >= 2, str(asg))
+        check("Enter → the Choose a task list (starts on the first row)",
+              asg is not None and asg["pick"] == 0 and len(asg["rows"]) >= 2, str(asg))
         s = r.key("Space", "l", "2")
-        check("고르는 동안 다른 키는 듣지 않음", s["keys"]["assign"] is not None and s["status"] == "ready" and s["mode"] == "focus" and s["keys"]["unassigned_only"], f"{s['status']} {s['mode']}")
+        check("Other keys are ignored while choosing",
+              s["keys"]["assign"] is not None and s["status"] == "ready" and s["mode"] == "focus" and s["keys"]["unassigned_only"],
+              f"{s['status']} {s['mode']}")
         s = r.key("j")
         want = s["keys"]["assign"]["rows"][1]
-        check("j → 둘째 할 일", s["keys"]["assign"]["pick"] == 1, str(s["keys"]["assign"]["pick"]))
+        check("j → second task", s["keys"]["assign"]["pick"] == 1, str(s["keys"]["assign"]["pick"]))
         s = r.key("Enter", wait=0.4)
-        check("Enter → 그 할 일에 붙음(미할당이 하나 줄고 목록이 닫힘)", s["unassigned"] == un0 - 1 and s["keys"]["assign"] is None, f"미할당 {un0}→{s['unassigned']}")
-        check("붙인 뒤에도 키가 먹통이 되지 않음(포커스는 다음 기록이나 시작 단추)", s["focus"].startswith("기록:") or s["focus"].startswith("시작"), s["focus"])
+        check("Enter → assigned to that task (one fewer unassigned, the list closes)",
+              s["unassigned"] == un0 - 1 and s["keys"]["assign"] is None, f"unassigned {un0}→{s['unassigned']}")
+        check("Keys still work after assigning (keyboard focus on the next record or the Start button)",
+              s["focus"].startswith("기록:") or s["focus"].startswith("시작"), s["focus"])
         if s["records"]:
             s = r.key("Enter", wait=0.4)
             asg = s["keys"]["assign"]
-            check("다시 Enter → 방금 붙인 할 일에서 시작", asg is not None and asg["rows"][asg["pick"]] == want, f"{asg} / {want}")
+            check("Enter again → starts on the task just assigned", asg is not None and asg["rows"][asg["pick"]] == want, f"{asg} / {want}")
             s = r.key("Esc")
-            check("Esc → 고르기만 닫힘(기록 화면 그대로)", s["keys"]["assign"] is None and s["page"] == 1, f"page={s['page']}")
+            check("Esc → only the list closes (still on the History screen)",
+                  s["keys"]["assign"] is None and s["page"] == 1, f"page={s['page']}")
         s = r.key("l")
-        check("l → 전체 기록 영역", s["page"] == 1 and not s["keys"]["unassigned_only"] and len(s["records"]) >= 2, f"{len(s['records'])}줄")
+        check("l → All records area",
+              s["page"] == 1 and not s["keys"]["unassigned_only"] and len(s["records"]) >= 2, f"{len(s['records'])} rows")
         n = len(s["records"])
         assigned = next((i for i, x in enumerate(s["records"]) if x["task"] != "미할당"), None)
         s = r.key("Home")
@@ -345,14 +384,16 @@ def main():
             s = r.key("j", wait=0.1)
         s = r.key("Enter", wait=0.4)
         asg = s["keys"]["assign"]
-        check("붙어 있는 기록에서 Enter → 목록 맨 끝에 '할당 해제'", asg is not None and asg["rows"][-1] == "할당 해제", str(asg and asg["rows"][-3:]))
+        check("Enter on an assigned record → 'Unassign' at the very end of the list",
+              asg is not None and asg["rows"][-1] == "할당 해제", str(asg and asg["rows"][-3:]))
         un1 = s["unassigned"]
         s = r.key("End", "Enter", wait=0.4)
-        check("End Enter → 할당 해제(미할당이 하나 늘어남)", s["unassigned"] == un1 + 1 and len(s["records"]) == n, f"미할당 {un1}→{s['unassigned']}")
+        check("End Enter → unassigned (one more unassigned)",
+              s["unassigned"] == un1 + 1 and len(s["records"]) == n, f"unassigned {un1}→{s['unassigned']}")
         s = r.key("d", "d")
-        check("dd → 기록 삭제 + 실행 취소 줄", len(s["records"]) == n - 1 and s["undo"] != "", s["undo"])
+        check("dd → record deleted + undo line", len(s["records"]) == n - 1 and s["undo"] != "", s["undo"])
         s = r.key("u")
-        check("u → 실행 취소", len(s["records"]) == n, f"{len(s['records'])}줄")
+        check("u → undo", len(s["records"]) == n, f"{len(s['records'])} rows")
         s = r.key("l")
         a = (s["page"], s["keys"]["unassigned_only"])
         s = r.key("h")
@@ -360,53 +401,64 @@ def main():
         s = r.key("h")
         c = s["page"]
         s = r.key("h")
-        check("l(끝에서 멈춤) h h h → 전체, 미할당, 할 일, 할 일", (a, b, c, s["page"]) == ((1, False), (1, True), 0, 0) and s["mode"] == "focus", f"{a} {b} {c} {s['page']} {s['mode']}")
+        check("l (stops at the end) h h h → All, Unassigned, Tasks, Tasks",
+              (a, b, c, s["page"]) == ((1, False), (1, True), 0, 0) and s["mode"] == "focus", f"{a} {b} {c} {s['page']} {s['mode']}")
     finally:
         r.close()
 
-    # ---------- 같은 일을 표준 키만으로(Vim 끔) ----------
+    # ---------- The same work with the standard keys only (Vim off) ----------
     r = Run(exe, ["--demo"], vim=False)
     try:
         s = r.state()
         un0 = s["unassigned"]
         s = r.key("l", "j", "x", ",")
-        check("Vim을 끄면 글자 키는 아무 일도 하지 않음", s["page"] == 0 and s["cursor"] == -1 and not s["done_tasks"] or s["page"] == 0 and s["cursor"] == -1, f"page={s['page']} cursor={s['cursor']}")
+        check("With Vim off, letter keys do nothing",
+              s["page"] == 0 and s["cursor"] == -1 and not s["done_tasks"] or s["page"] == 0 and s["cursor"] == -1,
+              f"page={s['page']} cursor={s['cursor']}")
         s = r.key("→")
-        check("→ → 미할당 영역, 첫 기록에 커서", s["page"] == 1 and s["keys"]["unassigned_only"] and s["keys"]["record_cursor"] == s["records"][0]["id"], s["focus"])
+        check("→ → Unassigned area, cursor on the first record",
+              s["page"] == 1 and s["keys"]["unassigned_only"] and s["keys"]["record_cursor"] == s["records"][0]["id"], s["focus"])
         s = r.key("↓", "Enter", wait=0.4)
         s = r.key("↓", "Enter", wait=0.4)
-        check("↓ Enter ↓ Enter → 둘째 기록을 둘째 할 일에 붙임", s["unassigned"] == un0 - 1 and s["keys"]["assign"] is None, f"미할당 {un0}→{s['unassigned']}")
+        check("↓ Enter ↓ Enter → the second record is assigned to the second task",
+              s["unassigned"] == un0 - 1 and s["keys"]["assign"] is None, f"unassigned {un0}→{s['unassigned']}")
         s = r.key("→")
         n = len(s["records"])
         s = r.key("End", "Delete")
-        check("→ End Delete → 전체 기록의 마지막 줄 삭제", not s["keys"]["unassigned_only"] and len(s["records"]) == n - 1 and s["undo"] != "", s["undo"])
+        check("→ End Delete → the last row of All records is deleted",
+              not s["keys"]["unassigned_only"] and len(s["records"]) == n - 1 and s["undo"] != "", s["undo"])
         s = r.key("←", "←")
-        check("← ← → 할 일 화면", s["page"] == 0 and s["mode"] == "focus", f"page={s['page']} mode={s['mode']}")
-        # 확인 질문을 표준 키로: 진행 중 집중에서 2(짧은 휴식) → 질문 → → → Enter
+        check("← ← → Tasks screen", s["page"] == 0 and s["mode"] == "focus", f"page={s['page']} mode={s['mode']}")
+        # The confirmation prompt with standard keys: 2 (short break) during a running focus session → prompt → → → Enter
         s = r.key("Space", "2")
-        check("진행 중 집중에서 2 → 확인 질문, 포커스는 '계속하기'", s["confirm"] != "" and s["focus"].startswith("계속하기") and s["mode"] == "focus", s["focus"])
+        check("2 during a running focus session → confirmation prompt, keyboard focus on 'Keep going'",
+              s["confirm"] != "" and s["focus"].startswith("계속하기") and s["mode"] == "focus", s["focus"])
         s = r.key("h", "l")
-        check("Vim을 끄면 질문에서 h l은 단추를 옮기지 않음", s["focus"].startswith("계속하기"), s["focus"])
+        check("With Vim off, h l do not move between the buttons of the prompt", s["focus"].startswith("계속하기"), s["focus"])
         s = r.key("→", "Enter")
-        check("→ Enter → 버리고 짧은 휴식으로", s["confirm"] == "" and s["mode"] == "short_break" and s["status"] == "ready", f"{s['mode']} {s['status']}")
+        check("→ Enter → discarded, on to the short break",
+              s["confirm"] == "" and s["mode"] == "short_break" and s["status"] == "ready", f"{s['mode']} {s['status']}")
         s = r.key("1", "Space", "3", "n")
-        check("1 Space 3 n → 집중을 이어감", s["confirm"] == "" and s["mode"] == "focus" and s["status"] == "running", f"{s['mode']} {s['status']}")
-        # 설정을 표준 키로: 설정 단추까지 Tab, Enter, ↓ →, Esc
+        check("1 Space 3 n → the focus session goes on",
+              s["confirm"] == "" and s["mode"] == "focus" and s["status"] == "running", f"{s['mode']} {s['status']}")
+        # Settings with standard keys: Tab to the Settings button, Enter, ↓ →, Esc
         s = r.key("Space")
         for _ in range(20):
             s = r.key("Tab", wait=0.1)
             if s["focus"].startswith("설정 화면"):
                 break
         s = r.key("Enter", wait=0.5)
-        check("Tab으로 설정 단추, Enter → 설정 화면(커서는 첫 줄)", s["page"] == 2 and s["keys"]["setting"]["row"] == "FocusLen" and s["focus"].startswith("집중 길이"), s["focus"])
+        check("Tab to the Settings button, Enter → Settings screen (cursor on the first row)",
+              s["page"] == 2 and s["keys"]["setting"]["row"] == "FocusLen" and s["focus"].startswith("집중 길이"), s["focus"])
         s = r.key("→", "↓", "↓", "↓", "↓", "Space")
-        check("→ ↓↓↓↓ Space → 집중 26분, 자동 휴식 켬", s["keys"]["focus_min"] == 26 and s["keys"]["auto_breaks"], f"{s['keys']['focus_min']} {s['keys']['auto_breaks']}")
+        check("→ ↓↓↓↓ Space → focus 26 minutes, auto-start of breaks on",
+              s["keys"]["focus_min"] == 26 and s["keys"]["auto_breaks"], f"{s['keys']['focus_min']} {s['keys']['auto_breaks']}")
         s = r.key("Esc")
-        check("Esc → 할 일 화면", s["page"] == 0, str(s["page"]))
+        check("Esc → Tasks screen", s["page"] == 0, str(s["page"]))
     finally:
         r.close()
 
-    # AC-18 실제 앱: 1분 집중 완료 → 소리 1번
+    # In the real app: a 1-minute focus session ends → the sound plays once
     r = Run(exe)
     try:
         n = 0
@@ -414,9 +466,10 @@ def main():
         while s["time"] != "01:00" and n < 40:
             s = r.key("-", wait=0.08)
             n += 1
-        check("- 키로 이번 세션 1분(D-06)", s["time"] == "01:00", f"{s['time']} ({n}번)")
+        check("The - key sets this session to 1 minute (D-06)", s["time"] == "01:00", f"{s['time']} ({n} presses)")
         s = r.key("Space")
-        check("Space(시작 단추) → 클릭음 1번", s.get("clicks_played") == 1 and s.get("last_click") == "start", f"{s.get('clicks_played')} {s.get('last_click')}")
+        check("Space (Start button) → one click sound",
+              s.get("clicks_played") == 1 and s.get("last_click") == "start", f"{s.get('clicks_played')} {s.get('last_click')}")
         t0 = time.time()
         while time.time() - t0 < 75:
             s = r.state()
@@ -425,17 +478,19 @@ def main():
             time.sleep(0.5)
         time.sleep(3)
         s = r.state()
-        check("1분 집중 완료 → 알림음 정확히 1번(AC-18)", s["sounds_played"] == 1 and s["last_sound"].endswith(":focus"), f"{s['sounds_played']} {s['last_sound']}")
-        check("완료는 클릭음을 내지 않음", s["clicks_played"] == 1, str(s["clicks_played"]))
+        check("The 1-minute focus session ends → the notification sound plays exactly once",
+              s["sounds_played"] == 1 and s["last_sound"].endswith(":focus"), f"{s['sounds_played']} {s['last_sound']}")
+        check("The end of a session plays no click sound", s["clicks_played"] == 1, str(s["clicks_played"]))
         s = r.key("r")
-        check("r(초기화 단추) → 클릭음, 낮은 소리 쪽", s["clicks_played"] == 2 and s["last_click"] == "reset", f"{s['clicks_played']} {s['last_click']}")
+        check("r (Reset button) → click sound, the lower one",
+              s["clicks_played"] == 2 and s["last_click"] == "reset", f"{s['clicks_played']} {s['last_click']}")
     finally:
         r.close()
 
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     Path(out).write_text(json.dumps({"exe": exe, "when": time.strftime("%Y-%m-%d %H:%M:%S"), "results": results}, ensure_ascii=False, indent=1), encoding="utf-8")
     bad = [x for x in results if not x["ok"]]
-    print(f"{len(results) - len(bad)}/{len(results)} 통과")
+    print(f"{len(results) - len(bad)}/{len(results)} passed")
     sys.exit(1 if bad else 0)
 
 

@@ -1,12 +1,13 @@
-//! 3-1. 상태 기계: 01 문서·PRD 규칙마다 단위 테스트. 테스트 이름 앞부분이 규칙 번호다.
-//! 가상 시계라 25분 세션도 즉시 끝난다.
+//! State machine: a unit test for each rule in docs/behavior.md. Where a test name starts with a label such as
+//! `d04_`, `p05_` or `c6_`, it is the decision or cycle rule the test checks.
+//! The clock is virtual, so even a 25-minute session ends instantly.
 
 mod common;
 use common::*;
 use takt_core::timer::CycleReset;
 use takt_core::{Action, Effect, Mode, Rejected, Settings, SettingsError, SoundCue, Status, TimerState};
 
-// ---------- FR-T01 기본값, AC-01, AC-02 ----------
+// ---------- Defaults and the first session ----------
 
 #[test]
 fn defaults_25_5_15_interval_4_auto_off() {
@@ -21,7 +22,7 @@ fn defaults_25_5_15_interval_4_auto_off() {
 fn start_without_task_runs_25min_focus() {
     let mut h = H::default();
     assert_eq!((h.mode(), h.status(), h.rem()), (Mode::Focus, Status::Ready, mins(25)));
-    assert!(h.t.state.session_id.is_none(), "Ready에는 세션 ID가 없다");
+    assert!(h.t.state.session_id.is_none(), "Ready has no session ID");
     h.act(Action::Start);
     assert_eq!(h.status(), Status::Running);
     assert!(h.t.state.selected_task.is_none());
@@ -34,14 +35,14 @@ fn focus_set_to_5min_new_session_is_5min() {
     let mut h = H::default();
     let s = Settings { focus_ms: mins(5), ..Settings::default() };
     h.act(Action::UpdateSettings(s));
-    assert_eq!(h.rem(), mins(5), "Ready면 즉시 반영(01 2.3)");
+    assert_eq!(h.rem(), mins(5), "applied immediately in Ready (docs/behavior.md)");
     h.act(Action::Start);
     h.wait(mins(5));
     let e = h.tick();
     assert_eq!(records_in(&e)[0].duration_ms, mins(5));
 }
 
-// ---------- FR-T02 상태 기계 ----------
+// ---------- State machine ----------
 
 #[test]
 fn pause_freezes_and_resume_continues_from_remaining() {
@@ -54,10 +55,10 @@ fn pause_freezes_and_resume_continues_from_remaining() {
     assert_eq!(frozen, mins(15));
     h.wait(HOUR);
     h.tick();
-    assert_eq!(h.rem(), frozen, "일시정지 동안 줄지 않음");
+    assert_eq!(h.rem(), frozen, "does not decrease while paused");
     h.act(Action::Resume);
     h.wait(mins(5));
-    assert_eq!(h.rem(), mins(10), "남은 시간부터 재개");
+    assert_eq!(h.rem(), mins(10), "resumes from the remaining time");
 }
 
 #[test]
@@ -80,12 +81,12 @@ fn start_while_running_and_pause_while_ready_are_noops() {
     let id = h.t.state.session_id.clone();
     h.wait(1000);
     assert!(h.act(Action::Start).is_empty());
-    assert_eq!(h.t.state.session_id, id, "같은 세션 유지");
+    assert_eq!(h.t.state.session_id, id, "the same session is kept");
 }
 
 #[test]
 fn pauses_then_complete_records_full_target_length() {
-    // "25분 세션을 일시정지했다 다시 완료하면 1회, 25분. 정지한 시간은 포함하지 않는다."
+    // "A 25-minute session that is paused and then finished counts as 1 session, 25 minutes. Paused time is not included."
     let mut h = H::default();
     h.act(Action::Start);
     for _ in 0..3 {
@@ -102,7 +103,7 @@ fn pauses_then_complete_records_full_target_length() {
 
 #[test]
 fn reset_running_focus_discards_without_record() {
-    // "25분 세션을 13분만 진행하고 Reset하면 0회, 0분"
+    // "A 25-minute session that is reset after only 13 minutes counts as 0 sessions, 0 minutes"
     let mut h = H::default();
     h.act(Action::Start);
     h.wait(mins(13));
@@ -125,7 +126,7 @@ fn reset_paused_focus_discards_without_record() {
     h.act(Action::Start);
     h.wait(mins(1));
     h.tick();
-    assert!(h.records().is_empty(), "새 세션은 처음부터 다시 25분");
+    assert!(h.records().is_empty(), "a new session is a full 25 minutes again from the start");
     assert_eq!(h.rem(), mins(24));
 }
 
@@ -164,7 +165,7 @@ fn completion_happens_exactly_once_per_session() {
     assert_eq!(r.len(), 1);
     assert_eq!(r[0].session_id, id);
     let sounds = h.log.iter().filter(|e| matches!(e, Effect::Sound(_))).count();
-    assert_eq!(sounds, 1, "같은 세션 완료에 알림음 한 번(FR-N01)");
+    assert_eq!(sounds, 1, "one notification sound for the completion of one session");
 }
 
 #[test]
@@ -182,7 +183,7 @@ fn session_ids_are_unique_and_only_while_running_or_paused() {
     }
 }
 
-// ---------- P-01 완료는 사건 ----------
+// ---------- P-01 Completion is an event ----------
 
 #[test]
 fn p01_completion_is_an_event_next_mode_is_ready() {
@@ -190,18 +191,18 @@ fn p01_completion_is_an_event_next_mode_is_ready() {
     h.act(Action::Start);
     let e = h.run_to_end();
     assert_eq!((h.mode(), h.status()), (Mode::ShortBreak, Status::Ready));
-    assert_eq!(h.t.state.last_completed, Some(Mode::Focus), "화면 문구: 집중 완료 · 짧은 휴식 준비");
+    assert_eq!(h.t.state.last_completed, Some(Mode::Focus), "interface text: Focus done · Short break ready");
     assert!(has(&e, |x| matches!(x, Effect::Completed { finished: Mode::Focus, next: Mode::ShortBreak, auto_started: false, .. })));
     assert!(has(&e, |x| *x == Effect::SaveState));
-    // 효과 순서: 기록 → 저장 → 소리 (소리는 저장 뒤)
+    // Order of effects: record → save → sound (the sound comes after the save)
     let pos = |p: &dyn Fn(&Effect) -> bool| e.iter().position(p).unwrap();
     assert!(pos(&|x| matches!(x, Effect::RecordFocus(_))) < pos(&|x| matches!(x, Effect::Sound(_))));
     assert!(pos(&|x| *x == Effect::SaveState) < pos(&|x| matches!(x, Effect::Sound(_))));
     h.act(Action::Start);
-    assert_eq!(h.t.state.last_completed, None, "다음 동작에서 문구를 지운다");
+    assert_eq!(h.t.state.last_completed, None, "the text is cleared on the next action");
 }
 
-// ---------- FR-T03 완료와 휴식 순환 ----------
+// ---------- Completion and the break cycle ----------
 
 #[test]
 fn focus_sound_and_break_sound_are_distinct_and_breaks_make_no_record() {
@@ -210,7 +211,7 @@ fn focus_sound_and_break_sound_are_distinct_and_breaks_make_no_record() {
     assert!(has(&e1, |x| *x == Effect::Sound(SoundCue::FocusDone)));
     let e2 = h.complete(Mode::ShortBreak);
     assert!(has(&e2, |x| *x == Effect::Sound(SoundCue::BreakDone)));
-    assert!(records_in(&e2).is_empty(), "휴식은 집중 기록에 넣지 않는다");
+    assert!(records_in(&e2).is_empty(), "breaks are not added to the focus records");
     assert_eq!((h.mode(), h.status()), (Mode::Focus, Status::Ready));
 }
 
@@ -234,14 +235,14 @@ fn auto_start_breaks_only() {
     assert!(has(&e, |x| matches!(x, Effect::Completed { auto_started: true, .. })));
     assert_eq!((h.mode(), h.status()), (Mode::ShortBreak, Status::Running));
     h.run_to_end();
-    assert_eq!((h.mode(), h.status()), (Mode::Focus, Status::Ready), "집중 자동 시작은 OFF");
+    assert_eq!((h.mode(), h.status()), (Mode::Focus, Status::Ready), "auto-start of focus is off");
 }
 
 #[test]
 fn auto_start_focus_only() {
     let mut h = H::new(settings(25, 5, 15, 4, false, true));
     h.complete(Mode::Focus);
-    assert_eq!((h.mode(), h.status()), (Mode::ShortBreak, Status::Ready), "휴식 자동 시작은 OFF");
+    assert_eq!((h.mode(), h.status()), (Mode::ShortBreak, Status::Ready), "auto-start of breaks is off");
     h.complete(Mode::ShortBreak);
     assert_eq!((h.mode(), h.status()), (Mode::Focus, Status::Running));
 }
@@ -253,11 +254,11 @@ fn auto_start_long_break_uses_break_setting() {
     assert_eq!((h.mode(), h.status()), (Mode::LongBreak, Status::Running));
 }
 
-// ---------- FR-T04 정확한 시간 계측, AC-12 ----------
+// ---------- Accurate timekeeping ----------
 
 #[test]
 fn remaining_does_not_depend_on_tick_count() {
-    // 10ms마다 깨어나는 경우와 한 번도 깨어나지 않는 경우가 같은 순간에 같은 기록을 남긴다.
+    // Waking every 10 ms and never waking at all leave the same record at the same moment.
     let mut a = H::default();
     let mut b = H::default();
     a.act(Action::Start);
@@ -266,33 +267,33 @@ fn remaining_does_not_depend_on_tick_count() {
         a.wait(10);
         a.tick();
     }
-    b.wait(mins(25) + 3_456); // UI가 3.456초 늦게 깨어남
+    b.wait(mins(25) + 3_456); // the UI wakes 3.456 seconds late
     b.tick();
     a.wait(3_456);
     a.tick();
     let (ra, rb) = (a.records(), b.records());
     assert_eq!(ra.len(), 1);
     assert_eq!(rb.len(), 1);
-    assert_eq!(ra[0].completed_at_wall_ms, rb[0].completed_at_wall_ms, "완료 시각은 실제로 끝난 순간");
+    assert_eq!(ra[0].completed_at_wall_ms, rb[0].completed_at_wall_ms, "the completion time is the moment the session really ended");
     assert_eq!(rb[0].completed_at_wall_ms, WALL0 + mins(25));
 }
 
 #[test]
 fn late_wakeup_with_auto_start_does_not_accumulate_drift() {
-    // 25분 집중 → 5분 휴식 → 집중(자동). 31분 동안 한 번도 깨어나지 않았다가 깨어난다.
+    // 25-minute focus → 5-minute break → focus (automatic). The timer wakes after not waking once for 31 minutes.
     let mut h = H::new(settings(25, 5, 15, 4, true, true));
     h.act(Action::Start);
     h.wait(mins(31));
     let e = h.tick();
     let done: Vec<_> = e.iter().filter(|x| matches!(x, Effect::Completed { .. })).collect();
-    assert_eq!(done.len(), 2, "집중 완료와 휴식 완료를 한 번씩");
+    assert_eq!(done.len(), 2, "one focus completion and one break completion");
     assert_eq!(records_in(&e).len(), 1);
     assert_eq!((h.mode(), h.status()), (Mode::Focus, Status::Running));
-    assert_eq!(h.rem(), mins(24), "새 집중은 30분 시점에 시작한 것으로 계산(오차 누적 없음)");
+    assert_eq!(h.rem(), mins(24), "the new focus session counts as started at the 30-minute mark (no accumulated error)");
     for _ in 0..100 {
         h.tick();
     }
-    assert_eq!(h.records().len(), 1, "늦은 tick을 여러 번 보내도 중복 없음");
+    assert_eq!(h.records().len(), 1, "no duplicates however many late ticks are sent");
 }
 
 #[test]
@@ -306,7 +307,7 @@ fn wall_clock_change_does_not_affect_remaining() {
     h.shift_wall(48 * HOUR);
     let e = h.tick();
     assert_eq!(h.rem(), mins(24));
-    assert_eq!(h.status(), Status::Running, "시스템 시각 변경을 절전으로 오인하지 않는다");
+    assert_eq!(h.status(), Status::Running, "a change of the system time is not mistaken for sleep");
     assert!(!has(&e, |x| matches!(x, Effect::SleepDetected { .. })));
 }
 
@@ -315,21 +316,21 @@ fn monotonic_clock_going_backwards_never_increases_remaining() {
     let mut h = H::default();
     h.act(Action::Start);
     h.wait(mins(2));
-    h.tick(); // 2분 시점을 관찰
+    h.tick(); // observe the 2-minute mark
     let before = h.rem();
-    h.now.mono_ms -= mins(10); // 실제 시계에서는 있을 수 없지만 방어
+    h.now.mono_ms -= mins(10); // impossible with the real clock, but guard against it
     assert_eq!(h.rem(), before);
     h.tick();
     assert_eq!(h.rem(), before);
     h.act(Action::Pause);
-    assert_eq!(h.rem(), before, "일시정지해도 늘지 않는다");
+    assert_eq!(h.rem(), before, "does not grow on a pause either");
 }
 
-// ---------- D-04 / 01 문서 2.2 절전·종료·비정상 종료 ----------
+// ---------- D-04 / docs/behavior.md: sleep, shutdown, abnormal exit ----------
 
 #[test]
 fn d04_sleep_time_is_not_counted_and_safety_net_pauses() {
-    // 1분 진행 → 통지 없이 2시간 절전 → 30초 진행 뒤 깨어남
+    // 1 minute running → 2 hours of sleep without a notification → wakes after 30 more seconds of running
     let mut h = H::default();
     h.act(Action::Start);
     h.wait(mins(1));
@@ -338,8 +339,8 @@ fn d04_sleep_time_is_not_counted_and_safety_net_pauses() {
     h.wait(30_000);
     let e = h.tick();
     assert!(has(&e, |x| matches!(x, Effect::SleepDetected { slept_ms } if *slept_ms == 2 * HOUR)));
-    assert_eq!(h.status(), Status::Paused, "복귀 후 일시정지(D-04)");
-    assert_eq!(h.rem(), mins(25) - mins(1) - 30_000, "절전 시간은 빼고 깨어 있던 1분 30초만 줄었다");
+    assert_eq!(h.status(), Status::Paused, "paused after waking (D-04)");
+    assert_eq!(h.rem(), mins(25) - mins(1) - 30_000, "the sleep is excluded; only the 1 minute 30 seconds awake were subtracted");
     assert!(h.records().is_empty());
 }
 
@@ -350,7 +351,7 @@ fn d04_sleep_longer_than_session_does_not_complete_it() {
     h.wait(mins(20));
     h.sleep(8 * HOUR);
     h.tick();
-    assert!(h.records().is_empty(), "절전 중에 세션이 끝나 버리지 않는다");
+    assert!(h.records().is_empty(), "the session does not end during sleep");
     assert_eq!(h.rem(), mins(5));
 }
 
@@ -377,12 +378,12 @@ fn d04_suspend_notice_pauses_and_resume_notice_keeps_paused() {
     assert!(h.act(Action::SystemResume).is_empty());
     h.wait(mins(1));
     h.tick();
-    assert_eq!((h.status(), h.rem()), (Status::Paused, mins(22)), "자동 재개 없음");
+    assert_eq!((h.status(), h.rem()), (Status::Paused, mins(22)), "no automatic resume");
 }
 
 #[test]
 fn d04_duplicate_suspend_notices_are_harmless() {
-    // 절전 통지는 두 경로(전원 콜백, 창 메시지)로 올 수 있다.
+    // A sleep notification can arrive by two paths (the power callback and the window message).
     let mut h = H::default();
     h.act(Action::Start);
     h.wait(mins(1));
@@ -408,7 +409,7 @@ fn explicit_quit_pauses_and_saves_remaining() {
     let e = h.act(Action::Shutdown);
     assert!(has(&e, |x| *x == Effect::SaveState));
     assert_eq!((h.status(), h.rem()), (Status::Paused, mins(18)));
-    // 저장된 모습을 다시 읽으면 같은 일시정지 세션
+    // Reading the saved form back gives the same paused session
     let saved = h.t.state.checkpoint_view(h.now);
     let (r, was_running) = TimerState::restore(saved, &h.t.settings);
     assert!(!was_running);
@@ -421,13 +422,13 @@ fn d04_crash_restores_running_checkpoint_as_paused() {
     h.act(Action::Start);
     h.wait(mins(10));
     let checkpoint = h.t.state.checkpoint_view(h.now);
-    assert_eq!(checkpoint.status, Status::Running, "checkpoint는 Running 그대로 저장");
-    h.wait(20_000); // 마지막 checkpoint 뒤 20초 진행 후 비정상 종료
+    assert_eq!(checkpoint.status, Status::Running, "a checkpoint is saved as Running");
+    h.wait(20_000); // runs 20 seconds past the last checkpoint, then exits abnormally
     let (r, was_running) = TimerState::restore(checkpoint, &h.t.settings);
     assert!(was_running);
-    assert_eq!((r.status, r.remaining_ms), (Status::Paused, mins(15)), "확인되지 않은 20초는 인정하지 않는다");
+    assert_eq!((r.status, r.remaining_ms), (Status::Paused, mins(15)), "the 20 unconfirmed seconds are not credited");
     assert!(r.run.is_none());
-    assert!(r.session_id.is_some(), "같은 세션으로 이어 간다");
+    assert!(r.session_id.is_some(), "continues as the same session");
 }
 
 #[test]
@@ -448,14 +449,14 @@ fn restore_sanitizes_broken_values() {
     bad.session_id = Some("x".into());
     bad.remaining_ms = mins(99);
     let (r, _) = TimerState::restore(bad.clone(), &s);
-    assert_eq!(r.remaining_ms, mins(25), "남은 시간은 세션 길이를 넘지 않는다");
+    assert_eq!(r.remaining_ms, mins(25), "the remaining time does not exceed the session length");
     bad.remaining_ms = -5;
     assert_eq!(TimerState::restore(bad.clone(), &s).0.remaining_ms, 0);
-    bad.session_id = None; // 세션 ID 없는 진행 상태는 Ready로
+    bad.session_id = None; // an in-progress state without a session ID becomes Ready
     assert_eq!(TimerState::restore(bad, &s).0.status, Status::Ready);
 }
 
-// ---------- P-03 / 01 문서 1.7 진행 중 세션을 잃는 조작 ----------
+// ---------- P-03 / docs/behavior.md: actions that lose the session in progress ----------
 
 #[test]
 fn p03_confirmation_only_when_discarding_running_or_paused_focus() {
@@ -463,22 +464,22 @@ fn p03_confirmation_only_when_discarding_running_or_paused_focus() {
     let reset = Action::Reset;
     let to_short = Action::SwitchMode(Mode::ShortBreak);
     let to_focus = Action::SwitchMode(Mode::Focus);
-    assert!(!h.t.needs_confirmation(&reset), "Ready는 확인 없음");
+    assert!(!h.t.needs_confirmation(&reset), "no confirmation in Ready");
     assert!(!h.t.needs_confirmation(&to_short));
     h.act(Action::Start);
     assert!(h.t.needs_confirmation(&reset));
     assert!(h.t.needs_confirmation(&to_short));
-    assert!(!h.t.needs_confirmation(&to_focus), "같은 모드는 아무 일도 없다");
+    assert!(!h.t.needs_confirmation(&to_focus), "nothing happens for the same mode");
     assert!(!h.t.needs_confirmation(&Action::Pause));
     h.act(Action::Pause);
     assert!(h.t.needs_confirmation(&reset));
     h.act(Action::SwitchMode(Mode::ShortBreak));
     h.act(Action::Start);
-    assert!(!h.t.needs_confirmation(&reset), "휴식은 확인 없이(기록이 없다)");
+    assert!(!h.t.needs_confirmation(&reset), "breaks need no confirmation (there is no record)");
     assert!(!h.t.needs_confirmation(&to_focus));
 }
 
-// ---------- P-05 / 01 문서 2.3 설정 변경 ----------
+// ---------- P-05 / docs/behavior.md: settings changes ----------
 
 #[test]
 fn p05_settings_change_does_not_touch_running_or_paused_session() {
@@ -496,7 +497,7 @@ fn p05_settings_change_does_not_touch_running_or_paused_session() {
     let e = h.run_to_end();
     assert_eq!(records_in(&e)[0].duration_ms, mins(25));
     h.act(Action::SwitchMode(Mode::Focus));
-    assert_eq!(h.rem(), mins(10), "다음 세션부터 새 값");
+    assert_eq!(h.rem(), mins(10), "the new value applies from the next session");
 }
 
 #[test]
@@ -518,30 +519,30 @@ fn p05_settings_validation_rejects_out_of_range_and_keeps_state() {
     ];
     for (s, want) in cases {
         assert_eq!(h.try_act(Action::UpdateSettings(s)), Err(want));
-        assert_eq!(h.t, before, "거절되면 아무것도 바뀌지 않는다");
+        assert_eq!(h.t, before, "nothing changes when rejected");
     }
     let edge = Settings { focus_ms: mins(1), short_break_ms: mins(180), long_break_interval: 12, ..Settings::default() };
-    assert!(h.try_act(Action::UpdateSettings(edge)).is_ok(), "경계값 1분, 180분, 12회는 허용");
+    assert!(h.try_act(Action::UpdateSettings(edge)).is_ok(), "the boundary values 1 minute, 180 minutes and 12 are allowed");
 }
 
-// ---------- D-06 / P-07 이번 세션 길이 ----------
+// ---------- D-06 / P-07 Length for this session only ----------
 
 #[test]
 fn d06_session_length_only_in_ready_and_default_unchanged() {
     let mut h = H::default();
     h.act(Action::SetSessionLength(mins(5)));
     assert_eq!(h.rem(), mins(5));
-    assert_eq!(h.t.settings.focus_ms, mins(25), "저장된 기본값은 그대로");
+    assert_eq!(h.t.settings.focus_ms, mins(25), "the saved default is unchanged");
     h.act(Action::Start);
     assert_eq!(h.try_act(Action::SetSessionLength(mins(10))), Err(Rejected::NotReady));
     h.wait(mins(2));
     h.act(Action::Reset);
-    assert_eq!(h.rem(), mins(5), "Reset은 임시 길이를 유지(P-07)");
+    assert_eq!(h.rem(), mins(5), "Reset keeps the temporary length (P-07)");
     h.act(Action::Start);
     let e = h.run_to_end();
-    assert_eq!(records_in(&e)[0].duration_ms, mins(5), "기록 길이는 그 세션의 길이");
+    assert_eq!(records_in(&e)[0].duration_ms, mins(5), "the recorded length is the length of that session");
     h.complete(Mode::ShortBreak);
-    assert_eq!(h.rem(), mins(25), "완료 뒤 기본값으로 돌아감");
+    assert_eq!(h.rem(), mins(25), "back to the default after completion");
 }
 
 #[test]
@@ -560,11 +561,11 @@ fn d06_session_length_validation() {
         assert_eq!(h.try_act(Action::SetSessionLength(bad)), Err(Rejected::InvalidLength(bad)));
     }
     h.act(Action::SetSessionLength(mins(25)));
-    assert_eq!(h.t.state.override_ms, None, "기본값과 같으면 임시 길이 없음");
+    assert_eq!(h.t.state.override_ms, None, "no temporary length when it equals the default");
     let s = Settings { focus_ms: mins(30), ..Settings::default() };
     h.act(Action::SetSessionLength(mins(7)));
     h.act(Action::UpdateSettings(s));
-    assert_eq!(h.rem(), mins(7), "임시 길이가 있으면 설정 변경이 덮어쓰지 않는다");
+    assert_eq!(h.rem(), mins(7), "a settings change does not overwrite a temporary length");
 }
 
 #[test]
@@ -577,19 +578,19 @@ fn d06_works_for_break_modes_too() {
     assert_eq!((h.mode(), h.rem()), (Mode::Focus, mins(25)));
 }
 
-// ---------- D-02 진행 중 할 일 변경 ----------
+// ---------- D-02 Changing the task during a session ----------
 
 #[test]
 fn d02_record_goes_to_task_selected_at_completion() {
     let mut h = H::default();
-    h.act(Action::Start); // 할 일 없이 시작
+    h.act(Action::Start); // start without a task
     h.wait(mins(5));
     h.act(Action::SelectTask(Some(7)));
     h.wait(mins(5));
-    h.act(Action::SelectTask(Some(8))); // 도중에 바꿈
+    h.act(Action::SelectTask(Some(8))); // changed midway
     let e = h.run_to_end();
     let r = records_in(&e);
-    assert_eq!(r.len(), 1, "통째로 한 곳에만");
+    assert_eq!(r.len(), 1, "the whole session goes to one task only");
     assert_eq!(r[0].task_id, Some(8));
 }
 
@@ -607,7 +608,7 @@ fn d02_rule4_task_completed_or_deleted_mid_session_unassigns() {
     let mut h = H::default();
     h.act(Action::SelectTask(Some(3)));
     h.act(Action::Start);
-    h.act(Action::TaskUnavailable(99)); // 다른 할 일은 영향 없음
+    h.act(Action::TaskUnavailable(99)); // other tasks are not affected
     assert_eq!(h.t.state.selected_task, Some(3));
     h.act(Action::TaskUnavailable(3));
     assert_eq!(h.t.state.selected_task, None);
@@ -624,16 +625,16 @@ fn d02_selection_persists_across_sessions() {
     assert_eq!(records_in(&e)[0].task_id, Some(4));
 }
 
-// ---------- 동작보다 완료가 먼저 ----------
+// ---------- Completion comes before the action ----------
 
 #[test]
 fn action_after_unnoticed_end_processes_completion_first() {
     let mut h = H::default();
     h.act(Action::Start);
-    h.wait(mins(26)); // 끝났는데 아직 tick이 오지 않음
+    h.wait(mins(26)); // it has ended but no tick has arrived yet
     let e = h.act(Action::Pause);
-    assert_eq!(records_in(&e).len(), 1, "완료를 먼저 처리");
-    assert_eq!((h.mode(), h.status()), (Mode::ShortBreak, Status::Ready), "Pause는 Ready에 적용되어 아무 일 없음");
+    assert_eq!(records_in(&e).len(), 1, "the completion is handled first");
+    assert_eq!((h.mode(), h.status()), (Mode::ShortBreak, Status::Ready), "Pause is applied to Ready and does nothing");
 }
 
 #[test]
@@ -641,7 +642,8 @@ fn rejected_action_does_not_lose_pending_completion() {
     let mut h = H::default();
     h.act(Action::Start);
     h.wait(mins(30));
-    // 이미 끝났지만 거절되는 동작: 상태는 그대로 두고, 다음 tick에서 완료를 처리한다.
+    // An action that is rejected although the session has already ended: the state is left as it is, and the next tick
+    // handles the completion.
     let r = h.try_act(Action::SetSessionLength(0));
     assert!(r.is_err());
     assert_eq!(h.status(), Status::Running);
@@ -657,24 +659,24 @@ fn reset_cycle_effect_reports_manual_reason() {
     assert_eq!(h.cycle(), 0);
 }
 
-// ---------- `:timer`(P-07, 01 문서 2.5절, 6단계) ----------
+// ---------- `:timer` (P-07, docs/behavior.md) ----------
 
 #[test]
 fn next_focus_length_in_ready_focus_changes_this_session_once() {
     let mut h = H::new(Settings::default());
     h.act(Action::SetNextFocusLength(Some(mins(5))));
     assert_eq!((h.rem(), h.t.state.next_focus_ms), (mins(5), None));
-    assert_eq!(h.t.settings.focus_ms, mins(25), "저장된 기본값은 그대로");
+    assert_eq!(h.t.settings.focus_ms, mins(25), "the saved default is unchanged");
     h.act(Action::Start);
     h.wait(mins(1));
     h.act(Action::Reset);
-    assert_eq!(h.rem(), mins(5), "초기화는 임시 길이를 유지한다(P-07)");
+    assert_eq!(h.rem(), mins(5), "a reset keeps the temporary length (P-07)");
     h.act(Action::Start);
     h.wait(mins(5));
     h.tick();
     assert_eq!(h.mode(), Mode::ShortBreak);
     h.act(Action::SwitchMode(Mode::Focus));
-    assert_eq!(h.rem(), mins(25), "한 번 쓰면 기본값으로");
+    assert_eq!(h.rem(), mins(25), "back to the default once it has been used");
 }
 
 #[test]
@@ -683,11 +685,11 @@ fn next_focus_length_while_running_waits_for_the_next_focus() {
     h.act(Action::Start);
     h.wait(mins(1));
     h.act(Action::SetNextFocusLength(Some(mins(10))));
-    assert_eq!((h.rem(), h.status()), (mins(24), Status::Running), "진행 중인 세션은 그대로");
+    assert_eq!((h.rem(), h.status()), (mins(24), Status::Running), "the session in progress is unchanged");
     h.wait(mins(24));
     let e = h.tick();
     assert!(e.iter().any(|e| matches!(e, Effect::RecordFocus(r) if r.duration_ms == mins(25))));
-    assert_eq!((h.mode(), h.rem()), (Mode::ShortBreak, mins(5)), "휴식 길이에는 쓰지 않는다");
+    assert_eq!((h.mode(), h.rem()), (Mode::ShortBreak, mins(5)), "it is not used for the break length");
     h.act(Action::Start);
     h.wait(mins(5));
     h.tick();
@@ -700,11 +702,11 @@ fn next_focus_length_applies_to_auto_started_focus_and_to_reset() {
     h.act(Action::SwitchMode(Mode::ShortBreak));
     h.act(Action::Start);
     h.act(Action::SetNextFocusLength(Some(mins(7))));
-    h.wait(mins(6)); // 휴식이 끝나고 집중이 자동으로 시작돼 1분 지남
+    h.wait(mins(6)); // the break ends, focus starts automatically, and 1 minute passes
     h.tick();
     assert_eq!((h.mode(), h.status(), h.rem()), (Mode::Focus, Status::Running, mins(6)));
 
-    // 진행 중에 정해 두고 초기화하면, 다시 준비된 집중이 곧 "다음 집중"이다
+    // Set while running and then reset: the focus session that becomes ready again is the "next focus"
     h.act(Action::SetNextFocusLength(Some(mins(3))));
     h.act(Action::Reset);
     assert_eq!((h.status(), h.rem()), (Status::Ready, mins(3)));
@@ -721,5 +723,5 @@ fn next_focus_length_validation_and_clear() {
     h.act(Action::SetNextFocusLength(None));
     assert_eq!(h.t.state.next_focus_ms, None);
     h.act(Action::SetNextFocusLength(Some(mins(25))));
-    assert_eq!(h.t.state.next_focus_ms, None, "기본값과 같으면 정해 둘 것이 없다");
+    assert_eq!(h.t.state.next_focus_ms, None, "nothing to set when it equals the default");
 }

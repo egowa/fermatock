@@ -1,10 +1,11 @@
-//! 모드 색과 강조색(6-3 사용자 정의 색). 화면이 쓰는 네 색([`Palette`])을 여기서 정한다.
+//! Mode colors and the accent color (user-defined colors). The four colors the interface uses ([`Palette`]) are decided here.
 //!
-//! - 사용자가 고르는 것은 넷: 집중·짧은 휴식·긴 휴식의 배경색("창 바탕 = 모드 색")과 강조색(체크, 고른 할 일,
-//!   강조 단추). 강조색을 고르지 않으면 모드 색을 따라간다.
-//! - 고른 색은 그대로 저장하고, 그릴 때 색조는 두고 밝기만 글자가 읽히는 만큼 맞춘다(WCAG 대비 4.5:1 이상). 그래서
-//!   아주 밝은 색을 골라도 흰 글자가 읽히고, 다크에서는 같은 색조의 어두운 바탕이 된다.
-//! - 고르지 않은 색은 기본값 그대로다. 대비 표는 docs/08 문서 6절, 새 규칙은 docs/09 문서.
+//! - The user chooses four colors: the backgrounds of focus, short break and long break ("window background = mode color")
+//!   and the accent color (check marks, the selected task, accent buttons). When no accent color is chosen, it follows the mode color.
+//! - A chosen color is stored as it is. When drawing, the hue is kept and only the lightness is adjusted until text is readable
+//!   (WCAG contrast of at least 4.5:1). So white text is readable even on a very light color, and in the dark theme the color
+//!   becomes a dark background of the same hue.
+//! - A color that is not chosen keeps its default. The contrast table is in docs/design.md.
 
 use takt_core::lang::{msg, Msg};
 use takt_core::Mode;
@@ -13,16 +14,16 @@ use takt_core::Mode;
 pub struct Rgb(pub u8, pub u8, pub u8);
 
 pub const WHITE: Rgb = Rgb(255, 255, 255);
-/// 다크의 시작 단추 앞면(`ui/theme.slint`의 key-face).
+/// Face of the start button in the dark theme (key-face in `ui/theme.slint`).
 const KEY_FACE_DARK: Rgb = Rgb(0xee, 0xf0, 0xec);
-/// 카드 바탕·흐린 글자·강조 위 글자(`ui/theme.slint`의 surface, faint, on-accent)와 같은 값.
+/// The same values as the card background, faint text and text on the accent color (surface, faint, on-accent in `ui/theme.slint`).
 const SURFACE: [Rgb; 2] = [WHITE, Rgb(0x1f, 0x23, 0x27)];
 const FAINT: [Rgb; 2] = [Rgb(0x5f, 0x67, 0x6f), Rgb(0x95, 0x9e, 0xa7)];
 const ON_ACCENT_DARK: Rgb = Rgb(0x15, 0x18, 0x1b);
-/// 글자 대비 기준.
+/// Minimum contrast for text.
 pub const MIN_CONTRAST: f64 = 4.5;
 
-/// 고를 수 있는 색 하나.
+/// One of the colors the user can choose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Target {
     #[default]
@@ -46,7 +47,7 @@ impl Target {
     }
 }
 
-/// 사용자가 고른 색. `None`이면 기본색.
+/// The colors the user chose. `None` means the default color.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct CustomColors([Option<Rgb>; 4]);
 
@@ -59,7 +60,8 @@ impl CustomColors {
     }
 }
 
-/// 설정 화면의 색 견본(이름은 화면 낭독기가 읽는다). 모두 밝기를 고치지 않아도 글자가 읽히는 색이다.
+/// Color swatches on the Settings screen (the screen reader reads the names). Text is readable on all of them without adjusting the
+/// lightness.
 pub const PRESETS: &[(Msg, Rgb)] = &[
     (msg("소나무", "Pine"), Rgb(0x2f, 0x6b, 0x5b)),
     (msg("바다", "Sea"), Rgb(0x1f, 0x68, 0x74)),
@@ -73,12 +75,12 @@ pub const PRESETS: &[(Msg, Rgb)] = &[
     (msg("먹", "Ink"), Rgb(0x4a, 0x52, 0x5a)),
 ];
 
-/// 화면이 쓰는 색.
+/// The colors the interface uses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Palette {
-    /// 시작 단추 글자(라이트의 모드 색, 다크에서도 같은 색).
+    /// Start button text (the mode color of the light theme; the same color in the dark theme).
     pub key_ink: Rgb,
-    /// 창 바탕·제목 표시줄·플로팅 타이머.
+    /// Window background, title bar and floating timer.
     pub page: Rgb,
     pub accent: Rgb,
     pub accent_weak: Rgb,
@@ -117,13 +119,13 @@ impl Rgb {
         0.2126 * f(self.0) + 0.7152 * f(self.1) + 0.0722 * f(self.2)
     }
 
-    /// 이 색 위에 `top`을 `alpha`만큼 덮은 색.
+    /// This color with `top` laid over it at opacity `alpha`.
     pub fn blend(self, top: Rgb, alpha: f64) -> Rgb {
         let f = |a: u8, b: u8| (a as f64 + (b as f64 - a as f64) * alpha).round() as u8;
         Rgb(f(self.0, top.0), f(self.1, top.1), f(self.2, top.2))
     }
 
-    /// 색조(0~360), 채도(0~1), 밝기(0~1).
+    /// Hue (0 to 360), saturation (0 to 1), lightness (0 to 1).
     fn hsl(self) -> (f64, f64, f64) {
         let [r, g, b] = [self.0, self.1, self.2].map(|c| c as f64 / 255.0);
         let (max, min) = (r.max(g).max(b), r.min(g).min(b));
@@ -158,31 +160,33 @@ impl Rgb {
     }
 }
 
-/// WCAG 2 대비비(1~21).
+/// WCAG 2 contrast ratio (1 to 21).
 pub fn contrast(a: Rgb, b: Rgb) -> f64 {
     let (x, y) = (a.luminance(), b.luminance());
     (x.max(y) + 0.05) / (x.min(y) + 0.05)
 }
 
-/// "초기화" 단추 앞면: 바탕 위의 타이머 판(14% 검정) 위에 18% 흰색(`ui/theme.slint`의 panel, key2-face).
+/// Face of the "Reset" button: 18% white over the timer panel (14% black) over the background (panel, key2-face in `ui/theme.slint`).
 pub fn key2_face(page: Rgb) -> Rgb {
     page.blend(Rgb(0, 0, 0), 36.0 / 255.0).blend(WHITE, 46.0 / 255.0)
 }
 
-/// 라이트의 "추가" 단추 앞면: 바탕 위에 10% 흰색(`ui/theme.slint`의 key-add-face). 다크는 어두워서 18% 그대로. 앞면 밑에
-/// 턱(28% 검정)이 비치므로 글자가 놓이는 자리는 실제로 이보다 더 어둡다. 여기서는 가장 밝은 자리(턱이 없는 위쪽)로 따진다.
+/// Face of the "Add" button in the light theme: 10% white over the background (key-add-face in `ui/theme.slint`). The dark theme is
+/// dark enough to keep 18%. The lip (28% black) shows through under the face, so the spot where the text sits is in fact darker than
+/// this. The brightest spot (the top, where there is no lip) is what counts here.
 pub fn add_face(page: Rgb, dark: bool) -> Rgb {
     page.blend(WHITE, if dark { 46.0 } else { 26.0 } / 255.0)
 }
 
-/// 이 색을 창 바탕으로 쓸 때 그 위의 글자가 모두 읽히는지: 흰 글자, 88% 흰 글자, 초기화·"추가" 단추 글자(모두 4.5:1 이상).
+/// Whether all text is readable when this color is the window background: white text, 88% white text, and the text of the Reset and
+/// "Add" buttons (all at least 4.5:1).
 pub fn page_is_readable(c: Rgb) -> bool {
     contrast(WHITE, key2_face(c)) >= MIN_CONTRAST
         && contrast(WHITE, add_face(c, false)) >= MIN_CONTRAST
         && contrast(c.blend(WHITE, 224.0 / 255.0), c) >= MIN_CONTRAST
 }
 
-/// 밝기를 `step`씩 옮겨 가며 처음으로 `ok`인 색. 이미 되면 그대로.
+/// The first color that passes `ok` while the lightness moves by `step`. A color that already passes is returned as it is.
 fn shift_until(c: Rgb, step: f64, ok: impl Fn(Rgb) -> bool) -> Rgb {
     let (h, s, l) = c.hsl();
     let mut cur = c;
@@ -194,7 +198,8 @@ fn shift_until(c: Rgb, step: f64, ok: impl Fn(Rgb) -> bool) -> Rgb {
     cur
 }
 
-/// 라이트의 모드 색(시작 단추 글자색이기도 하다: 라이트의 흰 단추, 다크의 옅은 단추 위에서 읽혀야 한다).
+/// Mode color of the light theme (also the start button's text color: it must be readable on the white button of the light theme and
+/// on the pale button of the dark theme).
 fn light_page(c: Rgb) -> Rgb {
     shift_until(c, -0.005, |c| page_is_readable(c) && contrast(c, KEY_FACE_DARK) >= MIN_CONTRAST)
 }
@@ -207,20 +212,21 @@ fn dark_page(c: Rgb) -> Rgb {
 fn accent_for(c: Rgb, dark: bool) -> Rgb {
     if dark {
         let (h, s, l) = c.hsl();
-        // 기본 강조색(7.4~8.2:1)과 비슷한 밝기로. 아주 진한 색은 형광처럼 튀지 않게 채도를 줄인다.
+        // About as light as the default accent colors (7.4 to 8.2:1). A very saturated color gets less saturation so that it does not
+        // glare like a neon color.
         shift_until(Rgb::from_hsl(h, s.min(0.65), l), 0.005, |c| contrast(c, SURFACE[1]) >= 7.0 && contrast(c, ON_ACCENT_DARK) >= MIN_CONTRAST)
     } else {
         shift_until(c, -0.005, |c| contrast(c, WHITE) >= MIN_CONTRAST)
     }
 }
 
-/// 고른 할 일 줄의 옅은 바탕. 그 위의 흐린 글자도 읽혀야 한다.
+/// Pale background of the selected task row. The faint text on it must be readable too.
 fn weak_for(accent: Rgb, dark: bool) -> Rgb {
     let (surface, faint) = (SURFACE[dark as usize], FAINT[dark as usize]);
     (0..=10).rev().map(|i| surface.blend(accent, i as f64 / 100.0)).find(|c| contrast(faint, *c) >= MIN_CONTRAST).unwrap_or(surface)
 }
 
-/// 기본색.
+/// Default colors.
 fn default_palette(mode: Mode, dark: bool) -> Palette {
     let c = |v: u32| Rgb((v >> 16) as u8, (v >> 8) as u8, v as u8);
     let [key, page_dark, accent_dark, weak_light, weak_dark] = match mode {
@@ -236,7 +242,7 @@ fn default_palette(mode: Mode, dark: bool) -> Palette {
     }
 }
 
-/// 지금 모드·테마에서 화면이 쓸 색.
+/// The colors the interface uses in the current mode and theme.
 pub fn palette(custom: &CustomColors, mode: Mode, dark: bool) -> Palette {
     let mut p = default_palette(mode, dark);
     let own = custom.get(Target::of_mode(mode));
@@ -251,7 +257,7 @@ pub fn palette(custom: &CustomColors, mode: Mode, dark: bool) -> Palette {
     p
 }
 
-/// 설정 화면 견본에 칠할 색: 고른 색이 지금 테마에서 실제로 보일 모습.
+/// Color to paint on a Settings swatch: how the chosen color really looks in the current theme.
 pub fn shown(custom: &CustomColors, t: Target, mode: Mode, dark: bool) -> Rgb {
     match t {
         Target::Focus => palette(custom, Mode::Focus, dark).page,
@@ -261,7 +267,7 @@ pub fn shown(custom: &CustomColors, t: Target, mode: Mode, dark: bool) -> Rgb {
     }
 }
 
-/// 설정 화면에 적을 색 값: 고른 색 그대로, 고르지 않았으면 기본(라이트) 색.
+/// Color code to show on the Settings screen: the chosen color as it is, or the default (light) color when none is chosen.
 pub fn value(custom: &CustomColors, t: Target, mode: Mode) -> Rgb {
     custom.get(t).unwrap_or_else(|| match t {
         Target::Accent => palette(custom, mode, false).accent,
@@ -271,7 +277,7 @@ pub fn value(custom: &CustomColors, t: Target, mode: Mode) -> Rgb {
     })
 }
 
-/// 고른 색이 너무 밝아 라이트에서 어둡게 맞췄는지(설정 화면이 알려 준다).
+/// Whether the chosen color was too light and was darkened for the light theme (the Settings screen says so).
 pub fn was_darkened(custom: &CustomColors, t: Target) -> bool {
     custom.get(t).is_some_and(|c| if t == Target::Accent { accent_for(c, false) != c } else { light_page(c) != c })
 }

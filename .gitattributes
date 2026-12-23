@@ -1,8 +1,6 @@
-# 저장소와 받은 폴더 모두 LF. 아래만 예외
+# LF in the repository and in the working tree, with the exceptions below.
 * text=auto eol=lf
-# cp949 배치 파일은 바이트 그대로
-*.cmd -text
-# 설치되는 라이선스 글은 CRLF
+# The license text that gets installed uses CRLF.
 installer/licenses.txt text eol=crlf
 *.ico binary
 *.png binary

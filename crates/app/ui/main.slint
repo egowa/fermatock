@@ -1,14 +1,16 @@
-// 앱 메인 창과 트레이(4단계, 5단계). 상태는 모두 전역 Ui에 들어 있고, 화면은 그리기만 한다.
-// 동작은 Ui의 콜백 → Rust controller(Cmd) 하나로 간다. 남은 시간 계산은 화면에 없다.
+// The app's main window and the tray. All state lives in the global Ui; the interface only draws it.
+// Every action goes through a Ui callback → the single Rust controller (Cmd). The interface never computes the time left.
 //
-// 5단계(키보드): 입력 칸 밖의 키는 모두 Ui.key로 Rust에 간다(keymap 표 하나가 키 처리와 키 도움말을 함께 만든다).
-// 단추·체크·탭은 Tab으로 포커스를 받고 Space/Enter로 눌린다. 할 일 목록은 Tab 자리가 하나(커서 줄)이고
-// 그 안은 ↑↓/j k로 움직인다. 화면(할 일·기록·설정·도움말)은 만들어 둔 채 보이기만 바꾼다: 포커스가 사라진
-// 요소에 남아 키가 먹통이 되는 일을 막고, 줄 요소를 다시 만들지 않아 커서 줄의 포커스가 유지된다.
+// Keyboard: every key outside a text field goes to Rust through Ui.key (one keymap table produces both the key handling and
+// the keyboard shortcuts screen). Buttons, check boxes and tabs take focus with Tab and are pressed with Space/Enter. The task
+// list is a single Tab stop (the cursor row), and ↑↓/j k move inside it. The screens (Tasks, History, Settings, key help) stay
+// created and only their visibility changes: focus cannot be left behind on a removed element, which would make the keys stop
+// working, and since row elements are not recreated the cursor row keeps its focus.
 //
-// 키보드만으로 쓰기(docs/15-keyboard-only.md): 기록 화면과 설정 화면도 줄마다 커서가 선다. 커서가 어디 있는지는 Rust가
-// 정하고(Ui.record 줄의 cursor, Ui.s-row), 화면은 그 줄에 테두리를 그리고 포커스를 준다(화면 낭독기가 그 줄을 읽는다).
-// 줄 안의 단추는 Tab으로 가지 않고 마우스로만 누른다. 키는 줄이 받아 Rust로 넘긴다.
+// Keyboard-only use (docs/keyboard.md): the History and Settings screens also have a cursor that rests on a row. Rust decides
+// where the cursor is (the cursor field of a Ui.records row, Ui.s-row); the interface draws a border on that row and gives it
+// focus (a screen reader then reads the row). Buttons inside a row are not Tab stops and are pressed with the mouse only.
+// The row receives the keys and passes them to Rust.
 
 import { Theme } from "theme.slint";
 import { Str } from "strings.slint";
@@ -17,17 +19,17 @@ import { Btn, KeyCap, Check, Stepper, Tab, Banner, FocusTrack, FollowFlick } fro
 
 export { Theme, Str, FocusTrack }
 
-// 명령어 팔레트 목록 한 줄(6-2)
+// One row of the command palette list
 export struct PaletteItem {
     usage: string,
     help: string,
     picked: bool,
 }
 
-// 색 설정(6-3): 고를 수 있는 색 하나(집중·짧은 휴식·긴 휴식·강조색)의 지금 상태
+// Color settings: the current state of one color that can be chosen (focus, short break, long break, accent)
 export struct ColorItem {
-    shown: color,      // 지금 테마에서 실제로 보이는 색
-    value: string,     // 적힌 색 값
+    shown: color,      // the color actually shown in the current theme
+    value: string,     // the color code as written
     custom: bool,
     adjusted: bool,
 }
@@ -47,7 +49,7 @@ export struct TaskItem {
     can-up: bool,
     can-down: bool,
     cursor: bool,
-    // 완료·삭제되어 빠지는 중: 0.3초 동안 접히며 사라진 뒤 Rust가 줄을 뺀다.
+    // Leaving after being completed or deleted: the row folds away over 0.3 seconds, then Rust removes it.
     leaving: bool,
 }
 
@@ -60,14 +62,14 @@ export struct RecordItem {
     cursor: bool,
 }
 
-// 기록을 붙일 할 일 목록의 한 줄
+// One row of the list of tasks a record can be assigned to
 export struct AssignItem {
     title: string,
     picked: bool,
     unassign: bool,
 }
 
-// 설정 화면의 줄(키보드 커서가 서는 자리). Rust의 SettingRow와 같은 순서다.
+// The rows of the Settings screen (the places where the keyboard cursor can rest). Same order as SettingRow in Rust.
 export enum SRow {
     update-found,
     focus-len,
@@ -111,88 +113,88 @@ export struct HelpItem {
 }
 
 export global Ui {
-    // 타이머(4-2)
-    in property <int> mode;              // 0 집중, 1 짧은 휴식, 2 긴 휴식
+    // Timer
+    in property <int> mode;              // 0 focus, 1 short break, 2 long break
     in property <bool> running;
     in property <string> time: "25:00";
     in property <string> status-line;
-    in property <string> primary: Str.start;   // 창이 처음 포커스를 잡을 때는 아직 Rust가 값을 넣기 전이다
+    in property <string> primary: Str.start;   // when the window first takes focus, Rust has not set a value yet
     in property <bool> can-adjust: true;
     in property <string> length-note;
     in property <int> cycle-count;
     in property <int> cycle-interval: 4;
     in property <string> next-break;
     in property <string> session-target;
-    // 할 일(4-3)
+    // Tasks
     in property <[TaskItem]> tasks;
     in property <[TaskItem]> done-tasks;
     in property <bool> show-done;
     in property <bool> editing;
     in property <string> edit-estimate;
-    // 키보드 커서(5-1). Rust가 tick을 올리면 커서 줄이 포커스를 가져간다.
+    // Keyboard cursor. When Rust raises the tick, the cursor row takes focus.
     in property <bool> has-cursor;
     in-out property <int> focus-cursor-tick;
-    // 기록(4-4)
-    in property <int> page;              // 0 할 일, 1 기록, 2 설정, 3 앱 정보
+    // History
+    in property <int> page;              // 0 Tasks, 1 History, 2 Settings, 3 About
     in property <[RecordItem]> records;
     in property <bool> unassigned-only: true;
     in property <int> unassigned-count;
     in property <[ChoiceItem]> choices;
-    // 키보드 커서: 기록 줄에 있는지, "완료한 할 일 보기" 단추에 있는지
+    // Keyboard cursor: whether it is on a record row, and whether it is on the "Show completed tasks" button
     in property <bool> record-has-cursor;
     in property <bool> done-cursor;
-    // 기록을 붙일 할 일 고르기
+    // Choosing the task to assign a record to
     in property <bool> assign-open;
     in property <string> assign-title;
     in property <[AssignItem]> assign-rows;
     in property <int> assign-pick;
-    // 설정 화면의 커서: 줄, 단추가 여럿인 줄에서 고른 단추, 색을 바꿀 대상, 고른 색 견본
+    // Cursor of the Settings screen: the row, the chosen button in a row with several buttons, the color to change, the chosen swatch
     in property <SRow> s-row;
     in property <int> s-button;
     in property <int> color-target;
     in property <int> preset-pick;
-    // 확인 질문에서 키로 고른 단추가 "버리기"인지
+    // Whether the button chosen with the keys in the confirmation prompt is "Discard"
     in property <bool> confirm-discard;
-    // 설정
+    // Settings
     in property <int> s-focus: 25;
     in property <int> s-short: 5;
     in property <int> s-long: 15;
     in property <int> s-interval: 4;
     in property <bool> s-auto-breaks;
     in property <bool> s-auto-focus;
-    // 화면 설정·알림음(5단계)
-    in property <int> theme-pref;        // 0 시스템, 1 라이트, 2 다크
-    in property <string> lang-name;      // 고른 언어의 이름 또는 "시스템"
+    // Window settings and notification sound
+    in property <int> theme-pref;        // 0 System, 1 Light, 2 Dark
+    in property <string> lang-name;      // name of the chosen language, or "System"
     in property <bool> vim: false;
     in property <bool> close-quits;
     in property <bool> sound-on: true;
     in property <int> volume: 70;
     in property <string> focus-voice;
     in property <string> break-voice;
-    // 키 도움말(5-3)
+    // Key help
     in property <bool> help-open;
     in property <[HelpItem]> help-rows;
-    // 한 줄 안내
+    // One-line notices
     in property <string> confirm-text;
     in property <string> undo-text;
     in property <string> notice-text;
     in property <bool> close-hint;
-    in property <string> restore-offer;    // D-15: 비어 있지 않으면 되살리기 버튼
-    // 단추 클릭음 설정, 키로 누른 시작·초기화 단추를 잠깐 눌린 모양으로(Rust가 올린다)
+    in property <string> restore-offer;    // D-15: a restore button when not empty
+    // Button click sound setting; shows the Start and Reset buttons briefly pressed when a key presses them (Rust raises these)
     in property <bool> click-on: true;
     in-out property <int> start-flash;
     in-out property <int> reset-flash;
-    // 6단계
-    in property <bool> float-on;           // 플로팅 창이 떠 있음(저절로 뜬 것 포함)
+    // Floating timer, start with Windows, Discord status, update notice, command palette, colors
+    in property <bool> float-on;           // the floating window is showing (including when it appeared by itself)
     in property <bool> float-auto;
-    in property <bool> autostart-known;    // 자동 실행 설정을 다룰 수 있음
+    in property <bool> autostart-known;    // the start with Windows setting can be used
     in property <bool> autostart-on;
-    in property <bool> discord-known;      // Discord 상태 표시를 다룰 수 있음(앱 ID가 있음)
+    in property <bool> discord-known;      // the Discord status setting can be used (there is an app ID)
     in property <bool> discord-on;
-    in property <bool> update-known;       // 새 버전을 물을 수 있음(시험·시연 실행이 아님)
+    in property <bool> update-known;       // the update check can run (not a test or demo run)
     in property <bool> update-on;
-    in property <string> update-found;     // 새 버전 알림. 비어 있으면 없음
-    in property <string> update-answer;    // "지금 확인"의 답
+    in property <string> update-found;     // update notice; empty when there is none
+    in property <string> update-answer;    // the answer to "Check now"
     in property <bool> update-checking;
     in property <bool> palette-open;
     in property <[PaletteItem]> palette-rows;
@@ -220,23 +222,23 @@ export global Ui {
     callback undo();
     callback set-page(int);
     callback record-filter(bool);
-    callback open-assign(int);           // 기록 id: 붙일 할 일 목록을 연다
-    callback assign-choose(int);         // 열린 목록의 줄
+    callback open-assign(int);           // record id: opens the list of tasks to assign it to
+    callback assign-choose(int);         // row of the open list
     callback assign-close();
     callback delete-record(int);
     callback set-record-cursor(int);
     callback set-setting-row(SRow);
     callback set-color-target(int);
-    callback setting-length(int, int);   // 모드, ±분
+    callback setting-length(int, int);   // mode, ±minutes
     callback setting-interval(int);
     callback setting-auto-breaks(bool);
     callback setting-auto-focus(bool);
     callback dismiss-notice();
     callback hide-window();
     callback restore-backup();
-    // 5단계
-    callback key(string, bool, bool, bool) -> bool;   // 글자, Ctrl, Alt, Shift → 처리했는지
-    callback escape-input(bool, string);               // 수정 중인지, 입력 칸 글자
+    // Keyboard, window settings, sound
+    callback key(string, bool, bool, bool) -> bool;   // text, Ctrl, Alt, Shift → whether it was handled
+    callback escape-input(bool, string);               // whether editing, the text in the field
     callback set-cursor(int);
     callback set-help(bool);
     callback set-theme(int);
@@ -245,10 +247,10 @@ export global Ui {
     callback set-close-quits(bool);
     callback set-sound-on(bool);
     callback volume-by(int);
-    callback voice-by(int, int);         // 0 집중 완료·1 휴식 완료, ±1
+    callback voice-by(int, int);         // 0 after a focus, 1 after a break; ±1
     callback preview(int);
     callback set-click-on(bool);
-    // 6단계
+    // Floating timer, start with Windows, Discord status, update check, command palette, colors
     callback toggle-float();
     callback set-float-auto(bool);
     callback set-autostart(bool);
@@ -260,16 +262,16 @@ export global Ui {
     callback set-palette(bool);
     callback palette-edit(string);
     callback palette-move(int);
-    callback palette-pick(int, bool);      // 줄(-1이면 고른 줄), 바로 실행할지
+    callback palette-pick(int, bool);      // row (-1 for the selected row), whether to run it at once
     callback palette-run(string);
-    callback pick-preset(int, int);        // 대상(0~3), 견본
+    callback pick-preset(int, int);        // target (0 to 3), swatch
     callback color-text(int, string);
     callback default-color(int);
     callback reset-colors();
-    // 7단계: 앱 정보
+    // About screen
     in property <string> version;
     in property <string> data-dir;
-    in property <bool> has-guide;          // 설명 파일이 실행 파일 옆에 있음(설치본)
+    in property <bool> has-guide;          // the user guide file is next to the executable (installed copy)
     in property <bool> has-licenses;
     callback open-data-dir();
     callback open-guide();
@@ -293,13 +295,13 @@ component SectionTitle inherits Text {
     accessible-role: text;
 }
 
-// ---------------- 타이머 ----------------
+// ---------------- Timer ----------------
 
 component TimerPanel inherits Rectangle {
     public function focus-start() { startbtn.take-focus(); }
     forward-focus: startbtn;
 
-    // 모드 색 바탕 위의 조금 짙은 판. 큰 흰 숫자, 입체 단추(시작·초기화).
+    // A slightly darker panel on the mode color background. Large white digits, raised buttons (Start, Reset).
     Rectangle {
         x: 12px;
         y: 10px;
@@ -425,7 +427,7 @@ component TimerPanel inherits Rectangle {
 
             Rectangle { height: 6px; }
 
-            // 순환 표시: 채운 점 = 이번 순환에서 완료한 집중. 누르면 0으로(C3-(c)).
+            // Cycle indicator: a filled dot = a focus session finished in this cycle. Pressing it sets the cycle back to 0.
             HorizontalLayout {
                 alignment: center;
                 spacing: 8px;
@@ -496,21 +498,21 @@ component TimerPanel inherits Rectangle {
     }
 }
 
-// ---------------- 할 일 ----------------
+// ---------------- Tasks ----------------
 
 component TaskRow inherits Rectangle {
     in property <TaskItem> item;
     in property <bool> first;
-    // Rust가 올리면 커서 줄이 포커스를 가져간다(키로 커서를 옮긴 뒤 화면 낭독기가 그 줄을 읽게).
+    // When Rust raises this, the cursor row takes focus (so that a screen reader reads the row after the keys move the cursor).
     property <int> focus-tick: Ui.focus-cursor-tick;
     changed focus-tick => {
         if (root.item.cursor && root.visible && Ui.page == 0) {
             fs.focus();
         }
     }
-    // 움직임: 새 줄은 8px 아래에서 올라오며 나타나고(0.18초), 빠지는 줄은 체크가 튄 뒤 접힌다(0.12초 뒤 0.2초).
-    // 처음 그릴 때(앱을 열 때)는 움직이지 않는다(Theme.motion-ready).
-    // (init에서 바로 바꾸면 첫 그리기 전이라 움직이지 않는다. 한 화면(16 ms) 뒤에 바꾼다.)
+    // Motion: a new row rises from 8px below as it appears (0.18 seconds); a leaving row folds after its check mark pops
+    // (0.2 seconds, after a 0.12 second delay). Nothing moves on the first draw, when the app opens (Theme.motion-ready).
+    // (Changing it in init happens before the first draw, so nothing animates. It is changed one frame (16 ms) later.)
     property <bool> entered: !Theme.motion-ready;
     enter-timer := Timer {
         interval: 16ms;
@@ -530,7 +532,8 @@ component TaskRow inherits Rectangle {
     accessible-item-selected: root.item.selected;
     accessible-action-default => { Ui.click-task(root.item.id); }
 
-    // 목록의 Tab 자리는 하나: 커서 줄(없으면 첫 줄). 안의 체크·단추는 Tab으로 가지 않는다(키는 x, F2/i, Delete/dd 등).
+    // The list is a single Tab stop: the cursor row (the first row when there is no cursor). The check box and the buttons inside
+    // are not Tab stops (their keys are x, F2/i, Delete/dd and so on).
     fs := FocusScope {
         focus-on-click: false;
         focus-on-tab-navigation: !root.item.leaving && (root.item.cursor || (root.first && !Ui.has-cursor));
@@ -542,7 +545,7 @@ component TaskRow inherits Rectangle {
         }
     }
 
-    // 카드: 아래 2px 턱 + 앞면
+    // Card: a 2px ledge below + the face
     Rectangle {
         y: 2px;
         height: 40px;
@@ -557,13 +560,13 @@ component TaskRow inherits Rectangle {
         background: root.item.selected ? Theme.accent-weak : (ta.has-hover && !root.item.done ? Theme.hover : Theme.surface);
         animate background { duration: Theme.t-quick; }
 
-        // 줄 전체가 하나의 TouchArea: 안쪽 버튼 위에 있어도 줄의 hover가 유지된다.
+        // The whole row is one TouchArea: the row stays hovered while the pointer is over a button inside it.
         ta := TouchArea {
             enabled: !root.item.leaving;
             mouse-cursor: root.item.done ? default : pointer;
             clicked => { Ui.click-task(root.item.id); }
 
-            // 선택 표시: 왼쪽 막대 + 굵은 제목(색만으로 구분하지 않음)
+            // Selection mark: a bar on the left + a bold title (not told apart by color alone)
             Rectangle {
                 x: 3px;
                 y: 8px;
@@ -624,7 +627,7 @@ component TaskRow inherits Rectangle {
                 }
             }
         }
-        // 키보드 커서: 테두리(선택은 왼쪽 막대 + 굵은 글자, 01 문서 3.2절: 둘은 모양이 다르다)
+        // Keyboard cursor: a border (selection is the left bar + bold text; the two differ in shape, docs/behavior.md)
         Rectangle {
             border-radius: Theme.card-radius;
             border-width: root.item.cursor && Theme.focus-visible ? 2px : 0px;
@@ -636,7 +639,7 @@ component TaskRow inherits Rectangle {
 component TextField inherits Rectangle {
     in-out property <string> text;
     in property <string> placeholder;
-    // 카드 위에 놓인 칸이면 평소에도 테두리(모드 색 바탕 위에서는 칸 자체가 카드라 필요 없다)
+    // A field placed on a card always has a border (on the mode color background the field itself is a card and needs none)
     in property <bool> outlined;
     out property <bool> has-focus: input.has-focus;
     out property <string> preedit: input.preedit-text;
@@ -657,7 +660,7 @@ component TextField inherits Rectangle {
 
     height: 34px;
     border-radius: Theme.card-radius;
-    // 모드 색 바탕 위의 카드. 포커스면 본문 색 테두리.
+    // A card on the mode color background. A border in the body text color when focused.
     border-width: input.has-focus ? 2px : root.outlined ? 1px : 0px;
     border-color: input.has-focus ? Theme.focus : Theme.line-strong;
     background: Theme.surface;
@@ -697,7 +700,7 @@ component PageButton inherits Btn {
     kind: 2;
     on-page: true;
     height: 28px;
-    // 고른 화면은 밑줄(Tab과 같은 규칙). 모드 색 바탕 위라 흰 밑줄.
+    // The current screen is underlined (the same rule as Tab). The underline is white because it is on the mode color background.
     Rectangle {
         y: parent.height - 2px;
         height: 2px;
@@ -708,14 +711,15 @@ component PageButton inherits Btn {
     }
 }
 
-// 설정 화면의 한 줄: 키보드 커서가 서는 자리. 커서 줄은 테두리와 옅은 바탕으로 보이고 포커스를 받는다.
-// 키(↑↓ 줄 옮기기, ←→ 값 바꾸기, Enter·Space 누르기)는 이 줄이 쓰지 않고 맨 위로 올려 Rust가 받는다.
+// One row of the Settings screen: a place where the keyboard cursor can rest. The cursor row shows a border and a faint
+// background and takes focus. The row does not use the keys (↑↓ move between rows, ←→ change the value, Enter/Space press):
+// they bubble up to the top, where Rust handles them.
 component CursorRow inherits Rectangle {
     in property <SRow> which;
-    // 화면 낭독기와 시험 도구가 읽는 이름
+    // The name read by a screen reader and by the test tools
     in property <string> name;
     out property <bool> cursor: Ui.s-row == root.which;
-    // 커서 표시가 보이는지(키보드를 한 번이라도 쓴 뒤)
+    // Whether the cursor mark is visible (once the keyboard has been used)
     out property <bool> marked: root.cursor && Theme.focus-visible;
     property <int> focus-tick: Ui.focus-cursor-tick;
     changed focus-tick => {
@@ -744,7 +748,7 @@ component CursorRow inherits Rectangle {
     }
 }
 
-// 이름과 값이 있는 설정 줄. `value`는 화면 낭독기가 읽는 지금 값("25분", "켜짐").
+// A Settings row with a name and a value. `value` is the current value as a screen reader reads it ("25 min", "On").
 component SettingRow inherits CursorRow {
     in property <string> label;
     in property <string> value;
@@ -759,7 +763,7 @@ component SettingRow inherits CursorRow {
     }
 }
 
-// 켜고 끄는 설정 줄
+// A Settings row that is switched on and off
 component CheckRow inherits SettingRow {
     in property <bool> checked;
     callback toggled();
@@ -770,27 +774,28 @@ component CheckRow inherits SettingRow {
 component RecordRow inherits Rectangle {
     in property <RecordItem> item;
     in property <bool> first;
-    // Rust가 올리면 커서 줄이 포커스를 가져간다(할 일 줄과 같다).
+    // When Rust raises this, the cursor row takes focus (the same as a task row).
     property <int> focus-tick: Ui.focus-cursor-tick;
     changed focus-tick => {
         if (root.item.cursor && Ui.page == 1) {
             fs.focus();
         }
     }
-    // 기록 화면에 막 들어왔을 때는 줄이 포커스를 주려던 때보다 늦게 만들어진다.
+    // Right after entering the History screen, the row is created later than the moment focus was meant to go to it.
     init => {
         if (root.item.cursor && Ui.page == 1 && FocusTrack.want-row) {
             fs.focus();
         }
     }
     height: 40px;
-    // 카드 아래 턱(할 일 줄과 같은 모양)
+    // The ledge under the card (the same shape as a task row)
     Rectangle { y: 2px; height: parent.height; border-radius: Theme.card-radius; background: Theme.card-ledge; }
     Rectangle { border-radius: Theme.card-radius; background: rta.has-hover ? Theme.hover : Theme.surface; }
     accessible-role: list-item;
     accessible-label: root.item.when + ", " + root.item.length + ", " + root.item.task-title;
     accessible-action-default => { Ui.open-assign(root.item.id); }
-    // 목록의 Tab 자리는 하나: 커서 줄(없으면 첫 줄). 줄 안의 단추는 Tab으로 가지 않는다(키는 Enter, Delete/dd).
+    // The list is a single Tab stop: the cursor row (the first row when there is no cursor). The buttons inside a row are not
+    // Tab stops (their keys are Enter and Delete/dd).
     fs := FocusScope {
         focus-on-click: false;
         focus-on-tab-navigation: root.item.cursor || (root.first && !Ui.record-has-cursor);
@@ -828,7 +833,7 @@ component RecordRow inherits Rectangle {
         }
         Btn { width: 28px; kind: 3; focusable: false; text: "×"; tip: Str.delete-record(root.item.when); clicked => { Ui.delete-record(root.item.id); } }
     }
-    // 키보드 커서: 테두리
+    // Keyboard cursor: a border
     Rectangle {
         border-radius: Theme.card-radius;
         border-width: root.item.cursor && Theme.focus-visible ? 2px : 0px;
@@ -836,7 +841,8 @@ component RecordRow inherits Rectangle {
     }
 }
 
-// 기록 하나를 붙일 할 일을 고르는 목록. 기록 목록 자리를 덮는다. 키는 Rust가 받는다(↑↓ 고르기, Enter 붙이기, Esc 닫기).
+// The list for choosing the task to assign one record to. It covers the record list. Rust handles the keys (↑↓ select,
+// Enter assign, Esc close).
 component AssignBox inherits Rectangle {
     background: Theme.surface;
     border-radius: Theme.card-radius;
@@ -844,7 +850,7 @@ component AssignBox inherits Rectangle {
     border-color: Theme.line-strong;
     accessible-role: groupbox;
     accessible-label: Str.assign-pick + ": " + Ui.assign-title;
-    TouchArea { }   // 아래의 기록 줄로 마우스가 새지 않게
+    TouchArea { }   // keeps the mouse from reaching the record rows underneath
     VerticalLayout {
         padding: 8px;
         spacing: 4px;
@@ -866,7 +872,7 @@ component AssignBox inherits Rectangle {
         flick := Flickable {
             vertical-stretch: 1;
             content-height: list.preferred-height;
-            // 고른 줄이 보이게 따라 민다(한 줄 30px + 사이 1px).
+            // Scrolls to keep the selected row visible (a row is 30px + a 1px gap).
             property <int> pick: Ui.assign-pick;
             function follow() {
                 if (self.pick * 31px < -self.content-y) {
@@ -885,7 +891,7 @@ component AssignBox inherits Rectangle {
                     height: 30px;
                     border-radius: Theme.radius;
                     background: c.picked ? Theme.accent-weak : ata.has-hover ? Theme.hover : transparent;
-                    // 누르면 바로 붙는 줄이라 단추로 읽힌다
+                    // Pressing a row assigns at once, so it is exposed as a button
                     accessible-role: button;
                     accessible-label: c.title;
                     accessible-action-default => { Ui.assign-choose(i); }
@@ -910,9 +916,9 @@ component AssignBox inherits Rectangle {
     }
 }
 
-// "완료한 할 일 N개 보기" 단추. 위아래 키로 할 일 줄처럼 지나갈 수 있다.
+// The "Show completed tasks (N)" button. The up and down keys pass over it like a task row.
 component DoneToggle inherits Rectangle {
-    // 포커스 테두리는 단추 바깥 3px에 그려진다. 목록이 가장자리를 잘라 내므로 그만큼 안쪽에 둔다.
+    // The focus border is drawn 3px outside the button. The list clips its edges, so the button is inset by that much.
     height: 36px;
     Btn {
         property <int> focus-tick: Ui.focus-cursor-tick;
@@ -937,7 +943,7 @@ component DoneToggle inherits Rectangle {
 component TaskPanel inherits Rectangle {
     in-out property <string> add-text;
     in-out property <string> edit-text;
-    // 한글 우회(#10861): 지금 포커스가 있는 입력 칸의 조합 중 글자와 커서
+    // Hangul workaround (Slint issue #10861): the text being composed and the cursor of the text field that has focus now
     out property <int> ime-target: add.has-focus ? 1 : edit.has-focus ? 2 : 0;
     out property <string> preedit: add.has-focus ? add.preedit : edit.has-focus ? edit.preedit : "";
     out property <int> cursor-offset: add.has-focus ? add.cursor-offset : edit.cursor-offset;
@@ -950,7 +956,7 @@ component TaskPanel inherits Rectangle {
         if (target == 1) { add.place-cursor(offset); } else if (target == 2) { edit.place-cursor(offset); }
     }
 
-    // 모드 색 바탕 위. 줄은 카드.
+    // On the mode color background. Rows are cards.
     background: transparent;
 
     VerticalLayout {
@@ -962,14 +968,14 @@ component TaskPanel inherits Rectangle {
             spacing: 2px;
             PageButton { text: Str.tasks; tip: Str.page-tasks; active: Ui.page == 0; clicked => { Ui.set-page(0); } }
             PageButton {
-                // 창이 좁으면 짧게(영어는 "unassigned"까지 들어가지 않는다)
+                // Shorter when the window is narrow (in English "unassigned" does not fit)
                 text: Str.records-tab(Ui.unassigned-count, root.width < 380px);
                 tip: Str.records-tip(Ui.unassigned-count);
                 active: Ui.page == 1;
                 clicked => { Ui.set-page(1); }
             }
             Rectangle { horizontal-stretch: 1; }
-            // 플로팅 타이머 켜기·끄기: 큰 창 안의 작은 창 그림(글꼴에 없는 모양이라 직접 그린다)
+            // Show or hide the floating timer: a picture of a small window inside a large one (drawn here because no font has the shape)
             PageButton {
                 width: 34px;
                 tip: Str.float-toggle(Ui.float-on) + (Ui.vim ? " (Ctrl+Shift+F, f)" : " (Ctrl+Shift+F)");
@@ -990,18 +996,18 @@ component TaskPanel inherits Rectangle {
                 tip: Ui.update-found != "" ? Str.settings-news : Str.page-settings;
                 active: Ui.page == 2;
                 clicked => { Ui.set-page(2); }
-                // 새 버전이 있다는 작은 점(글자는 설정 맨 위에)
+                // A small dot that says there is a new version (the text is at the top of Settings)
                 if Ui.update-found != "": Rectangle { x: parent.width - 9px; y: 4px; width: 6px; height: 6px; border-radius: 3px; background: Theme.on-page; }
             }
         }
         PageDivider { }
 
-        // 화면들은 같은 자리에 겹쳐 두고 보이기만 바꾼다(맨 위 설명).
+        // The screens are stacked in the same place and only their visibility changes (see the comment at the top of the file).
         Rectangle {
             vertical-stretch: 1;
             min-height: 80px;
 
-            // ---- 할 일 화면 ---- (화면을 바꾸면 0.15초 동안 겹쳐 바뀐다)
+            // ---- Tasks screen ---- (switching screens cross-fades over 0.15 seconds)
             VerticalLayout {
                 opacity: Ui.page == 0 ? 1 : 0;
                 animate opacity { duration: Theme.t-quick; }
@@ -1048,7 +1054,7 @@ component TaskPanel inherits Rectangle {
                 }
             }
 
-            // ---- 기록 화면(D-09, 01 문서 5.1절) ----
+            // ---- History screen (D-09, docs/behavior.md) ----
             VerticalLayout {
                 opacity: Ui.page == 1 ? 1 : 0;
                 animate opacity { duration: Theme.t-quick; }
@@ -1058,7 +1064,7 @@ component TaskPanel inherits Rectangle {
                     spacing: 4px;
                     Tab { pill: true; text: Str.unassigned-only + " " + Ui.unassigned-count; active: Ui.unassigned-only; clicked => { Ui.record-filter(true); } }
                     Tab { pill: true; text: Str.all; active: !Ui.unassigned-only; clicked => { Ui.record-filter(false); } }
-                    // 키보드를 쓰는 동안에만 보이는 안내
+                    // A hint shown only while the keyboard is in use
                     Text {
                         horizontal-stretch: 1;
                         visible: Theme.focus-visible;
@@ -1095,7 +1101,7 @@ component TaskPanel inherits Rectangle {
             }
         }
 
-        // ---- 아래: 할 일 추가 또는 수정 (입력 칸은 늘 만들어 두고 보이기만 바꾼다: 한글 우회가 참조한다) ----
+        // ---- Bottom: add or edit a task (the fields always exist, only shown or hidden: the Hangul workaround refers to them) ----
         Rectangle {
             height: Ui.page != 0 ? 0px : Ui.editing ? 84px : 38px;
             clip: true;
@@ -1145,7 +1151,7 @@ component TaskPanel inherits Rectangle {
     }
 }
 
-// ---------------- 설정(창 전체) ----------------
+// ---------------- Settings (whole window) ----------------
 
 component VoiceRow inherits SettingRow {
     in property <string> voice;
@@ -1166,10 +1172,11 @@ component VoiceRow inherits SettingRow {
     Btn { focusable: false; text: Str.preview; tip: root.label + " " + Str.preview; clicked => { Ui.preview(root.cue); } }
 }
 
-// 색을 바꿀 대상 한 칸: 지금 색 견본 + 이름. 고른 칸은 테두리와 굵은 글자(색만으로 구분하지 않음).
+// One target whose color can be changed: a swatch of its current color + its name. The chosen one has a border and bold text
+// (not told apart by color alone).
 component ColorTarget inherits Rectangle {
     in property <string> text;
-    in property <string> short-text: root.text;   // 네 칸이 한 줄에 들어가게 보이는 글자만 짧게
+    in property <string> short-text: root.text;   // only the visible text is shortened, so that four fit on one line
     in property <int> index;
     in property <bool> active;
     property <ColorItem> item: Ui.colors[root.index];
@@ -1197,7 +1204,8 @@ component ColorTarget inherits Rectangle {
     tta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-// 색 설정: 줄 넷(대상, 견본, 색 값, 모두 기본으로). 대상과 고른 견본은 Rust가 들고 있다(키로도 바꾸므로).
+// Color settings: four rows (target, swatches, color code, reset all). Rust holds the target and the chosen swatch (the keys
+// change them too).
 component ColorSection inherits VerticalLayout {
     out property <bool> typing: hex.has-focus;
     property <int> target: Ui.color-target;
@@ -1243,7 +1251,7 @@ component ColorSection inherits VerticalLayout {
                     accessible-label: Str.color-to(root.target-name, p.name);
                     accessible-action-default => { Ui.pick-preset(root.target, i); }
                     TouchArea { mouse-cursor: pointer; clicked => { Ui.pick-preset(root.target, i); } }
-                    // 키로 고른 견본
+                    // The swatch chosen with the keys
                     Rectangle {
                         x: -3px; y: -3px; width: parent.width + 6px; height: parent.height + 6px;
                         border-radius: 9px;
@@ -1275,7 +1283,7 @@ component ColorSection inherits VerticalLayout {
                         text <=> root.hex-text;
                         accepted => { Ui.color-text(root.target, self.text); }
                     }
-                    // 키로 고른 칸(Enter를 누르면 적을 수 있다)
+                    // The field chosen with the keys (pressing Enter makes it editable)
                     Rectangle {
                         border-radius: Theme.card-radius;
                         border-width: vrow.marked && Ui.s-button == 0 && !hex.has-focus ? 2px : 0px;
@@ -1334,7 +1342,7 @@ component SettingsPage inherits Rectangle {
             }
         }
         Divider { }
-        // 커서 줄이 화면 밖이면 보이게 따라 민다.
+        // Scrolls to keep the cursor row visible when it is off screen.
         FollowFlick {
             list: 3;
             follow: Ui.page == 2;
@@ -1386,7 +1394,8 @@ component SettingsPage inherits Rectangle {
                         Tab { focusable: false; text: Str.theme-dark; tip: Str.s-theme + " " + Str.theme-dark; active: Ui.theme-pref == 2; clicked => { Ui.set-theme(2); } }
                     }
                 }
-                // 언어가 늘어도 좁은 창에서 한 줄에 들어가게 하나씩 넘긴다
+                // Steps through the languages one at a time, so that the row fits on one line in a narrow window even as
+                // languages are added
                 SettingRow {
                     which: SRow.lang;
                     label: Str.s-lang;
@@ -1462,14 +1471,15 @@ component SettingsPage inherits Rectangle {
     }
 }
 
-// ---------------- 앱 정보(창 전체, 7단계) ----------------
-// Slint 무료 사용 조건(Royalty-free 2.0, 2조 (a)): "정보" 화면에 AboutSlint 위젯을 보이고, 맨 위 메뉴(트레이 메뉴)에서 갈 수 있게 한다.
+// ---------------- About (whole window) ----------------
+// Condition of Slint's free license (Royalty-free 2.0, section 2 (a)): show the AboutSlint widget on an "About" screen that can
+// be reached from the top-level menu (the tray menu).
 
 component AboutPage inherits Rectangle {
     public function focus-first() { backbtn.take-focus(); }
     public function scroll-by(lines: int) { aflick.scroll-by(lines); }
     background: Theme.surface;
-    TouchArea { }   // 아래 화면으로 마우스가 새지 않게
+    TouchArea { }   // keeps the mouse from reaching the screen underneath
     VerticalLayout {
         padding: 12px;
         padding-top: 8px;
@@ -1480,7 +1490,7 @@ component AboutPage inherits Rectangle {
             Text { text: Str.about; font-size: Theme.fs-title; font-weight: 700; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; accessible-role: text; }
         }
         Divider { }
-        // Tab으로 화면 밖의 단추에 가면 보이게 따라 밀고, ↑↓로도 넘긴다.
+        // Scrolls to keep a button visible when Tab moves to one that is off screen; ↑↓ scroll too.
         aflick := FollowFlick {
             follow: Ui.page == 3 && !backbtn.has-focus;
             vertical-stretch: 1;
@@ -1512,14 +1522,14 @@ component AboutPage inherits Rectangle {
                 Divider { }
                 Text { text: Str.about-license; font-size: Theme.fs-small; color: Theme.muted; wrap: word-wrap; accessible-role: text; }
                 Text { text: Str.about-slint; font-size: Theme.fs-small; color: Theme.muted; wrap: word-wrap; }
-                // Slint가 정한 표시. 고치지 않고 그대로 쓴다.
+                // The badge as Slint defines it. Used as it is, without changes.
                 AboutSlint { height: self.min-height; }
             }
         }
     }
 }
 
-// ---------------- 키 도움말(창 전체, 5-3) ----------------
+// ---------------- Key help (whole window) ----------------
 
 component HelpPage inherits Rectangle {
     public function focus-close() { closebtn.take-focus(); }
@@ -1527,7 +1537,7 @@ component HelpPage inherits Rectangle {
     background: Theme.surface;
     accessible-role: groupbox;
     accessible-label: Str.help;
-    TouchArea { }   // 아래 화면으로 마우스가 새지 않게
+    TouchArea { }   // keeps the mouse from reaching the screen underneath
     VerticalLayout {
         padding: 12px;
         padding-top: 8px;
@@ -1545,7 +1555,7 @@ component HelpPage inherits Rectangle {
             Text { text: Str.help-col-standard; font-size: Theme.fs-small; font-weight: 700; color: Theme.muted; width: 92px; }
             Text { text: Str.help-col-vim; font-size: Theme.fs-small; font-weight: 700; color: Ui.vim ? Theme.muted : Theme.faint; width: 92px; }
         }
-        // 줄이 많아 한 화면에 다 들어가지 않는다. ↑↓(j k), Home, End로 넘긴다.
+        // There are too many rows to fit on one screen. ↑↓ (j k), Home and End scroll.
         hflick := FollowFlick {
             follow: false;
             vertical-stretch: 1;
@@ -1566,7 +1576,7 @@ component HelpPage inherits Rectangle {
                     }
                     HorizontalLayout {
                         spacing: 6px;
-                        min-height: 19px;   // 창이 좁으면 동작 이름이 두 줄
+                        min-height: 19px;   // the action name takes two lines when the window is narrow
                         accessible-role: text;
                         accessible-label: r.label + ": " + r.standard + (r.vim != "" ? ", Vim " + r.vim : "");
                         Text { text: r.label; font-size: Theme.fs-small; color: Theme.text; horizontal-stretch: 1; vertical-alignment: center; wrap: word-wrap; }
@@ -1588,7 +1598,7 @@ component HelpPage inherits Rectangle {
     }
 }
 
-// ---------------- 명령어 팔레트(6-2) ----------------
+// ---------------- Command palette ----------------
 
 component PaletteBox inherits Rectangle {
     in-out property <string> text;
@@ -1604,7 +1614,7 @@ component PaletteBox inherits Rectangle {
     keys := FocusScope {
         focus-on-click: false;
         focus-on-tab-navigation: false;
-        // 입력 칸보다 먼저 받는 키. 나머지는 입력 칸이 쓴다.
+        // Keys taken before the text field sees them. The text field uses the rest.
         capture-key-pressed(e) => {
             if (e.text == Key.Escape) { Ui.set-palette(false); return accept; }
             if (e.text == Key.UpArrow || e.text == Key.Backtab) { Ui.palette-move(-1); return accept; }
@@ -1621,7 +1631,7 @@ component PaletteBox inherits Rectangle {
             background: Theme.surface;
             accessible-role: groupbox;
             accessible-label: Str.palette;
-            TouchArea { }   // 카드 안을 눌러도 닫히지 않게
+            TouchArea { }   // so that a click inside the card does not close the palette
             box := VerticalLayout {
                 padding: 10px;
                 spacing: 6px;
@@ -1665,12 +1675,12 @@ component PaletteBox inherits Rectangle {
     }
 }
 
-// ---------------- 창 ----------------
+// ---------------- Window ----------------
 
 export component MainWindow inherits Window {
     in property <string> win-title;
 
-    // 한글 우회(#10861)용
+    // For the Hangul workaround (Slint issue #10861)
     out property <int> ime-target: palette.typing ? 3 : tasks.ime-target;
     out property <string> preedit: palette.typing ? palette.preedit : tasks.preedit;
     out property <int> cursor-offset: palette.typing ? palette.cursor-offset : tasks.cursor-offset;
@@ -1686,7 +1696,7 @@ export component MainWindow inherits Window {
     public function focus-add() { tasks.focus-add(); }
     public function unfocus-all() { tasks.unfocus(); }
     public function focus-color() { settings.focus-hex(); }
-    // 긴 화면(키 도움말, 앱 정보)을 키로 넘긴다.
+    // Scrolls a long screen (key help, About) with the keys.
     public function scroll-by(lines: int) {
         if (Ui.help-open) {
             help.scroll-by(lines);
@@ -1694,8 +1704,9 @@ export component MainWindow inherits Window {
             about.scroll-by(lines);
         }
     }
-    // 키보드 포커스를 지금 화면의 기본 자리로: 도움말 닫기 단추 / 설정의 커서 줄 / 기록의 커서 줄 / 할 일의 커서 줄 / 시작 단추.
-    // 커서 줄은 tick을 올리면 그 줄이 스스로 포커스를 가져간다.
+    // Moves keyboard focus to the default place of the current screen: the key help Close button / the cursor row of Settings /
+    // the cursor row of History / the cursor row of Tasks / the Start button.
+    // For a cursor row, raising the tick makes the row take focus itself.
     public function focus-normal() {
         tasks.unfocus();
         FocusTrack.transient = false;
@@ -1717,18 +1728,18 @@ export component MainWindow inherits Window {
 
     title: root.win-title;
     icon: @image-url("../assets/icon-64.png");
-    // AboutSlint(표준 위젯)가 앱 테마를 따르게 한다.
+    // Makes AboutSlint (a standard widget) follow the app's theme.
     property <bool> dark: Theme.dark;
     changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
     init => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
-    // 한 열 배치(D-14): 타이머 위, 할 일·기록 아래. 설정·키 도움말은 창 전체(5단계)
+    // Single-column layout (D-14): the timer on top, Tasks and History below. Settings and key help take the whole window
     preferred-width: 400px;
     preferred-height: 660px;
     min-width: 340px;
     min-height: 520px;
     background: Theme.page;
     default-font-family: Theme.font;
-    // 앱을 열면 포커스는 시작 단추(01 문서 3.3절): Space나 Enter 한 번으로 집중 시작(AC-01)
+    // When the app opens, focus is on the Start button (docs/behavior.md): one press of Space or Enter starts a focus session
     forward-focus: timer;
 
     scope := FocusScope {
@@ -1739,7 +1750,7 @@ export component MainWindow inherits Window {
             return reject;
         }
         key-pressed(e) => {
-            // 입력 칸(Insert): Esc만 받는다. 나머지 글자는 입력 칸이 쓴다(AC-16).
+            // In a text field (Insert): only Esc is handled here. The text field uses every other key.
             if (tasks.typing) {
                 if (e.text == Key.Escape) {
                     Ui.escape-input(tasks.typing-edit, tasks.typing-edit ? tasks.edit-text : tasks.add-text);
@@ -1748,7 +1759,7 @@ export component MainWindow inherits Window {
                 }
                 return reject;
             }
-            // 색 값 칸: Esc는 나가기만. 팔레트의 키는 팔레트가 먼저 받는다.
+            // Color code field: Esc only leaves the field. The palette takes its own keys first.
             if (root.typing) {
                 if (settings.typing && e.text == Key.Escape) {
                     root.focus-normal();
@@ -1756,7 +1767,8 @@ export component MainWindow inherits Window {
                 }
                 return reject;
             }
-            // Tab은 Slint가 포커스 이동에 쓴다. 확인 질문이 보이는 동안에는 그 두 단추 사이에서만 옮긴다(Rust가 받는다).
+            // Slint uses Tab to move focus. While a confirmation prompt is showing, Tab moves only between its two buttons
+            // (Rust handles it).
             if (e.text == Key.Tab || e.text == Key.Backtab) {
                 if (Ui.confirm-text != "" && !Ui.help-open && !Ui.palette-open) {
                     Ui.key(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift);
@@ -1770,7 +1782,7 @@ export component MainWindow inherits Window {
             return reject;
         }
 
-        // 빈 곳을 누르면 입력 칸에서 나온다(키가 다시 타이머·목록으로 간다).
+        // Clicking an empty area leaves the text field (the keys go to the timer and the list again).
         TouchArea {
             clicked => {
                 if (tasks.typing) {
@@ -1784,7 +1796,8 @@ export component MainWindow inherits Window {
             spacing: 0px;
             content := Rectangle {
                 vertical-stretch: 1;
-                // 설정·키 도움말은 오른쪽에서 밀려 들어오는 카드(0.2초). 다 덮은 뒤에만 아래 화면을 숨긴다.
+                // Settings and key help are cards that slide in from the right (0.2 seconds). The screen underneath is hidden
+                // only once it is fully covered.
                 property <bool> covered: (Ui.help-open && help.x <= help.home) || (Ui.page == 2 && settings.x <= settings.home) || (Ui.page == 3 && about.x <= about.home);
                 timer := TimerPanel {
                     x: 0;
@@ -1831,7 +1844,7 @@ export component MainWindow inherits Window {
                     visible: Ui.help-open || self.x < parent.width;
                 }
             }
-            // 한 줄 안내들: 확인 질문 → 실행 취소 → 알림 순
+            // One-line notices, in this order: confirmation prompt → undo → alert
             VerticalLayout {
                 padding: Ui.confirm-text != "" || Ui.undo-text != "" || Ui.notice-text != "" ? 8px : 0px;
                 spacing: 6px;
@@ -1839,10 +1852,11 @@ export component MainWindow inherits Window {
                 if Ui.confirm-text != "": Banner {
                     warn: true;
                     text: Ui.confirm-text;
-                    // 단추 둘 사이는 ←→(h l)·Tab으로 옮긴다: Rust가 고른 쪽(Ui.confirm-discard)이 포커스를 가져간다.
-                    // 글자 키: Y 버리기, N·Esc 계속하기.
+                    // ←→ (h l) and Tab move between the two buttons: the one Rust chose (Ui.confirm-discard) takes focus.
+                    // Letter keys: Y Discard, N or Esc Keep going.
                     Btn {
-                        // (질문이 거두어지는 중에는 포커스를 가져가지 않는다: 사라질 단추에 포커스가 남으면 다음 키가 사라진다)
+                        // (Does not take focus while the prompt is being withdrawn: if focus stayed on a button that is about
+                        // to disappear, the next key would be lost)
                         property <bool> picked: Ui.confirm-discard;
                         changed picked => { if (self.picked && Ui.confirm-text != "") { self.take-focus(); } }
                         kind: 3;
@@ -1850,7 +1864,7 @@ export component MainWindow inherits Window {
                         transient: true;
                         clicked => { Ui.confirm(true); }
                     }
-                    // 질문이 뜨면 포커스는 안전한 쪽("계속하기")에 둔다: Enter·Space를 눌러도 버리지 않는다.
+                    // When the prompt appears, focus goes to the safe side ("Keep going"): pressing Enter or Space does not discard.
                     Btn {
                         property <bool> picked: !Ui.confirm-discard;
                         changed picked => { if (self.picked && Ui.confirm-text != "") { self.take-focus(); } }
@@ -1875,19 +1889,19 @@ export component MainWindow inherits Window {
             }
         }
 
-        // 명령어 팔레트: 모든 것 위에 덮는다(6-2). 입력 칸은 늘 만들어 둔다(한글 우회가 참조한다).
+        // Command palette: covers everything else. Its text field always exists (the Hangul workaround refers to it).
         palette := PaletteBox {
             visible: Ui.palette-open;
         }
     }
 }
 
-// ---------------- 플로팅 타이머(6-1) ----------------
+// ---------------- Floating timer ----------------
 
-// 남은 시간만 보이는 작은 창. 테두리 없음, 항상 위, 바탕은 지금 모드 색. 끌어서 옮기고, 두 번 누르면 앱 창을 연다.
-// 포커스를 뺏지 않고 작업 표시줄에 안 나오는 것은 Rust(takt-platform floating)가 맡는다.
-// 크기는 src/float.rs의 WIDTH·HEIGHT와 같아야 한다. 시험 도구가 메인 창과 구분하도록 제목에 앱 이름을 넣지 않는다.
-// (전역 Theme은 창마다 따로라서 Rust가 이 창에도 색을 넣는다.)
+// A small window that shows only the time left. No frame, always on top, the background is the current mode color. Drag it to
+// move it; a double-click opens the app window. Rust (takt-platform floating) keeps it from taking focus and off the taskbar.
+// The size must equal WIDTH and HEIGHT in src/float.rs. The title does not contain the app name, so that the test tools can
+// tell it from the main window. (The global Theme is separate for each window, so Rust sets the colors on this window too.)
 export component FloatWindow inherits Window {
     in property <string> time: "25:00";
     callback open-main();
@@ -1928,7 +1942,7 @@ export component FloatWindow inherits Window {
     }
 }
 
-// ---------------- 트레이(4-5, P-11) ----------------
+// ---------------- Tray (P-11) ----------------
 
 export component Tray inherits SystemTrayIcon {
     in property <string> tip;
@@ -1942,7 +1956,8 @@ export component Tray inherits SystemTrayIcon {
     callback about();
     callback quit();
 
-    // D-08: 화면 밖에서 완료되면 아이콘 모양이 바뀐다(가운데 점 → 체크). 창을 열거나 시작하면 돌아온다.
+    // D-08: when a session ends off screen, the icon changes shape (center dot → check mark). It changes back when the window
+    // is opened or a session is started.
     icon: root.done-mark ? @image-url("../assets/icon-done-32.png") : @image-url("../assets/icon-32.png");
     tooltip: root.tip;
     clicked => { root.open(); }

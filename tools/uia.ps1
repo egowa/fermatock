@@ -1,6 +1,7 @@
-# 앱 창의 접근성 트리(UI Automation)에서 이름·종류·화면 좌표를 읽는다(읽기만 한다).
-#   powershell -NoProfile -File tools/uia.ps1 <pid> [창 핸들 ...]
-# 창 핸들을 주면 그 창만 바로 읽는다: 응답하지 않는 다른 프로그램의 창이 있으면 창 찾기가 15초씩 걸린다.
+# Reads names, control types and screen coordinates from the accessibility tree (UI Automation) of the app's windows. Read-only.
+#   powershell -NoProfile -File tools/uia.ps1 <pid> [window handle ...]
+# With window handles, only those windows are read. Otherwise finding the windows takes 15 seconds for every other
+# program whose window is not responding.
 param([int]$ProcId, [Parameter(ValueFromRemainingArguments = $true)][long[]]$Handles)
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes

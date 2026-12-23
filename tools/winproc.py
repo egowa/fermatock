@@ -1,7 +1,7 @@
-"""시험·측정 도구가 함께 쓰는 Windows 프로세스·창 함수 (표준 라이브러리 + ctypes, 화면 그림만 Pillow).
+"""Windows process and window helpers shared by the test and measurement tools (standard library + ctypes; Pillow only for screenshots).
 
-- 자기가 띄운 프로세스만 다룬다. 끝낼 때도 직접 띄운 PID와 그 자식만 끝낸다.
-- 전역 키보드·마우스 입력을 보내지 않는다. 창 메시지는 자기가 띄운 창에만 보낸다.
+- They handle only processes they started. When ending one, they end only the PID they started and its children.
+- They send no global keyboard or mouse input. Window messages go only to windows they opened.
 """
 import ctypes
 import ctypes.wintypes as wt
@@ -11,8 +11,9 @@ from pathlib import Path
 import time
 from pathlib import Path
 
-# 시험 도구는 화면 글자를 한국어로 견준다. 시스템 언어와 상관없이 한국어로 띄운다(영어로 보려면 TAKT_LANG=en).
-# 앱이 가진 언어(takt_core::Lang::ALL과 같은 순서).
+# The test tools compare interface text in Korean, so the app starts in Korean whatever the system language is
+# (set TAKT_LANG=en to see it in English).
+# The languages the app has (same order as takt_core::Lang::ALL).
 LANGS = ("ko", "en", "ja", "zh-CN", "zh-TW")
 os.environ.setdefault("TAKT_LANG", "ko")
 
@@ -20,11 +21,11 @@ _env = (Path(__file__).resolve().parents[1] / ".cargo" / "config.toml").read_tex
 
 
 def env(key):
-    """.cargo/config.toml의 [env]에 적은 값."""
+    """A value from [env] in .cargo/config.toml."""
     return re.search(rf'^{key} = "([^"]*)"', _env, re.M)[1]
 
 
-# 앱 이름과 데이터 폴더·자동 실행 등록 이름
+# The app name, and the name used for the data folder and the autostart entry
 APP_NAME, APP_ID = env("APP_NAME"), env("APP_ID")
 
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -32,7 +33,7 @@ u32 = ctypes.WinDLL("user32", use_last_error=True)
 psapi = ctypes.WinDLL("psapi", use_last_error=True)
 gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
 
-# ---------- 프로세스 트리 ----------
+# ---------- Process tree ----------
 
 TH32CS_SNAPPROCESS = 0x2
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
@@ -96,8 +97,9 @@ _CYCLES_PER_S = None
 
 
 def cycles_per_second():
-    """CPU 사이클 → 시간 환산값. 이 스레드를 0.5초씩 3번 바쁘게 돌려 사이클 수 ÷ 경과 시간의 최댓값을 쓴다
-    (도중에 다른 스레드에 밀리면 값이 작아지므로 최댓값이 가장 정확하다). 사이클 계수기(TSC)는 CPU 클럭이 변해도 일정하게 센다."""
+    """Conversion factor from CPU cycles to time. Keeps this thread busy for 0.5 s three times and uses the largest
+    cycles ÷ elapsed time (the value drops when another thread preempts this one, so the maximum is the most accurate).
+    The cycle counter (TSC) counts at a constant rate even when the CPU clock changes."""
     global _CYCLES_PER_S
     if _CYCLES_PER_S is None:
         best = 0.0
@@ -116,7 +118,7 @@ def cycles_per_second():
 
 
 def proc_info(pid):
-    """메모리(바이트)와 CPU 시간(100ns), 생성 시각. 열 수 없으면 None."""
+    """Memory (bytes), CPU time (100 ns) and creation time. None if the process cannot be opened."""
     h = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
     if not h:
         return None
@@ -137,7 +139,7 @@ def proc_info(pid):
 
 
 def tree(root_pid):
-    """root와 그 자손의 정보 목록. 부모보다 먼저 만들어진 프로세스(PID 재사용)는 뺀다."""
+    """Info for root and its descendants. Processes created before their parent (a reused PID) are left out."""
     snap = snapshot()
     root = proc_info(root_pid)
     if root is None:
@@ -183,7 +185,7 @@ def alive(pid):
 
 
 def kill_tree(root_pid):
-    """직접 띄운 root와 그 자손만 끝낸다."""
+    """Ends only root, which the tool started, and its descendants."""
     for p in reversed(tree(root_pid)):
         h = k32.OpenProcess(PROCESS_TERMINATE, False, p["pid"])
         if h:
@@ -191,7 +193,7 @@ def kill_tree(root_pid):
             k32.CloseHandle(h)
 
 
-# ---------- 창 ----------
+# ---------- Windows ----------
 
 EnumWindowsProc = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
 u32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
@@ -218,7 +220,7 @@ gdi32.DeleteDC.argtypes = [wt.HDC]
 gdi32.GetDIBits.argtypes = [wt.HDC, wt.HBITMAP, wt.UINT, wt.UINT, ctypes.c_void_p, ctypes.c_void_p, wt.UINT]
 
 try:
-    ctypes.windll.shcore.SetProcessDpiAwareness(2)  # 실제 픽셀 크기로 창을 본다
+    ctypes.windll.shcore.SetProcessDpiAwareness(2)  # see windows at their real pixel size
 except Exception:
     pass
 
@@ -227,7 +229,7 @@ WM_CLOSE = 0x10
 
 
 def windows(pids, visible_only=True):
-    """pids에 속한 최상위 창 목록."""
+    """Top-level windows that belong to pids."""
     pids = set(pids)
     out = []
 
@@ -262,7 +264,8 @@ u32.IsIconic.argtypes = [wt.HWND]
 
 
 def park(hwnd, slot=0):
-    """사용자를 덜 방해하도록 자기 창을 화면 오른쪽 아래로 옮긴다(크기·순서·포커스는 건드리지 않는다)."""
+    """Moves the tool's own window to the bottom right of the screen to disturb the user less
+    (size, Z-order and keyboard focus are untouched)."""
     area = wt.RECT()
     u32.SystemParametersInfoW(0x0030, 0, ctypes.byref(area), 0)
     r = wt.RECT()
@@ -277,7 +280,7 @@ def minimized(hwnd):
 
 
 def close_window(hwnd):
-    """닫기 버튼을 누른 것과 같은 메시지를 자기 창에 보낸다."""
+    """Sends the tool's own window the same message as a click on the close button."""
     u32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
 
 
@@ -289,7 +292,7 @@ class BITMAPINFOHEADER(ctypes.Structure):
 
 
 def capture(hwnd, path):
-    """창 하나만 그림으로 저장한다(PrintWindow). 다른 창이나 화면 전체는 찍지 않는다."""
+    """Saves a single window as an image (PrintWindow). Other windows and the whole screen are never captured."""
     from PIL import Image
     r = wt.RECT()
     u32.GetWindowRect(hwnd, ctypes.byref(r))

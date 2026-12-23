@@ -1,15 +1,16 @@
-//! 타이머 서비스: 프로세스에 하나(03 문서 1절의 가운데 상자).
+//! The timer service: one per process.
 //!
-//! core(규칙)와 store(저장)를 묶는다. 화면·트레이·명령줄은 모두 이 서비스에 [`Action`]을 보내고
-//! [`Snapshot`]을 읽기만 한다. 그래서 창이 몇 개든 타이머는 하나다(FR-T02, NFR-02).
+//! It ties core (the rules) and store (the storage) together. The interface, the tray and the command line all just send
+//! an [`Action`] to this service and read a [`Snapshot`]. So there is one timer no matter how many windows there are.
 //!
-//! 저장 시점
-//! - 상태 전이(시작·일시정지·재개·초기화·모드 전환·완료·설정)는 그 즉시 저장한다.
-//! - Running 중에는 `checkpoint_every_ms`(기본 30초)마다 남은 시간을 저장한다(D-04).
-//! - 완료는 "기록 + 다음 상태(카운터 포함)"를 한 트랜잭션으로 커밋한 뒤에 소리 사건을 낸다.
+//! When it saves
+//! - A state transition (start, pause, resume, reset, mode switch, completion, settings) is saved immediately.
+//! - While Running, the remaining time is saved every `checkpoint_every_ms` (30 seconds by default) (D-04).
+//! - A completion commits "the record + the next state (including the counter)" in one transaction and only then emits
+//!   the sound event.
 //!
-//! 깨어나는 때: [`Service::next_wake_mono`]가 알려 준다(완료 예정 시각과 다음 checkpoint 중 이른 것).
-//! 초마다 깨어날 필요가 없다. 화면이 보일 때만 화면 쪽이 초 단위로 다시 그린다.
+//! When it wakes: [`Service::next_wake_mono`] tells (the earlier of the expected completion time and the next checkpoint).
+//! It does not need to wake every second. Only while the window is visible does the interface redraw every second.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -20,12 +21,12 @@ use takt_store::{OpenReport, Store, StoreError};
 pub use takt_core;
 pub use takt_store;
 
-/// Running 중 checkpoint 주기(D-04: 30초).
+/// Checkpoint interval while Running (D-04: 30 seconds).
 pub const CHECKPOINT_EVERY_MS: i64 = 30_000;
 
 pub use takt_core::Clock;
 
-/// 시험용 가상 시계. 복제해도 같은 시각을 공유한다.
+/// A virtual clock for tests. Clones share the same time.
 #[derive(Clone, Default)]
 pub struct ManualClock(Arc<Mutex<Now>>);
 
@@ -33,14 +34,14 @@ impl ManualClock {
     pub fn new(start: Now) -> ManualClock {
         ManualClock(Arc::new(Mutex::new(start)))
     }
-    /// 깨어 있는 시간이 흐른다.
+    /// Awake time passes.
     pub fn advance(&self, ms: i64) {
         let mut n = self.0.lock().unwrap();
         n.mono_ms += ms;
         n.boot_ms += ms;
         n.wall_ms += ms;
     }
-    /// 절전(절전 제외 시계는 멈춤).
+    /// Sleep (the clock that excludes sleep stops).
     pub fn sleep(&self, ms: i64) {
         let mut n = self.0.lock().unwrap();
         n.boot_ms += ms;
@@ -60,7 +61,7 @@ impl Clock for ManualClock {
     }
 }
 
-/// 화면·트레이·명령줄에 알릴 사건.
+/// Events to report to the interface, the tray and the command line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
     Completed {
@@ -68,13 +69,13 @@ pub enum Event {
         next: Mode,
         auto_started: bool,
     },
-    /// 알림음. 완료 기록이 커밋된 뒤에만 나온다. 세션당 한 번.
+    /// Notification sound. Emitted only after the session record has been committed. Once per session.
     Sound(SoundCue),
     SleepDetected {
         slept_ms: i64,
     },
     CycleReset(CycleReset),
-    /// 저장에 실패했다(무음 실패 금지, NFR-02). 완료 기록은 메모리에 남겨 두고 다음 저장 때 다시 넣는다.
+    /// Saving failed (a failure must never be silent). The session records stay in memory and are written again on the next save.
     StoreError(String),
 }
 
@@ -104,7 +105,7 @@ impl From<StoreError> for ServiceError {
     }
 }
 
-/// 화면이 그리는 데 필요한 모든 것.
+/// Everything the interface needs to draw.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Snapshot {
     pub mode: Mode,
@@ -124,15 +125,15 @@ pub struct Snapshot {
 #[derive(Clone, Debug, Default)]
 pub struct Options {
     pub checkpoint_every_ms: Option<i64>,
-    /// 하루 한 번 백업: (백업 폴더, 오늘 현지 날짜 `YYYY-MM-DD`).
+    /// One backup a day: (backup folder, today's local date as `YYYY-MM-DD`).
     pub backup: Option<(PathBuf, String)>,
 }
 
-/// 열 때 알게 된 것(화면이 한 번 알린다).
+/// What was learned while opening (the interface reports it once).
 #[derive(Clone, Debug, Default)]
 pub struct OpenInfo {
     pub report: OpenReport,
-    /// Running으로 저장돼 있었다 → 비정상 종료(또는 종료 통지 없음)였고 Paused로 복원했다.
+    /// It was saved as Running → the app did not exit normally (or got no shutdown notification), and it was restored as Paused.
     pub recovered_from_running: bool,
     pub backup_made: Option<PathBuf>,
     pub backup_error: Option<String>,
@@ -171,7 +172,7 @@ pub struct Service<C: Clock> {
 }
 
 impl<C: Clock> Service<C> {
-    /// 저장 파일을 열고 마지막 상태를 복원한다.
+    /// Opens the database file and restores the last state.
     pub fn open(path: &Path, clock: C, opts: Options) -> Result<Service<C>, StoreError> {
         let (mut store, report) = Store::open(path)?;
         let settings = store.load_settings()?;
@@ -180,11 +181,11 @@ impl<C: Clock> Service<C> {
             None => (TimerState::initial(&settings), false),
         };
         let now = clock.now();
-        // 복원한 모습을 곧바로 저장한다(Running으로 남아 있지 않게, 처음 실행이면 첫 줄을 만든다).
+        // Save the restored form right away (so that it does not stay Running; on the first run this creates the first row).
         store.save_timer(&state)?;
         let mut info = OpenInfo { report, recovered_from_running: recovered, ..Default::default() };
-        // 손상 파일을 격리하고 새로 시작한 때는 백업하지 않는다. 빈 새 파일의 백업이 멀쩡한 옛 백업을
-        // 밀어내면 "백업에서 되살리기"를 할 수 없게 된다.
+        // No backup when a damaged file was quarantined and the app started fresh. If a backup of the empty new file pushed
+        // out a sound old backup, "restore from a backup" would no longer be possible.
         if let (Some((dir, today)), None) = (&opts.backup, &info.report.quarantined) {
             match store.backup_if_due(dir, today, takt_store::BACKUPS_TO_KEEP) {
                 Ok(made) => info.backup_made = made,
@@ -209,7 +210,8 @@ impl<C: Clock> Service<C> {
         &self.open_info
     }
 
-    /// 시계를 읽는다. 혹시 뒤로 가도 앞서 읽은 값보다 작게 내놓지 않는다(벽시계는 그대로 둔다).
+    /// Reads the clock. Even if it goes backwards, the value returned is never smaller than one read earlier (the wall clock
+    /// is left as it is).
     pub fn now(&mut self) -> Now {
         let n = self.clock.now();
         self.last_now =
@@ -217,7 +219,7 @@ impl<C: Clock> Service<C> {
         self.last_now
     }
 
-    /// 동작을 적용하고 사건 목록을 돌려준다. 거절되면 아무것도 바뀌지 않는다.
+    /// Applies an action and returns the list of events. Nothing changes when it is rejected.
     pub fn dispatch(&mut self, action: Action) -> Result<Vec<Event>, Rejected> {
         let now = self.now();
         let seed = self.ids.next();
@@ -236,7 +238,7 @@ impl<C: Clock> Service<C> {
         Ok(events)
     }
 
-    /// 깨어날 때 부른다: 완료·절전 감지, 그리고 checkpoint 시각이 됐으면 저장.
+    /// Called on wake-up: detects completion and sleep, and saves when the checkpoint time has come.
     pub fn tick(&mut self) -> Vec<Event> {
         let mut events = self.dispatch(Action::Tick).unwrap_or_default();
         let now = self.last_now;
@@ -246,12 +248,12 @@ impl<C: Clock> Service<C> {
         events
     }
 
-    /// 명시적 종료·Windows 종료: 일시정지로 저장(FR-P02).
+    /// Explicit quit or Windows shutdown: saved as paused.
     pub fn shutdown(&mut self) -> Vec<Event> {
         self.dispatch(Action::Shutdown).unwrap_or_default()
     }
 
-    /// 다음에 깨어나야 할 시각(mono). Running이 아니면 깨어날 일이 없다.
+    /// The next time (mono) to wake up. There is nothing to wake for unless Running.
     pub fn next_wake_mono(&self) -> Option<i64> {
         let deadline = self.timer.state.deadline_mono()?;
         Some(deadline.min(self.last_save_mono + self.checkpoint_every_ms))
@@ -288,12 +290,13 @@ impl<C: Clock> Service<C> {
         &self.store
     }
 
-    /// 할 일 추가·이름 바꾸기·순서·기록 할당처럼 타이머 상태와 무관한 저장 작업용.
+    /// For storage work that has nothing to do with the timer state, such as adding, renaming or reordering tasks and assigning records.
     pub fn store_mut(&mut self) -> &mut Store {
         &mut self.store
     }
 
-    /// 개발용: 검증 없이 설정을 바꾼다(명령줄 실행기의 초 단위 세션). 화면에서는 쓰지 않는다.
+    /// For development: changes the settings without validation (sessions in seconds for the command-line runner). Not used
+    /// by the interface.
     pub fn set_settings_unchecked(&mut self, s: Settings) -> Result<(), StoreError> {
         self.store.save_settings(&s)?;
         self.timer.settings = s;
@@ -306,9 +309,9 @@ impl<C: Clock> Service<C> {
         self.store.save_timer(&view)
     }
 
-    // ---- 할 일과 타이머가 맞물리는 동작(D-02) ----
+    // ---- Actions where tasks and the timer meet (D-02) ----
 
-    /// 이번 세션을 기록할 할 일 선택. 삭제됐거나 완료된 할 일은 고를 수 없다.
+    /// Selects the task this session is recorded under. A deleted or completed task cannot be selected.
     pub fn select_task(&mut self, task: Option<i64>) -> Result<Vec<Event>, ServiceError> {
         if let Some(id) = task {
             if !self.store.task_is_selectable(id)? {
@@ -322,14 +325,14 @@ impl<C: Clock> Service<C> {
         Ok(self.dispatch(Action::SelectTask(task))?)
     }
 
-    /// 할 일 완료 처리. 선택돼 있었다면 선택이 풀린다(D-02 규칙 4).
+    /// Marks a task completed. If it was selected, the selection is cleared (D-02 rule 4).
     pub fn set_task_done(&mut self, id: i64, done: bool) -> Result<Vec<Event>, ServiceError> {
         let wall = self.now().wall_ms;
         self.store.set_task_done(id, done, wall)?;
         Ok(if done { self.dispatch(Action::TaskUnavailable(id))? } else { Vec::new() })
     }
 
-    /// 할 일 삭제(실행 취소 가능). 선택돼 있었다면 선택이 풀린다.
+    /// Deletes a task (can be undone). If it was selected, the selection is cleared.
     pub fn delete_task(&mut self, id: i64) -> Result<Vec<Event>, ServiceError> {
         let wall = self.now().wall_ms;
         self.store.delete_task(id, wall)?;
@@ -355,7 +358,7 @@ impl<C: Clock> Service<C> {
         if save || !records.is_empty() {
             self.save(now, records, events);
         }
-        // 소리와 완료 사건은 저장(커밋) 뒤에.
+        // The sound and the completion event come after the save (commit).
         events.extend(after_save);
     }
 
@@ -371,7 +374,8 @@ impl<C: Clock> Service<C> {
                 self.store_error = None;
             }
             Err(e) => {
-                // 기록을 잃지 않도록 메모리에 두고 다음 저장 때 다시 넣는다(세션 ID가 유일 키라 중복은 없다).
+                // Keep the records in memory so they are not lost and write them again on the next save (the session ID is the
+                // unique key, so there are no duplicates).
                 self.pending_records = records;
                 self.note_store_error(e, events);
             }

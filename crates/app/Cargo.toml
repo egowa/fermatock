@@ -1,6 +1,6 @@
 [package]
 name = "takt-app"
-description = "앱 화면(Slint 1.19, 소프트웨어 렌더러): 메인 창, 트레이, 할 일, 기록. 실행 파일 fermatock.exe."
+description = "The app's interface (Slint, software renderer): main window, tray, tasks, history. Builds fermatock.exe."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,7 +8,7 @@ publish.workspace = true
 build = "build.rs"
 
 [lib]
-# 화면과 무관한 동작 로직(controller). Slint 없이 시험한다.
+# Behavior that does not depend on the interface (the controller). Tested without Slint.
 name = "takt_app"
 path = "src/lib.rs"
 
@@ -17,7 +17,8 @@ name = "fermatock"
 path = "src/main.rs"
 
 [features]
-# 시험용: 새 버전 확인을 환경 변수로 정한 로컬 서버에 묻는다(tools/test_update.py). 배포판에는 켜지 않는다.
+# For tests: ask a local server, named by environment variables, for the latest version (tools/test_update.py).
+# Never enabled in release builds.
 update-test = ["takt-platform/plain-http"]
 
 [dependencies]
@@ -25,7 +26,7 @@ takt-core.workspace = true
 takt-store.workspace = true
 takt-platform.workspace = true
 takt-service.workspace = true
-# 섞인 한자를 이어 그릴 글꼴 순서를 정하려고 켠다(src/fonts.rs). 새 크레이트는 늘지 않는다.
+# Enabled to set the order of fallback fonts for mixed CJK text (src/fonts.rs). Adds no new crates.
 slint = { workspace = true, features = ["unstable-fontique-012"] }
 
 [build-dependencies]

@@ -1,12 +1,15 @@
-"""네트워크 확인(AC-19, 7-2). 새 버전 확인을 끄면 접속이 0이고, 켜면 정한 주소 하나뿐인지 본다. 네트워크 어댑터나 방화벽은 건드리지 않는다.
+"""Network check. Verifies that the app makes no connections when the update check is off, and connects to the one
+configured host only when it is on. Network adapters and the firewall are not touched.
 
-1. 실행 파일이 가져오는 DLL(PE import·delay import)에 네트워크 DLL이 있는지(늘 0), 실행 중 올라온 DLL에 있는지(확인을 끄면 0).
-2. 정한 시간 동안 이 PC의 TCP·UDP 표를 0.05초마다 보며 이름이 fermatock.exe인 모든 프로세스(시험용 포함)의 소켓을 찾는다.
-   이 시간 동안 다른 시험(keytest, floattest, systest 등)을 함께 돌려 모든 기능을 쓰게 한다.
-   (표에 오르기 전에 끝나는 아주 짧은 연결은 놓칠 수 있다. 그래서 1번과 함께 본다.)
+1. Whether the DLLs the executable imports (PE imports and delay imports) include a network DLL (always 0), and whether
+   the DLLs loaded while it runs include one (0 when the update check is off).
+2. For the given time, reads this PC's TCP and UDP tables every 0.05 seconds and looks for sockets of every process
+   named fermatock.exe (test instances included). Run the other tests (test_keyboard, test_floating, test_system and
+   so on) during this time so that every feature is used.
+   (A very short connection that ends before it shows up in the table can be missed. That is why 1 is checked too.)
 
-    py -3 tools/test_network.py <fermatock.exe> <결과.json> <초>                  # 0이어야 한다. --data로 돌리는 시험은 새 버전을 묻지 않는다
-    py -3 tools/test_network.py <fermatock.exe> <결과.json> <초> api.github.com   # 이 주소의 443번에만 접속해야 한다
+    py -3 tools/test_network.py <fermatock.exe> <results.json> <seconds>                  # must be 0; --data runs do not check for updates
+    py -3 tools/test_network.py <fermatock.exe> <results.json> <seconds> api.github.com   # must connect only to port 443 of this host
 """
 import ctypes, json, socket, struct, sys, time
 from ctypes import wintypes as wt
@@ -45,7 +48,7 @@ def table(fn, family, cls):
 
 
 def sockets():
-    """(종류, pid) 목록. 행 크기와 pid 자리는 MIB_*ROW_OWNER_PID 구조체."""
+    """List of (kind, pid). Row size and the pid offset follow the MIB_*ROW_OWNER_PID structures."""
     for kind, fn, fam, cls, row, at in (("tcp4", ip.GetExtendedTcpTable, 2, 5, 24, 20), ("tcp6", ip.GetExtendedTcpTable, 23, 5, 56, 52),
                                         ("udp4", ip.GetExtendedUdpTable, 2, 1, 12, 8), ("udp6", ip.GetExtendedUdpTable, 23, 1, 28, 24)):
         raw = table(fn, fam, cls)
@@ -55,7 +58,7 @@ def sockets():
 
 
 def remote(kind, raw):
-    """TCP 줄의 상대 주소 "주소:포트". 아직 상대가 없으면 빈 글자(UDP는 상대를 알 수 없다)."""
+    """Remote address of a TCP row as "address:port". Empty string when there is no peer yet (a UDP peer cannot be known)."""
     b = bytes.fromhex(raw)
     if kind == "tcp4":
         host, port = socket.inet_ntop(socket.AF_INET, b[12:16]), struct.unpack_from(">H", b, 16)[0]
@@ -89,8 +92,8 @@ def takt_pids():
 
 
 def watch(secs, only=None, allowed=None):
-    """`secs`초 동안 이름이 fermatock.exe인 프로세스(only를 주면 그 pid만)의 소켓과 네트워크 DLL을 본다.
-    allowed(주소)는 그때그때의 허용 주소 모음에 있는지."""
+    """Watches the sockets and network DLLs of the processes named fermatock.exe (only those pids if `only` is given)
+    for `secs` seconds. allowed(address) tells whether the address is in the set of allowed addresses at that moment."""
     seen, mods, hits, polls, total = set(), {}, [], 0, 0
     remotes, strangers = set(), set()
     pids, scan = {}, 0
@@ -122,7 +125,7 @@ def main():
     known = set()
 
     def allowed(addr):
-        # 이름 하나에 주소가 여럿이고 물을 때마다 바뀔 수 있어, 모르는 주소가 보일 때마다 다시 찾는다
+        # One name has several addresses and they can change with every lookup, so resolve again whenever an unknown address shows up
         for _ in range(5):
             if addr in known:
                 return True

@@ -1,7 +1,8 @@
-"""Discord 활동 상태 시험: 가짜 Discord(이름 붙은 파이프)에 fermatock.exe가 실제로 무엇을 보내는지 본다. 약 1분.
-진짜 Discord에는 아무것도 보내지 않는다(TAKT_DISCORD_PIPE로 다른 파이프 이름을 준다). 입력 장치와 창 메시지도 쓰지 않는다.
+"""Discord status test: checks what fermatock.exe actually sends to a fake Discord (a named pipe). Takes about a minute.
+Nothing is sent to the real Discord (TAKT_DISCORD_PIPE gives a different pipe name). No input devices or window
+messages are used either.
 
-    py -3 tools/test_discord.py <fermatock.exe> <결과.json> [성능을 잴 초, 0이면 재지 않음]
+    py -3 tools/test_discord.py <fermatock.exe> <results.json> [seconds to measure performance; 0 skips it]
 """
 import ctypes, json, os, sqlite3, struct, subprocess, sys, tempfile, threading, time
 from ctypes import wintypes as wt
@@ -23,7 +24,7 @@ READY = b'{"cmd":"DISPATCH","data":{"v":1},"evt":"READY","nonce":null}'
 
 
 class Fake(threading.Thread):
-    """가짜 Discord. got에 (때, 종류, 내용)을 쌓는다."""
+    """A fake Discord. Collects (time, kind, payload) in got."""
 
     def __init__(self, prefix, silent=False):
         super().__init__(daemon=True)
@@ -32,7 +33,7 @@ class Fake(threading.Thread):
 
     def run(self):
         while not self.stop:
-            h = k32.CreateNamedPipeW(self.name_, 3, 1, 1, 4096, 4096, 0, None)  # 양방향, 기다리지 않음
+            h = k32.CreateNamedPipeW(self.name_, 3, 1, 1, 4096, 4096, 0, None)  # duplex, non-blocking
             try:
                 self.serve(h)
             finally:
@@ -83,7 +84,8 @@ class App:
         if app_id is not None:
             env["TAKT_DISCORD_APP_ID"] = app_id
         if on:
-            # 저장 파일을 한 번 만들게 한 뒤 설정만 켠다(설정 화면의 체크는 uitest가 아니라 controller 시험이 본다).
+            # Let the app create the database file once, then only turn the setting on (the check box on the Settings
+            # screen is covered by the controller tests, not by test_mouse).
             p = subprocess.Popen([exe, "--data", str(self.data), "--demo", "--tray"], env=env)
             perf.probe(self.pr, lambda x: x.get("startup_ms", -1) > 0)
             perf.cmd(exe, self.data, "quit")
@@ -125,74 +127,74 @@ def main():
 
     def check(name, ok, got=None):
         res[name] = bool(ok)
-        print("통과" if ok else "실패", name, "" if ok else got, flush=True)
+        print("PASS" if ok else "FAIL", name, "" if ok else got, flush=True)
 
-    # 1) 시작 → 일시정지 → 재개 → 종료
+    # 1) Start → pause → resume → quit
     fake = Fake(tag + "a-")
     a = App(exe, tag + "a-")
     time.sleep(0.5)
-    check("준비 상태에서는 연결하지 않음", fake.conns == 0, fake.conns)
+    check("does not connect while ready", fake.conns == 0, fake.conns)
     a.cmd("toggle")
     until(lambda: len(fake.activities()) >= 1)
     first = fake.activities()[0][2] if fake.activities() else {}
     act = first.get("args", {}).get("activity", {})
     info["sent"] = first
     left = act.get("timestamps", {}).get("end", 0) - time.time()
-    check("집중 시작: 남은 시간 25분", act.get("details") == "집중 중" and 1490 < left <= 1501, [act, left])
-    check("보내는 항목은 정한 것뿐", set(first) == {"cmd", "nonce", "args"} and set(first["args"]) == {"pid", "activity"}
+    check("focus started: 25 minutes left", act.get("details") == "집중 중" and 1490 < left <= 1501, [act, left])
+    check("only the agreed fields are sent", set(first) == {"cmd", "nonce", "args"} and set(first["args"]) == {"pid", "activity"}
           and set(act) <= {"details", "state", "timestamps"} and first["args"]["pid"] == a.p.pid, first)
     n, of = a.wait(lambda x: x["status"] == "running")["cycle"].split(" / ")
-    check("마친 집중 수가 앱 화면과 같음", act.get("state") == f"{of}회 중 {n}회 완료", [act, n, of])
-    check("할 일 이름이 없음", "보고서" not in json.dumps([g[2] for g in fake.got], ensure_ascii=False))
+    check("finished focus count matches the app's screen", act.get("state") == f"{of}회 중 {n}회 완료", [act, n, of])
+    check("no task title is sent", "보고서" not in json.dumps([g[2] for g in fake.got], ensure_ascii=False))
     time.sleep(4)
-    check("4초 동안 다시 보내지 않음(매초 보내지 않음)", len(fake.activities()) == 1, len(fake.activities()))
+    check("nothing sent again for 4 seconds (not sent every second)", len(fake.activities()) == 1, len(fake.activities()))
     a.cmd("toggle")
     until(lambda: len(fake.activities()) >= 2)
     act = fake.activities()[-1][2]["args"].get("activity", {})
-    check("일시정지: 시간 없음", act.get("details") == "집중 일시정지" and "timestamps" not in act, act)
+    check("paused: no time", act.get("details") == "집중 일시정지" and "timestamps" not in act, act)
     a.cmd("toggle")
     until(lambda: len(fake.activities()) >= 3)
-    # 2) Discord가 도중에 꺼졌다 켜짐
+    # 2) Discord closes and comes back midway
     fake.close()
-    check("Discord가 꺼진 것을 앎", a.wait(lambda x: x["discord"]["link"] == "searching" or a.cmd("hide") or a.cmd("show")))
+    check("notices that Discord is gone", a.wait(lambda x: x["discord"]["link"] == "searching" or a.cmd("hide") or a.cmd("show")))
     t0 = a.wait(lambda x: True)["remaining_ms"]
     fake = Fake(tag + "a-")
     ok = until(lambda: len(fake.activities()) >= 1, 25)
     act = fake.activities()[0][2]["args"].get("activity", {}) if ok else {}
     snap = a.wait(lambda x: True)
     left = act.get("timestamps", {}).get("end", 0) - time.time()
-    check("다시 켜지면 지금 상태를 다시 보냄", ok and act.get("details") == "집중 중", act)
+    check("sends the current state again when Discord comes back", ok and act.get("details") == "집중 중", act)
     m, s = map(int, snap["time"].split(":"))
-    check("다시 보낸 시간이 화면과 같음(2초 안)", abs(left - (m * 60 + s)) <= 2, [left, snap["time"], t0])
+    check("the time sent again matches the screen (within 2 seconds)", abs(left - (m * 60 + s)) <= 2, [left, snap["time"], t0])
     took = a.quit()
     last = fake.activities()[-1][2]["args"]
-    check("종료: 지우고 끝냄", "activity" not in last and took < 3, [last, took])
+    check("quit: clears the activity and exits", "activity" not in last and took < 3, [last, took])
     fake.close()
 
-    # 3) 답하지 않는 Discord: 화면은 멈추지 않고 종료도 바로
+    # 3) A Discord that does not answer: the interface does not freeze, and quitting is immediate too
     fake = Fake(tag + "b-", silent=True)
     b = App(exe, tag + "b-")
     t = time.time()
     b.cmd("toggle")
     ok = b.wait(lambda x: x["status"] == "running", 3)
-    check("답 없는 Discord에서도 바로 시작", ok and time.time() - t < 1.5, time.time() - t)
+    check("starts at once even with an unresponsive Discord", ok and time.time() - t < 1.5, time.time() - t)
     x, y = b.wait(lambda x: True)["time"], time.sleep(2.2) or b.wait(lambda x: True)["time"]
-    check("답 없는 Discord에서도 시간이 흐름", x != y, [x, y])
-    check("답 없는 Discord에서도 종료가 빠름", (took := b.quit()) < 3, took)
+    check("time keeps running even with an unresponsive Discord", x != y, [x, y])
+    check("quits quickly even with an unresponsive Discord", (took := b.quit()) < 3, took)
     fake.close()
 
-    # 영어 화면이면 영어로 보냄
+    # With the English interface it sends English
     fake = Fake(tag + "d-")
     b = App(exe, tag + "d-", args=["--tray"], lang="en")
     b.cmd("toggle")
     until(lambda: fake.activities())
     act = fake.activities()[0][2]["args"].get("activity", {}) if fake.activities() else {}
     n, of = b.wait(lambda x: x["status"] == "running")["cycle"].split(" / ")
-    check("영어 화면이면 영어로 보냄", [act.get("details"), act.get("state")] == ["Focusing", f"{n} of {of} sessions done"], act)
+    check("sends English when the interface is English", [act.get("details"), act.get("state")] == ["Focusing", f"{n} of {of} sessions done"], act)
     b.quit()
     fake.close()
 
-    # 4) 기본값·ID 없음·시험용 파이프 없음
+    # 4) Default, no app ID, no test pipe
     fake = Fake(tag + "c-")
     c = App(exe, tag + "c-", on=False)
     c.cmd("toggle")
@@ -201,20 +203,20 @@ def main():
     e = App(exe, None, args=["--tray"])
     e.cmd("toggle")
     time.sleep(1.5)
-    check("기본은 꺼짐", c.wait(lambda x: True)["discord"] == {"on": False, "link": "off"})
-    check("앱 ID가 없으면 기능도 없음", d.wait(lambda x: True)["discord"] is None)
-    check("시험용 실행은 진짜 Discord를 찾지 않음", e.wait(lambda x: True)["discord"] is None)
-    check("꺼져 있으면 연결도 없음", fake.conns == 0, fake.conns)
+    check("off by default", c.wait(lambda x: True)["discord"] == {"on": False, "link": "off"})
+    check("without an app ID the feature does not exist", d.wait(lambda x: True)["discord"] is None)
+    check("a test run does not look for the real Discord", e.wait(lambda x: True)["discord"] is None)
+    check("no connection while it is off", fake.conns == 0, fake.conns)
     for z in (c, d, e):
         z.quit()
     fake.close()
 
-    # 5) 성능: 같은 시간에 나란히(창 없이 트레이에서 진행 중, 창을 연 채 진행 중)
+    # 5) Performance: side by side over the same period (running in the tray with no window, running with the window open)
     if secs:
         fake = Fake(tag + "e-")
-        apps = {"끔·트레이": App(exe, tag + "e-", on=False, args=["--demo", "--tray"]), "연결됨·트레이": App(exe, tag + "e-", args=["--tray"]),
-                "Discord 없음·트레이": App(exe, tag + "none-", args=["--tray"]), "끔·창": App(exe, tag + "e-", on=False, args=["--demo"]),
-                "Discord 없음·창": App(exe, tag + "none-")}
+        apps = {"off, tray": App(exe, tag + "e-", on=False, args=["--demo", "--tray"]), "connected, tray": App(exe, tag + "e-", args=["--tray"]),
+                "no Discord, tray": App(exe, tag + "none-", args=["--tray"]), "off, window": App(exe, tag + "e-", on=False, args=["--demo"]),
+                "no Discord, window": App(exe, tag + "none-")}
         for z in apps.values():
             z.cmd("toggle")
         time.sleep(6)
@@ -228,7 +230,7 @@ def main():
             info["perf"][k] = {"private_mb": now["private_mb"], "cpu_pct_core": round((now["cycles"] - before[k][1]["cycles"]) / cps / (t - before[k][0]) * 100, 4),
                                "link": z.wait(lambda x: True)["discord"]["link"]}
             print(k, info["perf"][k])
-        check(f"{secs}초 동안 한 번만 보냄", len(fake.activities()) == 1, len(fake.activities()))
+        check(f"{secs} s: sent only once", len(fake.activities()) == 1, len(fake.activities()))
         for z in apps.values():
             z.quit()
         fake.close()

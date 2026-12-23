@@ -1,7 +1,9 @@
-//! 새 버전 알림(docs/13): GitHub에 최신 정식 릴리스의 번호만 묻고, 새것이면 설정 쪽에 작게 알린다. 내려받기와 설치는 하지 않는다.
+//! Update notice (docs/update-notice.md): asks GitHub only for the number of the latest stable release and, if it is newer, shows
+//! a small notice in Settings. It does not download or install anything.
 //!
-//! - [`Updates`]: 언제 물을지, 무엇을 보일지. 시계와 저장소만 쓰고 네트워크를 모른다.
-//! - [`fetch`]: 실제로 묻는다. 화면 스레드가 아닌 곳에서 부른다. 실패는 모두 같은 `None`이다(조용히 넘어가고 다음 날 다시).
+//! - [`Updates`]: when to ask and what to show. It uses only the clock and the store and knows nothing about the network.
+//! - [`fetch`]: does the actual asking. Call it off the UI thread. Every failure is the same `None` (passed over quietly and tried
+//!   again the next day).
 
 use takt_core::{Now, APP_NAME, APP_REPO};
 use takt_platform::https::{self, Limits, Site};
@@ -9,20 +11,20 @@ use takt_store::Store;
 
 const API_HOST: &str = "api.github.com";
 const HOUR_MS: i64 = 3_600_000;
-/// 저절로 묻는 간격. 실패해도 같다.
+/// Interval between automatic checks. The same after a failure.
 pub const EVERY_MS: i64 = 24 * HOUR_MS;
-/// 켠 뒤 처음 묻기까지. 기동과 다른 앱의 접속이 몰리는 때를 피한다.
+/// Time from startup to the first check. Avoids the moment when startup and other apps' connections pile up.
 pub const FIRST_DELAY_MS: i64 = 3 * 60_000;
-/// 릴리스 설명은 12만 자까지 쓸 수 있어 넉넉히 둔다.
+/// Release notes can be up to 120,000 characters long, so the limit is generous.
 const LIMITS: Limits = Limits { step: std::time::Duration::from_secs(8), total: std::time::Duration::from_secs(20), body: 1 << 20 };
-/// 저장소 이름이 바뀌면 GitHub이 새 주소로 한 번 넘긴다.
+/// When the repository is renamed, GitHub redirects once to the new address.
 const MAX_HOPS: usize = 2;
 
 const K_CHECKED_AT: &str = "update.checked_at";
 const K_LATEST: &str = "update.latest";
 const K_SKIPPED: &str = "update.skipped";
 
-/// 정식 릴리스의 번호. 태그가 `v1.2.3` 또는 `1.2.3`일 때만 만들어진다.
+/// The number of a stable release. It is created only when the tag is `v1.2.3` or `1.2.3`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Release {
     num: [u32; 3],
@@ -40,12 +42,12 @@ impl Release {
         it.next().is_none().then_some(Release { num, v })
     }
 
-    /// 지금 돌고 있는 버전.
+    /// The version running now.
     pub fn current() -> Release {
-        Release::parse(env!("CARGO_PKG_VERSION")).expect("Cargo.toml의 버전은 1.2.3 꼴")
+        Release::parse(env!("CARGO_PKG_VERSION")).expect("the version in Cargo.toml has the form 1.2.3")
     }
 
-    /// 화면에 보이는 번호(`1.2.3`).
+    /// The number shown in the interface (`1.2.3`).
     pub fn number(&self) -> String {
         let [a, b, c] = self.num;
         format!("{}.{}.{}", a, b, c)
@@ -55,54 +57,54 @@ impl Release {
         format!("{}{}", if self.v { "v" } else { "" }, self.number())
     }
 
-    /// 릴리스 페이지. 응답에 든 주소를 쓰지 않고 정해진 저장소와 확인한 번호로 만든다.
+    /// The release page. Built from the fixed repository and the verified number, not from an address in the response.
     pub fn page_url(&self) -> String {
         format!("https://github.com/{}/releases/tag/{}", APP_REPO, self.tag())
     }
 }
 
-/// 다음에 할 일.
+/// What to do next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Next {
-    /// 꺼져 있거나 묻는 중이다.
+    /// Turned off, or a check is in progress.
     Idle,
-    /// 이만큼 뒤에 다시 본다.
+    /// Look again after this long.
     Wait(i64),
-    /// 지금 묻는다. 끝나면 [`Updates::finish`].
+    /// Ask now. When done, call [`Updates::finish`].
     Start,
 }
 
-/// "지금 확인"의 진행.
+/// Progress of "Check now".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Manual {
     #[default]
     None,
     Checking,
-    /// 새 버전이 없다.
+    /// There is no new version.
     UpToDate,
     Failed,
 }
 
-/// 설정 화면에 보일 것.
+/// What to show on the Settings screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct UpdateView {
-    /// 알릴 새 버전.
+    /// The new version to announce.
     pub found: Option<Release>,
     pub manual: Manual,
 }
 
 pub struct Updates {
-    /// 이 실행이 물을 수 있는지(시험·시연 실행이면 거짓: 설정도 보이지 않는다).
+    /// Whether this run may ask (false for test and demo runs: the setting is not shown either).
     known: bool,
     opened_mono: i64,
     first_delay: i64,
     checked_at: Option<i64>,
     latest: Option<Release>,
     skipped: Option<Release>,
-    /// 지금 알리고 있는 버전. 집중하는 동안에는 새로 정하지 않는다.
+    /// The version being announced now. It is not chosen anew during a focus session.
     shown: Option<Release>,
     manual: Manual,
-    /// "지금 확인"을 눌렀고 아직 묻지 않았다.
+    /// "Check now" was pressed and the request has not been made yet.
     wanted: bool,
     busy: bool,
 }
@@ -125,36 +127,37 @@ impl Updates {
         }
     }
 
-    /// 저장 파일이 바뀌었다(백업에서 되살림). 묻는 중인 것은 그대로 이어진다.
+    /// The database file changed (restored from a backup). A check in progress carries on.
     pub fn reload(&mut self, store: &Store, now: Now) {
         let fresh = Updates::load(store, now);
         *self = Updates { known: self.known, opened_mono: self.opened_mono, first_delay: self.first_delay, busy: self.busy, ..fresh };
     }
 
-    /// 이 실행이 물을 수 있는지.
+    /// Whether this run may ask.
     pub fn known(&self) -> bool {
         self.known
     }
 
-    /// 지금 알리고 있는 새 버전([`Updates::view`]가 정한다).
+    /// The new version being announced now ([`Updates::view`] decides it).
     pub fn shown(&self) -> Option<Release> {
         self.shown
     }
 
-    /// 이 실행에서 물을 수 있게 한다.
+    /// Allows this run to ask.
     pub fn enable(&mut self, first_delay: i64) {
         self.known = true;
         self.first_delay = first_delay;
     }
 
-    /// 지금 물을 때인지. [`Next::Start`]를 돌려주면 물은 때를 먼저 적어 둔다: 도중에 꺼지거나 실패해도 하루에 한 번을 넘기지 않는다.
+    /// Whether it is time to ask. When it returns [`Next::Start`] it records the time of the check first: even if the app is killed
+    /// or the check fails midway, it never asks more than once a day.
     pub fn next(&mut self, on: bool, store: &Store, now: Now) -> Next {
         if !self.known || !on || self.busy {
             return Next::Idle;
         }
         if !self.wanted {
             let first = self.opened_mono + self.first_delay - now.mono_ms;
-            // PC 시각이 뒤로 많이 돌아갔으면(적힌 때가 앞날이면) 기다리지 않는다.
+            // If the PC clock was set far back (the recorded time is in the future), do not wait.
             let daily = self.checked_at.map_or(0, |t| t.saturating_add(EVERY_MS).saturating_sub(now.wall_ms));
             let wait = first.max(if daily > EVERY_MS + HOUR_MS { 0 } else { daily });
             if wait > 0 {
@@ -168,7 +171,7 @@ impl Updates {
         Next::Start
     }
 
-    /// 물은 결과. `None`은 실패(까닭을 가리지 않는다).
+    /// The result of a check. `None` is a failure (the cause is not distinguished).
     pub fn finish(&mut self, on: bool, store: &Store, got: Option<Release>) {
         self.busy = false;
         let manual = std::mem::take(&mut self.manual) == Manual::Checking;
@@ -185,7 +188,7 @@ impl Updates {
         match got {
             None => self.manual = Manual::Failed,
             Some(r) if r.num <= Release::current().num => self.manual = Manual::UpToDate,
-            // 직접 물었으니 건너뛴 버전이어도, 집중하는 중이어도 답을 보인다.
+            // The user asked, so the answer is shown even for a skipped version and even during a focus session.
             Some(r) => {
                 self.set_skipped(store, None);
                 self.shown = Some(r);
@@ -193,15 +196,15 @@ impl Updates {
         }
     }
 
-    /// "지금 확인". 꺼져 있으면 아무 일도 하지 않는다.
+    /// "Check now". Does nothing when the update check is turned off.
     pub fn check_now(&mut self, on: bool) {
         if self.known && on && self.manual != Manual::Checking {
             self.manual = Manual::Checking;
-            self.wanted = !self.busy; // 저절로 묻는 중이면 그 답을 쓴다
+            self.wanted = !self.busy; // if an automatic check is in progress, its answer is used
         }
     }
 
-    /// 지금 알리는 버전을 건너뛴다. 더 새로운 버전은 다시 알린다.
+    /// Skips the version being announced now. A newer version is announced again.
     pub fn skip(&mut self, store: &Store) {
         if let Some(r) = self.shown.take() {
             self.set_skipped(store, Some(r));
@@ -213,20 +216,20 @@ impl Updates {
         let _ = store.set_setting(K_SKIPPED, &r.map(|r| r.tag()).unwrap_or_default());
     }
 
-    /// 확인을 껐다: 기다리던 것과 답을 잊는다.
+    /// The update check was turned off: forget the pending request and the answer.
     pub fn turned_off(&mut self) {
         self.wanted = false;
         self.manual = Manual::None;
     }
 
-    /// 화면을 옮기면 지난 "지금 확인"의 답은 거둔다.
+    /// When the user moves to another screen, the answer of the last "Check now" is withdrawn.
     pub fn forget_answer(&mut self) {
         if self.manual != Manual::Checking {
             self.manual = Manual::None;
         }
     }
 
-    /// 보일 것. `focusing`이면 이미 보이던 것만 그대로 두고 새로 보이지 않는다.
+    /// What to show. While `focusing`, only what was already shown stays; nothing new is shown.
     pub fn view(&mut self, on: bool, focusing: bool) -> Option<UpdateView> {
         let news = self.latest.filter(|r| on && r.num > Release::current().num && self.skipped.is_none_or(|s| s.num != r.num));
         if news.is_none() || !focusing {
@@ -236,7 +239,7 @@ impl Updates {
     }
 }
 
-/// 물어볼 서버. 시험·시연 실행(`--data`)은 GitHub에 묻지 않는다.
+/// The server to ask. Test and demo runs (`--data`) do not ask GitHub.
 pub fn site(other_data: bool) -> Option<Site> {
     #[cfg(feature = "update-test")]
     if let Ok(u) = std::env::var("TAKT_UPDATE_URL") {
@@ -245,7 +248,7 @@ pub fn site(other_data: bool) -> Option<Site> {
     (!other_data).then(|| Site::https(API_HOST))
 }
 
-/// 켠 뒤 처음 묻기까지.
+/// Time from startup to the first check.
 pub fn first_delay_ms() -> i64 {
     #[cfg(feature = "update-test")]
     if let Some(ms) = std::env::var("TAKT_UPDATE_DELAY_MS").ok().and_then(|v| v.parse().ok()) {
@@ -254,7 +257,7 @@ pub fn first_delay_ms() -> i64 {
     FIRST_DELAY_MS
 }
 
-/// 릴리스 페이지를 기본 브라우저로 연다.
+/// Opens the release page in the default browser.
 pub fn open_page(r: &Release) -> std::io::Result<()> {
     #[cfg(feature = "update-test")]
     if let Some(p) = std::env::var_os("TAKT_UPDATE_OPEN") {
@@ -263,7 +266,7 @@ pub fn open_page(r: &Release) -> std::io::Result<()> {
     takt_platform::open_url(&r.page_url())
 }
 
-/// 최신 정식 릴리스의 번호. 실패하거나, 답이 이상하거나, `go`가 거짓이 되면 `None`. 길면 1분쯤 걸린다.
+/// The number of the latest stable release. `None` on failure, on an odd answer, or when `go` turns false. Can take about a minute at most.
 pub fn fetch(site: &Site, go: &dyn Fn() -> bool) -> Option<Release> {
     let mut path = format!("/repos/{}/releases/latest", APP_REPO);
     for _ in 0..=MAX_HOPS {
@@ -277,14 +280,15 @@ pub fn fetch(site: &Site, go: &dyn Fn() -> bool) -> Option<Release> {
     None
 }
 
-/// 넘어가라는 주소가 같은 서버의 저장소 API일 때만 그 경로. 이름을 바꾼 저장소는 `/repositories/<번호>/…`로 넘어온다.
+/// The path of a redirect target, only if it is the repository API on the same server. A renamed repository redirects to
+/// `/repositories/<number>/…`.
 fn same_place<'a>(site: &Site, to: &'a str) -> Option<&'a str> {
     let path = to.strip_prefix(&site.origin())?;
     let ok = (path.starts_with("/repositories/") || path.starts_with("/repos/")) && path.bytes().all(|b| b.is_ascii_graphic());
     ok.then_some(path)
 }
 
-/// 답에서 번호만 꺼낸다. 미리보기판과 초안은 GitHub이 빼고 주지만 여기서도 거른다.
+/// Takes only the number out of the answer. GitHub already leaves out prereleases and drafts, but they are filtered here too.
 fn read(body: &[u8]) -> Option<Release> {
     let (tag, prerelease, draft) = takt_store::read_release(std::str::from_utf8(body).ok()?)?;
     if prerelease || draft {
@@ -332,7 +336,7 @@ mod tests {
             assert_eq!(read(bad.as_bytes()), None, "{}", bad);
         }
         assert_eq!(read(&[0xff, 0xfe]), None);
-        assert_eq!(read("[".repeat(1 << 20).as_bytes()), None, "깊이 겹친 답에도 죽지 않는다");
+        assert_eq!(read("[".repeat(1 << 20).as_bytes()), None, "a deeply nested answer must not crash it");
     }
 
     #[test]
@@ -359,11 +363,11 @@ mod tests {
     #[test]
     fn asks_only_the_fixed_repository() {
         assert_eq!(site(false), Some(Site::https("api.github.com")));
-        assert_eq!(site(true), None, "시험·시연 실행은 묻지 않는다");
+        assert_eq!(site(true), None, "test and demo runs do not ask");
         let (owner, name) = APP_REPO.split_once('/').unwrap();
         for s in [owner, name] {
             assert!(!s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)), "{}", APP_REPO);
         }
-        assert_eq!(fetch(&Site::https(API_HOST), &|| false), None, "멈추라면 보내지 않는다");
+        assert_eq!(fetch(&Site::https(API_HOST), &|| false), None, "nothing is sent when told to stop");
     }
 }

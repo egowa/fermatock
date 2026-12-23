@@ -1,10 +1,11 @@
-"""5단계 접근성 점검: 화면 낭독기(내레이터 등)가 읽는 UI Automation 트리를 화면마다 뽑아 이름·역할을 확인한다.
+"""Accessibility check: dumps, for every screen, the UI Automation tree that screen readers (Narrator and others)
+read, and checks the names and roles.
 
-내레이터를 실제로 켜지는 않는다(소리를 내고 키보드를 가로채 사용자의 다른 작업을 방해한다). 대신 내레이터가
-읽는 것과 같은 자료(UIA 이름·역할·사용 가능 여부)를 앱 창 하나에서만 읽는다. 시험용 임시 데이터 폴더를 쓰고,
-띄운 앱만 끝낸다.
+Narrator itself is not turned on (it makes sound and intercepts the keyboard, which would disturb the user's other
+work). Instead, the same data that Narrator reads (UIA name, role, enabled state) is read from the one app window
+only. A temporary data folder for the test is used, and only the app that this tool started is closed.
 
-    py -3 tools/test_accessibility.py <fermatock.exe> <결과.json>
+    py -3 tools/test_accessibility.py <fermatock.exe> <results.json>
 """
 import json, os, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -18,9 +19,9 @@ SCREENS = {
     "records": ["--demo", "--page", "1"],
     "settings": ["--demo", "--page", "2"],
     "help": ["--demo", "--help-screen"],
-    "about": ["--demo", "--page", "3"],  # 7단계
-    "settings-color": ["--demo", "--page", "2"],  # 아래쪽 색 항목까지 Tab으로 내려가서
-    "palette": ["--demo", "--palette", ":"],  # 6단계
+    "about": ["--demo", "--page", "3"],
+    "settings-color": ["--demo", "--page", "2"],  # after going down with Tab to the color rows at the bottom
+    "palette": ["--demo", "--palette", ":"],
 }
 ACTIONABLE = {"ControlType.Button", "ControlType.CheckBox", "ControlType.TabItem", "ControlType.ListItem", "ControlType.Edit"}
 
@@ -48,7 +49,7 @@ def dump(exe, args, tab_to=None):
                 if json.loads(probe.read_text(encoding="utf-8")).get("focus", "").startswith(tab_to):
                     break
             else:
-                raise RuntimeError(f"{tab_to}까지 가지 못함")
+                raise RuntimeError(f"{tab_to} was not reached")
             time.sleep(0.5)
         out = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(HERE / "uia-dump.ps1"), "-Hwnd", str(hwnd)],
                              capture_output=True, timeout=60)
@@ -73,9 +74,9 @@ def main():
         report[name] = {"nodes": len(visible), "by_type": by_type, "unnamed_actionable": unnamed,
                         "names": [f'{n["type"].split(".")[-1]}: {n["name"]}' for n in act]}
         total_bad += len(unnamed)
-        print(f"[{name}] 요소 {len(visible)}개, 누를 수 있는 것 {len(act)}개, 이름 없는 것 {len(unnamed)}개")
+        print(f"[{name}] {len(visible)} elements, {len(act)} actionable, {len(unnamed)} unnamed")
         for n in act:
-            print("   ", n["type"].split(".")[-1], "|", n["name"], "" if n.get("enabled", True) else "(흐림)")
+            print("   ", n["type"].split(".")[-1], "|", n["name"], "" if n.get("enabled", True) else "(disabled)")
     Path(out).write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     sys.exit(1 if total_bad else 0)
 

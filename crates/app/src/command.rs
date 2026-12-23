@@ -1,7 +1,8 @@
-//! 명령어 팔레트(6-2): 글자 한 줄 → [`Command`]. 실행은 controller가 GUI와 같은 [`crate::Cmd`]·`Action`으로 한다(NFR-03).
+//! Command palette: one line of text → [`Command`]. The controller runs it through the same [`crate::Cmd`] and `Action` as the GUI.
 //!
-//! - 맨 앞의 ':'는 있어도 없어도 된다. 다른 명령과 겹치지 않을 만큼만 적어도 된다(`:q`, `:t 5`).
-//! - 한글 입력 상태로 명령을 쳐도 같은 자리의 영문 키로 읽는다(P-08과 같은 규칙). 전각 글자와 전각 빈칸도 읽는다. `:add` 뒤의 제목은 그대로 둔다.
+//! - The leading ':' is optional. Typing just enough to tell a command from the others is fine (`:q`, `:t 5`).
+//! - A command typed while the Korean IME is on is read as the Latin keys in the same positions (the same rule as P-08).
+//!   Full-width characters and the full-width space are read too. The title after `:add` is left as it is.
 
 use crate::keymap::jamo_to_latin;
 use takt_core::lang::{msg, pick, Msg};
@@ -9,28 +10,28 @@ use takt_core::tr;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
-    /// 다음(또는 지금 준비된) 집중 한 번의 길이(분).
+    /// Length (minutes) of the next focus session only (or of the one that is ready now).
     Timer(i64),
     Add(String),
     Start,
-    /// 일시정지. 버리지 않는다(`:reset`과 뜻을 나눈다, 01 문서 2.5절).
+    /// Pause. Nothing is discarded (the meaning is kept apart from `:reset`, see docs/behavior.md).
     Stop,
     Reset,
     Settings,
     Quit,
 }
 
-/// 팔레트 목록 한 줄.
+/// One row of the palette list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Spec {
     pub name: &'static str,
-    /// 뒤에 적을 것("분", "제목").
+    /// What to type after the name ("min", "title").
     pub arg: Option<Msg>,
     pub help: Msg,
 }
 
 impl Spec {
-    /// 목록에 보일 모양: ":timer 분".
+    /// How it appears in the list: ":timer min".
     pub fn usage(&self) -> String {
         match self.arg {
             Some(a) => format!(":{} {}", self.name, a.get()),
@@ -49,7 +50,8 @@ pub const COMMANDS: &[Spec] = &[
     Spec { name: "quit", arg: None, help: msg("앱 종료 (일시정지로 저장)", "Quit (saves your session)") },
 ];
 
-/// 한글을 두벌식 자판에서 친 영문 키로 되돌린다("샤ㅡㄷㄱ" → "timer"). 한글이 아닌 글자는 그대로.
+/// Turns Hangul back into the Latin keys typed on a two-set (Dubeolsik) keyboard ("샤ㅡㄷㄱ" → "timer"). Other characters stay as they
+/// are.
 pub fn hangul_to_keys(s: &str) -> String {
     const L: &str = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
     const V: &str = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ";
@@ -95,12 +97,12 @@ pub fn hangul_to_keys(s: &str) -> String {
     out
 }
 
-/// 일본어·중국어 입력기가 넣는 전각 글자("：ｔ５")를 반각으로.
+/// Full-width characters entered by Japanese and Chinese input methods ("：ｔ５") to half-width.
 fn half_width(s: &str) -> String {
     s.chars().map(|c| if matches!(c, '！'..='～') { char::from_u32(c as u32 - 0xFEE0).unwrap_or(c) } else { c }).collect()
 }
 
-/// 명령 이름과 나머지.
+/// The command name and the rest.
 fn split(line: &str) -> (String, &str) {
     let l = line.trim_start();
     let l = l.strip_prefix([':', '：']).unwrap_or(l).trim_start();
@@ -108,13 +110,14 @@ fn split(line: &str) -> (String, &str) {
     (hangul_to_keys(&half_width(word)).to_ascii_lowercase(), rest.trim())
 }
 
-/// 지금 적은 글자에 맞는 명령들(목록에 보일 순서).
+/// The commands that match the text typed so far (in the order the list shows them).
 pub fn suggestions(line: &str) -> Vec<&'static Spec> {
     let (word, _) = split(line);
     COMMANDS.iter().filter(|c| c.name.starts_with(&word)).collect()
 }
 
-/// 고른 명령을 입력 칸에 채울 글자. 이미 적은 뒷부분은 남긴다. 뒤에 적을 것이 남았으면 빈칸으로 끝난다.
+/// Text to put into the input field for the chosen command. The part already typed after the name is kept. When something is still
+/// to be typed after the name, the text ends with a space.
 pub fn fill(spec: &Spec, line: &str) -> String {
     let (_, rest) = split(line);
     if spec.arg.is_none() {
@@ -124,7 +127,7 @@ pub fn fill(spec: &Spec, line: &str) -> String {
     }
 }
 
-/// 빈 줄이면 `Ok(None)`.
+/// `Ok(None)` for an empty line.
 pub fn parse(line: &str) -> Result<Option<Command>, String> {
     let (word, rest) = split(line);
     if word.is_empty() {
@@ -145,7 +148,7 @@ pub fn parse(line: &str) -> Result<Option<Command>, String> {
     Ok(Some(match spec.name {
         "timer" => {
             let rest = half_width(rest);
-            // 목록에 보이는 단위를 그대로 따라 적어도 된다. "分"은 "分钟"보다 뒤에.
+            // The unit shown in the list may be typed after the number as well. "分" comes after "分钟".
             let number = ["분", "min", "m", "分钟", "分鐘", "分間", "分"].iter().find_map(|unit| rest.strip_suffix(unit)).unwrap_or(&rest);
             let min = number.trim().parse::<i64>().ok();
             let ok = min.filter(|m| (takt_core::settings::MIN_MINUTES..=takt_core::settings::MAX_MINUTES).contains(m));

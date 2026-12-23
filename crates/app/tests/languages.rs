@@ -1,5 +1,6 @@
-//! 번역 표를 쓰는 언어(일본어, 중국어 간체·번체): 글자가 그 언어의 것인지, 용어가 화면끼리 같은지, 설치에 들어가는 파일이 다 있는지.
-//! 빠진 문구는 translations.rs가 본다. 언어는 프로세스에 하나라 이 파일에서 언어를 바꾸는 시험은 하나뿐이다.
+//! Languages that use a translation table (Japanese, Simplified and Traditional Chinese): the characters belong to that language,
+//! terms are the same on every screen, and every file that goes into the installer is there. Missing strings are checked by
+//! translations.rs. The language is one per process, so only one test in this file changes the language.
 
 use std::path::Path;
 use takt_app::command::{self, Command, COMMANDS};
@@ -16,11 +17,11 @@ fn kana(s: &str) -> bool {
     s.chars().any(|c| matches!(c, 'ぁ'..='ゖ' | 'ァ'..='ヺ'))
 }
 
-/// 간체에만, 번체에만 쓰는 글자(같은 자리끼리 짝). 이 앱의 문구에 나올 만한 것만.
+/// Characters used only in Simplified or only in Traditional (paired by position). Only those likely to appear in this app's strings.
 const SIMPLIFIED: &str = "时间开关设专览录计数据备软务删页应闭启动这来为会从对无记标题选择输键钮缩显隐说语颜连网络发长还进复剩运后处现实终错误边电脑创窗转换调认钟";
 const TRADITIONAL: &str = "時間開關設專覽錄計數據備軟務刪頁應閉啟動這來為會從對無記標題選擇輸鍵鈕縮顯隱說語顏連網絡發長還進復剩運後處現實終錯誤邊電腦創窗轉換調認鐘";
 
-/// `text`에 다른 쪽 글자가 섞였으면 그 글자.
+/// The character, if `text` contains one from the other script.
 fn stray(l: Lang, text: &str) -> Option<char> {
     let only = |a: &str, b: &str| a.chars().zip(b.chars()).filter(|(x, y)| x != y).map(|(x, _)| x).collect::<String>();
     let wrong = match l {
@@ -33,11 +34,11 @@ fn stray(l: Lang, text: &str) -> Option<char> {
 
 #[track_caller]
 fn check_script(l: Lang, what: &str, s: &str) {
-    assert!(!hangul(s), "{} {}: 한국어가 남음: {}", l.id(), what, s);
+    assert!(!hangul(s), "{} {}: Korean left over: {}", l.id(), what, s);
     if l != Lang::Ja {
-        assert!(!kana(s), "{} {}: 일본어가 섞임: {}", l.id(), what, s);
+        assert!(!kana(s), "{} {}: Japanese mixed in: {}", l.id(), what, s);
     }
-    assert_eq!(stray(l, s), None, "{} {}: 간체와 번체가 섞임: {}", l.id(), what, s);
+    assert_eq!(stray(l, s), None, "{} {}: Simplified and Traditional mixed: {}", l.id(), what, s);
 }
 
 #[test]
@@ -46,15 +47,16 @@ fn tables_use_the_right_characters() {
     for l in NEW {
         for (ko, _, out) in l.rows() {
             check_script(l, ko, out);
-            // 대만과 중국 대륙의 따옴표
+            // Quotation marks differ between Taiwan and mainland China
             if l == Lang::ZhTw {
-                assert!(!out.contains(['“', '”']), "번체의 따옴표는 「」: {}", out);
+                assert!(!out.contains(['“', '”']), "Traditional Chinese uses 「」 as quotation marks: {}", out);
             }
         }
     }
 }
 
-/// 용어표(docs/11-languages.md 6절). 한국어 문구에 왼쪽 말이 있으면 번역에 그 언어의 말이 있어야 한다.
+/// The glossary (docs/translating.md). When a Korean string contains the word on the left, its translation must contain that
+/// language's word.
 #[test]
 fn terms_are_the_same_everywhere() {
     const TERMS: &[(&str, [&str; 3])] = &[
@@ -68,14 +70,14 @@ fn terms_are_the_same_everywhere() {
         ("완료한 할 일", ["完了したタスク", "已完成的任务", "已完成的任務"]),
         ("새 버전", ["新しいバージョン", "新版本", "新版本"]),
     ];
-    // 말을 줄이거나 돌려 쓴 자리
+    // Places where the term is shortened or worded differently
     const EXCEPT: &[&str] = &["새 버전", "할 일을 시작하기 쉽게 돕는 집중 타이머", "닫기 · 할 일 화면 · 풀기", "최소화하거나 닫으면 플로팅 타이머 띄우기", "저장 파일이 더 새 버전의 {}에서 만들어졌습니다(파일 v{}, 이 프로그램 v{}). 파일은 그대로 두었습니다."];
     let mut wrong = Vec::new();
     for (i, l) in NEW.into_iter().enumerate() {
         for (ko, _, out) in l.rows().iter().filter(|r| !EXCEPT.contains(&r.0)) {
             for (term, words) in TERMS.iter().filter(|(t, _)| ko.contains(t)) {
                 if !out.contains(words[i]) {
-                    wrong.push(format!("{}: '{}'은(는) '{}'(으)로 쓴다: {} / {}", l.id(), term, words[i], ko, out));
+                    wrong.push(format!("{}: '{}' must be written '{}': {} / {}", l.id(), term, words[i], ko, out));
                 }
             }
         }
@@ -83,7 +85,7 @@ fn terms_are_the_same_everywhere() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// 여러 문구를 이어 만드는 자리와 단위.
+/// Places where several strings are joined, and units.
 #[test]
 fn joined_text_reads_naturally() {
     const MIN: i64 = 60_000;
@@ -106,22 +108,23 @@ fn joined_text_reads_naturally() {
         assert_eq!(got.each_ref().map(String::as_str), w, "{}", l.id());
         for m in Mode::ALL {
             for s in [Status::Ready, Status::Running, Status::Paused] {
-                check_script(l, "트레이", &format!("{} {} {}", text::tray_tip(m, s, 90_000, Some(m)), text::tray_status(m, s, 90_000), text::window_title(m, s, 90_000)));
+                check_script(l, "tray", &format!("{} {} {}", text::tray_tip(m, s, 90_000, Some(m)), text::tray_status(m, s, 90_000), text::window_title(m, s, 90_000)));
             }
         }
         for r in keymap::help_rows() {
-            check_script(l, "키 도움말", &format!("{} {} {}", r.group, r.label, r.standard));
+            check_script(l, "key help", &format!("{} {} {}", r.group, r.label, r.standard));
         }
-        // 목록에 보이는 단위를 그대로 따라 적어도 되고, 입력기가 넣는 전각 글자도 읽는다.
+        // The unit can be typed just as the command list shows it, and full-width characters entered by an IME are read too.
         let unit = COMMANDS[0].arg.unwrap().get();
         for line in [format!(":timer 5 {}", unit), format!(":timer 5{}", unit), "：ｔｉｍｅｒ　５".into(), ":timer 5分".into()] {
             assert_eq!(command::parse(&line), Ok(Some(Command::Timer(5))), "{}: {}", l.id(), line);
         }
-        assert_eq!(command::parse("：ａｄｄ　Ａ社へ返信"), Ok(Some(Command::Add("Ａ社へ返信".into()))), "제목은 적은 그대로");
+        assert_eq!(command::parse("：ａｄｄ　Ａ社へ返信"), Ok(Some(Command::Add("Ａ社へ返信".into()))), "the title stays as typed");
     }
 }
 
-/// 사용 설명과 설치 화면: 언어마다 다 있고, 설명의 구성이 같고, 화면에 없는 이름을 부르지 않는다.
+/// User guide and installer screens: every language has them, the guides have the same structure, and they name nothing that
+/// is not in the interface.
 #[test]
 fn installer_and_guides_cover_every_language() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../installer");
@@ -132,29 +135,29 @@ fn installer_and_guides_cover_every_language() {
     assert!(messages.len() >= 7, "{:?}", messages);
     for l in Lang::ALL {
         let file = format!("guide.{}.html", l.id());
-        assert!(iss.contains(&format!("Source: \"{}\"", file)), "setup.iss [Files]에 {}", file);
-        let name = l.id().replace('-', "_"); // setup.iss 안의 언어 이름
-        assert!(iss.contains(&format!("Name: \"{}\"; MessagesFile:", name)), "setup.iss [Languages]에 {}", name);
+        assert!(iss.contains(&format!("Source: \"{}\"", file)), "setup.iss [Files] has no {}", file);
+        let name = l.id().replace('-', "_"); // the language name inside setup.iss
+        assert!(iss.contains(&format!("Name: \"{}\"; MessagesFile:", name)), "setup.iss [Languages] has no {}", name);
         for m in &messages {
-            assert!(iss.contains(&format!("\n{}.{}=", name, m)), "setup.iss [CustomMessages]에 {}.{}", name, m);
+            assert!(iss.contains(&format!("\n{}.{}=", name, m)), "setup.iss [CustomMessages] has no {}.{}", name, m);
         }
         let guide = read(&file);
         for tag in ["<h2>", "<li>", "<tr>", "<kbd>", "<code>", "<b>"] {
-            assert_eq!(guide.matches(tag).count(), english.matches(tag).count(), "{}: {} 수가 영어와 다름", file, tag);
+            assert_eq!(guide.matches(tag).count(), english.matches(tag).count(), "{}: the number of {} differs from English", file, tag);
         }
         if NEW.contains(l) {
             check_script(*l, &file, &guide);
-            // 설명이 부르는 설정 이름은 화면의 문구와 같아야 한다.
+            // The setting names the guide mentions must match the interface strings.
             for (ko, en) in [("하루에 한 번 새 버전 확인", "Check for a new version once a day"), ("Discord에 타이머 상태 보이기", "Show timer status on Discord"), ("종료", "Quit"), ("기록", "History")] {
-                assert!(guide.contains(lang::find(*l, ko, en)), "{}: 화면의 '{}'이(가) 없음", file, lang::find(*l, ko, en));
+                assert!(guide.contains(lang::find(*l, ko, en)), "{}: the interface string '{}' is missing", file, lang::find(*l, ko, en));
             }
-            assert!(guide.contains(l.font()), "{}: 글꼴이 앱과 다름", file);
+            assert!(guide.contains(l.font()), "{}: the font differs from the app's", file);
         }
     }
     for name in ["zh-CN", "zh-TW"] {
         let isl = read(&format!("lang/{}.isl", name));
         let l = Lang::from_id(name).unwrap();
-        check_script(l, "설치 화면", isl.split("[Messages]").nth(1).unwrap());
-        check_script(l, "설치 화면", &iss.lines().filter(|x| x.starts_with(&format!("{}.", name.replace('-', "_")))).collect::<String>());
+        check_script(l, "installer", isl.split("[Messages]").nth(1).unwrap());
+        check_script(l, "installer", &iss.lines().filter(|x| x.starts_with(&format!("{}.", name.replace('-', "_")))).collect::<String>());
     }
 }

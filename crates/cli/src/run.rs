@@ -1,4 +1,4 @@
-//! `run`: 표준 입력 명령 + 실제 시계 + 실제 절전·종료 통지로 타이머를 돌린다.
+//! `run`: drives the timer from commands on standard input, with the real clock and the real sleep and shutdown notifications.
 
 use crate::Args;
 use std::io::{BufRead, Write};
@@ -19,7 +19,7 @@ enum Msg {
 
 enum Flow {
     Continue,
-    /// 이미 답을 냈다(확인 질문). `ok` 줄을 붙이지 않는다.
+    /// Already answered (a confirmation prompt). No `ok` line is added.
     Answered,
     Quit,
 }
@@ -90,7 +90,7 @@ pub fn main(a: &Args) -> Result<i32, String> {
     let opts = Options { checkpoint_every_ms: a.num("--checkpoint-ms")?, backup };
     let mut svc = Service::open(&db, SystemClock, opts).map_err(|e| e.to_string())?;
 
-    // 개발용 짧은 세션(초 단위). 검증을 건너뛰므로 화면에서는 쓰지 않는다.
+    // Short sessions for development (in seconds). Validation is skipped, so the app itself never uses this.
     let mut s = svc.settings().clone();
     let mut dev = false;
     for (flag, field) in [("--focus-sec", 0), ("--short-sec", 1), ("--long-sec", 2)] {
@@ -118,7 +118,7 @@ pub fn main(a: &Args) -> Result<i32, String> {
     }
     if dev {
         if !s.is_sane() {
-            return Err("설정 값이 말이 안 됩니다".into());
+            return Err("the settings are out of range".into());
         }
         svc.set_settings_unchecked(s).map_err(|e| e.to_string())?;
     }
@@ -158,7 +158,7 @@ pub fn main(a: &Args) -> Result<i32, String> {
     if watching {
         let tx = Mutex::new(tx.clone());
         let handler = Arc::new(move |ev: PlatformEvent| {
-            // 저장이 끝날 때까지 통지 처리를 붙잡는다(Windows는 처리가 끝나면 곧 절전·종료한다).
+            // Hold the notification until the save is done (Windows sleeps or shuts down soon after the handler returns).
             let (ack_tx, ack_rx) = mpsc::sync_channel(1);
             if tx.lock().unwrap().send(Msg::Platform(ev, ack_tx)).is_ok() {
                 let _ = ack_rx.recv_timeout(Duration::from_secs(4));
@@ -172,7 +172,7 @@ pub fn main(a: &Args) -> Result<i32, String> {
     let mut eof = false;
     loop {
         if eof && svc.snapshot().status != Status::Running {
-            // 입력이 끝났고 진행 중인 세션도 없으면 저장하고 끝낸다.
+            // Input has ended and no session is running: save and exit.
             print_events(&svc.shutdown());
             out(&state_line(&mut svc));
             out("bye");
@@ -194,8 +194,8 @@ pub fn main(a: &Args) -> Result<i32, String> {
                 }
             }
             Err(RecvTimeoutError::Disconnected) | Ok(Msg::Eof) => {
-                // 입력이 끝났다. 받을 것이 더 없으므로 다음 깨어날 때까지 그냥 잔다.
-                // (채널이 끊긴 뒤 recv_timeout은 바로 돌아오므로 여기서 기다리지 않으면 헛돈다.)
+                // Input has ended. There is nothing more to receive, so just sleep until the next wake-up.
+                // (Once the channel is disconnected, recv_timeout returns at once, so without this wait the loop would spin.)
                 if eof {
                     std::thread::sleep(wait);
                     let ev = svc.tick();
@@ -244,14 +244,14 @@ pub fn main(a: &Args) -> Result<i32, String> {
     }
 }
 
-const HELP: &str = "명령: start pause resume toggle | reset [-y] | mode focus|short|long [-y] | len <분> | cycle-reset
-      select <id>|none | add <제목> | done <id> | undone <id> | del <id> | tasks | records [unassigned]
-      assign <기록id> <할일id>|none | set focus=25 short=5 long=15 interval=4 auto-break=on auto-focus=off
+const HELP: &str = "commands: start pause resume toggle | reset [-y] | mode focus|short|long [-y] | len <minutes> | cycle-reset
+      select <id>|none | add <title> | done <id> | undone <id> | del <id> | tasks | records [unassigned]
+      assign <record id> <task id>|none | set focus=25 short=5 long=15 interval=4 auto-break=on auto-focus=off
       settings | status | notice suspend|resume|query-end|end | stall <ms> | tickstorm <n> | quit";
 
 fn command(svc: &mut Service<SystemClock>, line: &str, quiet: bool) -> Result<Flow, String> {
     let parts: Vec<&str> = line.split_whitespace().collect();
-    let arg = |i: usize| parts.get(i).copied().ok_or_else(|| format!("인자가 부족합니다: {}", line));
+    let arg = |i: usize| parts.get(i).copied().ok_or_else(|| format!("missing argument: {}", line));
     let yes = parts.contains(&"-y");
     let act = |svc: &mut Service<SystemClock>, a: Action| -> Result<(), String> {
         let ev = svc.dispatch(a).map_err(|e| e.to_string())?;
@@ -272,35 +272,35 @@ fn command(svc: &mut Service<SystemClock>, line: &str, quiet: bool) -> Result<Fl
             let a = if parts[0] == "reset" {
                 Action::Reset
             } else {
-                Action::SwitchMode(Mode::parse(arg(1)?).ok_or("모드는 focus|short|long")?)
+                Action::SwitchMode(Mode::parse(arg(1)?).ok_or("mode must be focus|short|long")?)
             };
             if svc.needs_confirmation(&a) && !yes {
-                // P-03: 진행 중인 집중을 버리는 조작은 한 번 확인한다.
-                out(&format!("confirm-needed {} (이 집중 세션을 버릴까요? 버리려면 -y를 붙여 다시)", parts[0]));
+                // P-03: discarding a running focus session asks for confirmation once.
+                out(&format!("confirm-needed {} (discard this focus session? repeat with -y to discard)", parts[0]));
                 return Ok(Flow::Answered);
             }
             act(svc, a)?;
         }
         "len" => {
-            let m: i64 = arg(1)?.parse().map_err(|_| "분은 정수")?;
+            let m: i64 = arg(1)?.parse().map_err(|_| "minutes must be a whole number")?;
             act(svc, Action::SetSessionLength(m * MIN))?;
         }
         "cycle-reset" => act(svc, Action::ResetCycle)?,
         "select" => {
-            let t = if arg(1)? == "none" { None } else { Some(arg(1)?.parse::<i64>().map_err(|_| "할 일 id")?) };
+            let t = if arg(1)? == "none" { None } else { Some(arg(1)?.parse::<i64>().map_err(|_| "task id")?) };
             print_events(&svc.select_task(t).map_err(|e| e.to_string())?);
         }
         "add" => {
-            let title = line.split_once(' ').map(|x| x.1).ok_or("제목이 필요합니다")?;
+            let title = line.split_once(' ').map(|x| x.1).ok_or("a title is required")?;
             let id = svc.store_mut().add_task(title, None, wall).map_err(|e| e.to_string())?;
             out(&format!("task-added id={}", id));
         }
         "done" | "undone" => {
-            let id: i64 = arg(1)?.parse().map_err(|_| "할 일 id")?;
+            let id: i64 = arg(1)?.parse().map_err(|_| "task id")?;
             print_events(&svc.set_task_done(id, parts[0] == "done").map_err(|e| e.to_string())?);
         }
         "del" => {
-            let id: i64 = arg(1)?.parse().map_err(|_| "할 일 id")?;
+            let id: i64 = arg(1)?.parse().map_err(|_| "task id")?;
             print_events(&svc.delete_task(id).map_err(|e| e.to_string())?);
         }
         "tasks" => {
@@ -331,23 +331,23 @@ fn command(svc: &mut Service<SystemClock>, line: &str, quiet: bool) -> Result<Fl
             }
         }
         "assign" => {
-            let rec: i64 = arg(1)?.parse().map_err(|_| "기록 id")?;
-            let t = if arg(2)? == "none" { None } else { Some(arg(2)?.parse::<i64>().map_err(|_| "할 일 id")?) };
+            let rec: i64 = arg(1)?.parse().map_err(|_| "record id")?;
+            let t = if arg(2)? == "none" { None } else { Some(arg(2)?.parse::<i64>().map_err(|_| "task id")?) };
             svc.store().assign_record(rec, t).map_err(|e| e.to_string())?;
         }
         "set" => {
             let mut s: Settings = svc.settings().clone();
             for kv in &parts[1..] {
-                let (k, v) = kv.split_once('=').ok_or("키=값")?;
-                let mins = || v.parse::<i64>().map(|m| m * MIN).map_err(|_| format!("{}: 분은 정수", k));
+                let (k, v) = kv.split_once('=').ok_or("key=value")?;
+                let mins = || v.parse::<i64>().map(|m| m * MIN).map_err(|_| format!("{}: minutes must be a whole number", k));
                 match k {
                     "focus" => s.focus_ms = mins()?,
                     "short" => s.short_break_ms = mins()?,
                     "long" => s.long_break_ms = mins()?,
-                    "interval" => s.long_break_interval = v.parse().map_err(|_| "interval은 정수")?,
+                    "interval" => s.long_break_interval = v.parse().map_err(|_| "interval must be a whole number")?,
                     "auto-break" => s.auto_start_breaks = v == "on",
                     "auto-focus" => s.auto_start_focus = v == "on",
-                    _ => return Err(format!("모르는 설정: {}", k)),
+                    _ => return Err(format!("unknown setting: {}", k)),
                 }
             }
             act(svc, Action::UpdateSettings(s))?;
@@ -364,16 +364,16 @@ fn command(svc: &mut Service<SystemClock>, line: &str, quiet: bool) -> Result<Fl
             return Ok(Flow::Continue);
         }
         "notice" => {
-            // 가상 통지: 실제 Windows 통지와 같은 창 메시지 경로로 자기 통지 창에 보낸다.
+            // Simulated notification: sent to this process's own watcher window along the same window-message path as a real one.
             let (m, w) = match arg(1)? {
                 "suspend" => (msg::WM_POWERBROADCAST, msg::PBT_APMSUSPEND),
                 "resume" => (msg::WM_POWERBROADCAST, msg::PBT_APMRESUMEAUTOMATIC),
                 "query-end" => (msg::WM_QUERYENDSESSION, 0),
                 "end" => (msg::WM_ENDSESSION, 1),
-                x => return Err(format!("모르는 통지: {}", x)),
+                x => return Err(format!("unknown notification: {}", x)),
             };
             let pid = std::process::id();
-            // 통지 처리가 이 반복문의 응답을 기다리므로 다른 스레드에서 보낸다.
+            // The notification handler waits for this loop to answer, so send it from another thread.
             std::thread::spawn(move || {
                 if let Err(e) = takt_platform::send_to_watcher(pid, m, w) {
                     out(&format!("err notice {}", e));
@@ -382,13 +382,13 @@ fn command(svc: &mut Service<SystemClock>, line: &str, quiet: bool) -> Result<Fl
             return Ok(Flow::Continue);
         }
         "stall" => {
-            // 화면이 멈춘 상황 흉내: 이 동안 아무도 tick을 부르지 않는다.
+            // Imitates a stalled interface: nobody calls tick during this time.
             let ms: u64 = arg(1)?.parse().map_err(|_| "ms")?;
             std::thread::sleep(Duration::from_millis(ms));
             return Ok(Flow::Continue);
         }
         "tickstorm" => {
-            let n: u32 = arg(1)?.parse().map_err(|_| "횟수")?;
+            let n: u32 = arg(1)?.parse().map_err(|_| "count")?;
             for _ in 0..n {
                 print_events(&svc.tick());
             }
@@ -398,7 +398,7 @@ fn command(svc: &mut Service<SystemClock>, line: &str, quiet: bool) -> Result<Fl
             out(&state_line(svc));
             return Ok(Flow::Quit);
         }
-        x => return Err(format!("모르는 명령: {} (help)", x)),
+        x => return Err(format!("unknown command: {} (help)", x)),
     }
     if !quiet {
         out(&state_line(svc));
@@ -406,7 +406,7 @@ fn command(svc: &mut Service<SystemClock>, line: &str, quiet: bool) -> Result<Fl
     Ok(Flow::Continue)
 }
 
-/// `status`: 저장 파일에 무엇이 들어 있는지 본다(복원하지 않고 그대로).
+/// `status`: shows what the database file holds, as it is, without restoring anything.
 pub fn status(a: &Args) -> Result<i32, String> {
     let db = a.db()?;
     let (store, rep) = takt_store::Store::open(&db).map_err(|e| e.to_string())?;

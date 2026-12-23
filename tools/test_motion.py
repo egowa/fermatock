@@ -1,9 +1,11 @@
-"""움직임 확인: 실제 fermatock.exe의 창을 0.1~0.4초 동안 잇달아 찍어 움직임이 도는지 본다.
+"""Animation check: captures the window of the real fermatock.exe in quick succession for 0.1 to 0.4 seconds to see
+whether the animations run.
 
-test_keyboard.py와 같은 방법(앱 창에만 키 메시지, 입력 장치 안 씀, 임시 데이터 폴더, 띄운 앱만 끝냄).
-장면마다 찍은 그림을 한 줄로 이어 붙여 <출력 폴더>/motion-<장면>.png로 쓰고, 숫자로도 확인한다.
+Same method as test_keyboard.py (key messages only to the app's window, no input devices, a temporary data folder,
+ends only the app it started). The captures of each scene are joined into one strip and written to
+<output folder>/motion-<scene>.png, and the animation is also checked with numbers.
 
-    py -3 tools/test_motion.py <fermatock.exe> <출력 폴더> [<결과.json>]
+    py -3 tools/test_motion.py <fermatock.exe> <output folder> [<results.json>]
 """
 import ctypes, json, sys, time
 from ctypes import wintypes as wt
@@ -17,7 +19,7 @@ u32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
 
 
 def grab(hwnd):
-    """PrintWindow로 앱 창 하나만 찍어 PIL 그림으로(파일 없이). 보이지 않는 크기 조절 테두리는 잘라 낸다."""
+    """Captures just one app window with PrintWindow into a PIL image (no file). The invisible resize border is cropped off."""
     from PIL import Image
     r, f = wt.RECT(), wt.RECT()
     u32.GetWindowRect(hwnd, ctypes.byref(r))
@@ -43,7 +45,7 @@ def grab(hwnd):
 
 
 def burst(r, keys, secs=0.45, step=0.03):
-    """키를 보내고 secs 동안 step마다 찍는다. (경과 초, 그림) 목록."""
+    """Sends the keys and captures every step seconds for secs seconds. Returns a list of (elapsed seconds, image)."""
     frames = [(0.0, grab(r.hwnd))]
     for k in keys:
         kt.post_key(r.hwnd, k)
@@ -58,7 +60,7 @@ def burst(r, keys, secs=0.45, step=0.03):
 
 
 def moving_frames(frames, box):
-    """앞 장과 눈에 띄게 다른 장 수(움직임이 여러 장에 걸쳐 있으면 3 이상)."""
+    """Number of frames that differ visibly from the one before (3 or more when the animation spans several frames)."""
     from PIL import ImageChops
     n = 0
     for (_, a), (_, b) in zip(frames, frames[1:]):
@@ -100,54 +102,58 @@ def main():
 
     def check(name, ok, detail=""):
         results.append({"name": name, "ok": bool(ok), "detail": str(detail)})
-        print("통과" if ok else "실패", name, f" ({detail})" if detail else "")
+        print("PASS" if ok else "FAIL", name, f" ({detail})" if detail else "")
 
     r = kt.Run(exe, ["--demo", "--theme", "light"])
     try:
         time.sleep(1.2)
         W, H = grab(r.hwnd).size
-        sx = W / 400  # 화면 배율(그림 px / 논리 px)
-        px = (int(6 * sx), int(H * 0.995) - int(4 * sx))  # 창 바탕(아래 왼쪽 구석)
+        sx = W / 400  # display scaling (image px / logical px)
+        px = (int(6 * sx), int(H * 0.995) - int(4 * sx))  # window background (bottom left corner)
 
-        # 1) 모드 바꾸기(2: 짧은 휴식): 바탕색이 0.2초 동안 섞이며 바뀐다
+        # 1) Mode change (2: short break): the background color blends over 0.2 seconds
         fr = burst(r, ["2"], secs=0.5, step=0.02)
         cols = [im.getpixel(px) for _, im in fr]
         a, b = cols[0], cols[-1]
         mid = [c for c in cols if c != a and c != b]
         strip(fr, out / "motion-mode.png", pick=6)
-        check("모드 바꾸기: 바탕색이 중간색을 거쳐 바뀜(0.2초)", a != b and len(mid) >= 2, f"{a} → {b}, 중간 {len(mid)}장 / {len(fr)}장")
+        check("mode change: the background color passes through in-between colors (0.2 s)", a != b and len(mid) >= 2,
+              f"{a} → {b}, in between {len(mid)} of {len(fr)} frames")
         time.sleep(0.3)
         kt.post_key(r.hwnd, "1")
         time.sleep(0.6)
 
-        # 2) Space: 시작 단추가 잠깐 눌린 모양(0.11초) 뒤 돌아옴
+        # 2) Space: the Start button looks pressed for a moment (0.11 seconds), then comes back
         box = (int(60 * sx), int(205 * sx), int(340 * sx), int(275 * sx))
         fr = burst(r, ["Space"], secs=0.35, step=0.015)
         sig = [sum(im.crop(box).convert("L").histogram()[200:]) for _, im in fr]
         strip(fr, out / "motion-press.png", pick=6, box=box, scale=0.8)
         changed = [s for s in sig if abs(s - sig[0]) > 50]
-        check("Space: 시작 단추가 눌렸다 돌아옴", len(changed) >= 1 and abs(sig[-1] - sig[0]) < abs(max(sig, key=lambda s: abs(s - sig[0])) - sig[0]),
-              f"달라진 장 {len(changed)}/{len(fr)}")
+        check("Space: the Start button goes down and comes back",
+              len(changed) >= 1 and abs(sig[-1] - sig[0]) < abs(max(sig, key=lambda s: abs(s - sig[0])) - sig[0]),
+              f"frames that differ {len(changed)}/{len(fr)}")
         kt.post_key(r.hwnd, "Space")
         time.sleep(0.5)
 
-        # 3) 할 일 추가: 새 줄이 아래에서 올라오며 나타남
+        # 3) Add a task: the new row appears, rising from below
         r.key("o", wait=0.3)
         kt.post_text(r.hwnd, "new task")
         fr = burst(r, ["Enter"], secs=0.4, step=0.02)
         strip(fr, out / "motion-add.png", pick=6, box=(0, int(380 * sx), W, H))
         changes = moving_frames(fr, (0, int(560 * sx), W, int(640 * sx)))
-        check("할 일 추가: 새 줄이 0.18초 동안 나타남(여러 장에 걸쳐 바뀜)", len(r.state()["tasks"]) == 5 and changes >= 3, f"줄 {len(r.state()['tasks'])}, 바뀐 장 {changes}")
+        check("add a task: the new row appears over 0.18 s (changes across several frames)", len(r.state()["tasks"]) == 5 and changes >= 3,
+              f"rows {len(r.state()['tasks'])}, frames changed {changes}")
         r.key("Esc", wait=0.4)
 
-        # 4) 완료(j로 둘째 줄 → x): 체크가 튀고 줄이 접힘
+        # 4) Complete (j to the second row → x): the check mark pops and the row collapses
         r.key("Home", "j", wait=0.4)
         fr = burst(r, ["x"], secs=0.6, step=0.02)
         strip(fr, out / "motion-done.png", pick=7, box=(0, int(380 * sx), W, H))
         s = r.state()
-        check("완료: 줄이 접힌 뒤 목록에서 빠짐", len(s["tasks"]) == 4 and len(s["done_tasks"]) == 2, f"{len(s['tasks'])} / 완료 {len(s['done_tasks'])}")
+        check("complete: the row collapses, then leaves the list", len(s["tasks"]) == 4 and len(s["done_tasks"]) == 2,
+              f"{len(s['tasks'])} / completed {len(s['done_tasks'])}")
 
-        # 5) 설정(,): 오른쪽에서 밀려 들어옴, Esc로 나감
+        # 5) Settings (,): slides in from the right, Esc leaves it
         fr = burst(r, [","], secs=0.4, step=0.02)
         strip(fr, out / "motion-settings.png", pick=6)
         xs = []
@@ -155,13 +161,13 @@ def main():
             row = im.crop((0, int(300 * sx), W, int(300 * sx) + 1)).convert("RGB")
             whites = [x for x in range(W) if sum(row.getpixel((x, 0))) > 740]
             xs.append(min(whites) if whites else W)
-        check("설정: 카드가 오른쪽에서 밀려 들어옴", xs[0] >= W - 2 or len(set(xs)) >= 3, f"왼쪽 끝 {xs[0]}→{xs[-1]}, 위치 {len(set(xs))}가지")
+        check("Settings: card slides in from the right", xs[0] >= W - 2 or len(set(xs)) >= 3, f"left edge {xs[0]}→{xs[-1]}, {len(set(xs))} positions")
         r.key("Esc", wait=0.5)
     finally:
         r.close()
 
     bad = [x for x in results if not x["ok"]]
-    print(f"{len(results) - len(bad)}/{len(results)} 통과")
+    print(f"{len(results) - len(bad)}/{len(results)} passed")
     if res_path:
         Path(res_path).write_text(json.dumps({"exe": exe, "when": time.strftime("%Y-%m-%d %H:%M:%S"), "results": results}, ensure_ascii=False, indent=1), encoding="utf-8")
     sys.exit(1 if bad else 0)

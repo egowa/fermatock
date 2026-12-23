@@ -1,55 +1,55 @@
-//! 타이머 상태 기계와 순환 카운터.
+//! The timer state machine and the cycle counter.
 //!
-//! - 남은 시간 = 세션 길이 − (Running이던 "깨어 있는 시간"의 합). 1초 tick을 세지 않는다(FR-T04).
-//! - 완료는 상태가 아니라 한 번 일어나는 사건이다(P-01). 완료 순간 다음 모드의 Ready(또는 자동 시작이면
-//!   Running)로 넘어가므로 같은 세션이 두 번 완료될 길이 없다.
-//! - 모든 동작은 먼저 [`Timer::advance`]로 지금 시각까지의 완료·절전을 처리한 뒤에 적용한다.
+//! - Remaining time = session length − (the sum of "awake time" spent Running). One-second ticks are not counted.
+//! - Completion is not a state but an event that happens once (P-01). At the moment of completion the timer moves to
+//!   Ready in the next mode (or Running, with auto-start), so the same session cannot complete twice.
+//! - Every action is applied only after [`Timer::advance`] has handled completions and sleep up to the current time.
 
 use crate::settings::valid_user_length;
 use crate::{Mode, Now, Settings, SettingsError, Status};
 
-/// 절전 감지 안전망 기준: 두 관찰 사이 `boot − mono`가 이만큼 넘게 벌어지면 절전이 있었다고 보고
-/// 일시정지한다(01 문서 2.2절 "기준 30초", D-04).
+/// Threshold of the safety net for detecting sleep: when `boot − mono` grows by more than this between two observations,
+/// the timer assumes the system slept and pauses (the 30-second threshold in docs/behavior.md, D-04).
 pub const SLEEP_GAP_MS: i64 = 30_000;
-/// C3-(d): 마지막 집중 완료 후 이 시간을 넘겨 새 집중을 시작하면 순환을 새로 시작한다(D-03).
+/// C3-(d): starting a new focus session more than this long after the last finished focus session starts a new cycle (D-03).
 pub const CYCLE_IDLE_RESET_MS: i64 = 2 * 60 * 60 * 1000;
-/// 한 번의 advance에서 이어서 처리할 완료의 최대 수(자동 시작이 켜진 채 오래 멈춘 경우의 안전장치).
+/// The most completions handled in a row by one advance (a safeguard for a long stop with auto-start on).
 const MAX_CHAIN: usize = 16;
 
-/// Running일 때만 있는 실행 중 정보. 저장하지 않는다(재부팅하면 시계 기준이 바뀌므로 의미가 없다).
+/// Run-time information that exists only while Running. It is not saved (after a reboot the clocks start over, so it would mean nothing).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RunAnchor {
-    /// 이 시점에 남은 시간이 `TimerState::remaining_ms`였다.
+    /// At this point in time the remaining time was `TimerState::remaining_ms`.
     pub anchor_mono_ms: i64,
-    /// 마지막으로 본 시계 값(절전 감지용).
+    /// The clock values last seen (for detecting sleep).
     pub seen_mono_ms: i64,
     pub seen_boot_ms: i64,
 }
 
-/// 저장되는 타이머 상태(`timer_state` 표 한 줄)와 실행 중 정보.
+/// The saved timer state (the single row of the `timer_state` table) plus the run-time information.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TimerState {
     pub mode: Mode,
     pub status: Status,
-    /// 시작할 때 만든 세션 ID. Ready에는 없다. 완료 기록의 유일 키(중복 방지).
+    /// The session ID created at start. Ready has none. It is the unique key of the session record (prevents duplicates).
     pub session_id: Option<String>,
-    /// 이 세션의 길이. 시작한 뒤에는 설정을 바꿔도 변하지 않는다(P-05).
+    /// The length of this session. Once started, it does not change even if the settings change (P-05).
     pub target_ms: i64,
-    /// Ready·Paused: 남은 시간. Running: `run.anchor_mono_ms` 시점의 남은 시간.
+    /// Ready, Paused: the remaining time. Running: the remaining time at `run.anchor_mono_ms`.
     pub remaining_ms: i64,
-    /// D-06 / P-07: 이번 세션만의 길이. Reset에는 유지, 완료·모드 전환 때 지운다.
+    /// D-06 / P-07: a length for this session only. Kept on Reset, cleared on completion and on a mode switch.
     pub override_ms: Option<i64>,
-    /// `:timer`(P-07, 6단계): 다음 집중 세션 한 번만의 길이. 집중이 준비되는 순간 `override_ms`로 옮겨 가고 지운다.
+    /// `:timer` (P-07): a length for the next focus session only. The moment Focus becomes ready it moves to `override_ms` and is cleared.
     pub next_focus_ms: Option<i64>,
-    /// 순환 카운터(C1~C6).
+    /// The cycle counter (C1 to C6).
     pub cycle_count: u32,
-    /// 마지막 집중 완료 시각(UTC ms). C3-(d)에 쓴다.
+    /// When the last focus session finished (UTC ms). Used by C3-(d).
     pub last_focus_completed_wall_ms: Option<i64>,
-    /// 이번 세션을 기록할 할 일(D-02: 완료 순간에 선택된 할 일).
+    /// The task this session is recorded under (D-02: the task selected at the moment of completion).
     pub selected_task: Option<i64>,
-    /// 직전에 완료된 모드. 화면의 "집중 완료 · 짧은 휴식 준비" 문구용. 사용자가 다음 동작을 하면 지운다.
+    /// The mode that just finished. For the "Focus done · Short break ready" text in the interface. Cleared on the user's next action.
     pub last_completed: Option<Mode>,
-    /// Running일 때만 `Some`.
+    /// `Some` only while Running.
     pub run: Option<RunAnchor>,
 }
 
@@ -57,7 +57,7 @@ pub struct TimerState {
 pub struct FocusRecord {
     pub session_id: String,
     pub task_id: Option<i64>,
-    /// 세션 목표 길이(P-06). 일시정지 시간은 들어가지 않는다.
+    /// The target length of the session (P-06). Paused time is not included.
     pub duration_ms: i64,
     pub completed_at_wall_ms: i64,
 }
@@ -68,70 +68,71 @@ pub enum SoundCue {
     BreakDone,
 }
 
-/// 순환 카운터가 0이 된 이유(C3의 (a)~(d)).
+/// Why the cycle counter became 0 ((a) to (d) of C3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CycleReset {
-    /// (a) 긴 휴식 완료
+    /// (a) A long break finished
     LongBreakDone,
-    /// (b) 간격에 도달한 채 새 집중 시작(긴 휴식을 건너뜀)
+    /// (b) A new focus session started with the interval reached (the long break was skipped)
     SkippedLongBreak,
-    /// (c) 사용자가 직접 초기화
+    /// (c) The user reset it by hand
     Manual,
-    /// (d) 마지막 집중 완료 후 2시간 넘게 지나 새 집중 시작
+    /// (d) A new focus session started more than 2 hours after the last finished focus session
     Idle,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
-    /// Ready → Running. Paused에서는 재개와 같다.
+    /// Ready → Running. From Paused it is the same as resume.
     Start,
     Pause,
     Resume,
-    /// Space: Ready → 시작, Running → 일시정지, Paused → 재개.
+    /// Space: Ready → start, Running → pause, Paused → resume.
     Toggle,
-    /// 진행 중 세션을 버리고 같은 모드의 Ready로. 기록 없음.
+    /// Discards the session in progress and goes to Ready in the same mode. No record.
     Reset,
-    /// 수동 모드 전환. 진행 중 세션은 버린다. 같은 모드면 아무 일도 없다.
+    /// Manual mode switch. The session in progress is discarded. Nothing happens if the mode is the same.
     SwitchMode(Mode),
-    /// 시간 경과 확인(완료·절전 감지). 깨어날 때마다 부른다.
+    /// Checks the passage of time (completion, sleep detection). Called on every wake-up.
     Tick,
-    /// D-06: Ready에서 이번 세션 길이만 바꾼다(1~180분 정수).
+    /// D-06: in Ready, changes the length of this session only (a whole number of minutes from 1 to 180).
     SetSessionLength(i64),
-    /// `:timer`(P-07): 집중 준비 상태면 이번 세션 길이를, 아니면(집중 진행 중·일시정지, 휴식) 다음 집중 한 번의 길이를
-    /// 정한다. 진행 중인 세션과 저장된 기본값은 바뀌지 않는다. `None`이면 정해 둔 "다음 집중"을 거둔다.
+    /// `:timer` (P-07): sets the length of this session when Focus is ready, and otherwise (Focus running or paused, a break)
+    /// the length of the next focus session only. The session in progress and the saved default do not change. `None` withdraws
+    /// the "next focus" length that was set.
     SetNextFocusLength(Option<i64>),
-    /// 설정 변경(검증 후 반영). 진행 중 세션의 길이는 바뀌지 않는다.
+    /// Settings change (applied after validation). The length of the session in progress does not change.
     UpdateSettings(Settings),
-    /// C3-(c) 순환 표시를 눌러 직접 초기화.
+    /// C3-(c): manual reset by clicking the cycle indicator.
     ResetCycle,
-    /// 이번 세션을 기록할 할 일 선택·해제.
+    /// Selects or clears the task this session is recorded under.
     SelectTask(Option<i64>),
-    /// 할 일이 완료 처리되거나 삭제됨(D-02 규칙 4: 선택돼 있었다면 선택을 푼다).
+    /// The task was marked completed or deleted (D-02 rule 4: if it was selected, the selection is cleared).
     TaskUnavailable(i64),
-    /// platform: 절전·최대절전 진입 통지 → 일시정지로 저장(D-04).
+    /// platform: notification of entering sleep or hibernation → saved as paused (D-04).
     SystemSuspend,
-    /// platform: 절전 복귀 통지. 자동으로 재개하지 않는다(D-04).
+    /// platform: notification of waking from sleep. The timer does not resume automatically (D-04).
     SystemResume,
-    /// 명시적 종료 또는 Windows 종료·로그오프 통지: 일시정지로 저장(FR-P02).
+    /// Explicit quit, or a Windows shutdown or sign-out notification: saved as paused.
     Shutdown,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
-    /// 상태를 즉시 저장한다(상태 전이). `RecordFocus`가 함께 있으면 같은 트랜잭션으로.
+    /// Save the state immediately (a state transition). In the same transaction when a `RecordFocus` comes with it.
     SaveState,
-    /// 완료 집중 기록 추가.
+    /// Add a record of a finished focus session.
     RecordFocus(FocusRecord),
-    /// 알림음. 저장 트랜잭션이 끝난 뒤 한 번 재생한다.
+    /// Notification sound. Played once, after the save transaction has finished.
     Sound(SoundCue),
-    /// 완료 사건(화면 문구, 트레이 아이콘 변경용).
+    /// The completion event (for the interface text and for changing the tray icon).
     Completed {
         finished: Mode,
         next: Mode,
         auto_started: bool,
         session_id: String,
     },
-    /// 절전 감지 안전망이 동작해 일시정지했다.
+    /// The safety net for detecting sleep fired and paused the timer.
     SleepDetected {
         slept_ms: i64,
     },
@@ -140,7 +141,7 @@ pub enum Effect {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Rejected {
-    /// 길이 조정은 Ready에서만(D-06). Running·Paused에서는 다음 세션부터라고 안내한다.
+    /// The length can be adjusted only in Ready (D-06). In Running and Paused the user is told it applies from the next session.
     NotReady,
     InvalidLength(i64),
     InvalidSettings(SettingsError),
@@ -164,7 +165,7 @@ impl std::fmt::Display for Rejected {
 }
 
 impl TimerState {
-    /// 처음 실행: 집중 준비(AC-01).
+    /// First run: Focus, ready.
     pub fn initial(settings: &Settings) -> TimerState {
         TimerState {
             mode: Mode::Focus,
@@ -182,8 +183,9 @@ impl TimerState {
         }
     }
 
-    /// 지금 남은 시간. Running 중에도 줄기만 하고 늘지 않는다: 시계가 마지막으로 본 값보다 뒤로 가면
-    /// 마지막으로 본 값을 쓴다(실제 시계는 뒤로 가지 않지만 방어. 서비스도 시계를 단조로 맞춘다).
+    /// The remaining time now. Even while Running it only decreases and never grows: if the clock goes back behind the last
+    /// value seen, the last value seen is used (the real clock does not go backwards, but this guards against it; the service
+    /// also keeps the clock monotonic).
     pub fn remaining_at(&self, now: Now) -> i64 {
         match (self.status, self.run) {
             (Status::Running, Some(r)) => {
@@ -194,7 +196,7 @@ impl TimerState {
         }
     }
 
-    /// Running이면 완료 예정 시각(mono).
+    /// The time (mono) at which the session will complete, if Running.
     pub fn deadline_mono(&self) -> Option<i64> {
         match (self.status, self.run) {
             (Status::Running, Some(r)) => Some(r.anchor_mono_ms + self.remaining_ms),
@@ -202,8 +204,8 @@ impl TimerState {
         }
     }
 
-    /// 저장할 모습: 남은 시간을 지금 값으로 고정하고 실행 중 정보를 뺀다. Running은 Running 그대로 저장한다
-    /// (checkpoint). 다음 실행에서 Running이 보이면 비정상 종료였다는 뜻이다.
+    /// The form to save: the remaining time is fixed at its current value and the run-time information is removed. Running is
+    /// saved as Running (a checkpoint). Seeing Running on the next start means the app did not exit normally.
     pub fn checkpoint_view(&self, now: Now) -> TimerState {
         let mut s = self.clone();
         s.remaining_ms = self.remaining_at(now);
@@ -211,8 +213,9 @@ impl TimerState {
         s
     }
 
-    /// 저장 파일에서 읽은 상태를 복원한다. 반환값의 bool은 "Running으로 저장돼 있었다"(비정상 종료 또는
-    /// 종료 통지를 못 받음). 그런 세션은 마지막 checkpoint의 남은 시간으로 Paused 복원한다(D-04).
+    /// Restores the state read from the database file. The bool in the return value means "it was saved as Running" (the app
+    /// did not exit normally, or received no shutdown notification). Such a session is restored as Paused with the remaining
+    /// time of the last checkpoint (D-04).
     pub fn restore(saved: TimerState, settings: &Settings) -> (TimerState, bool) {
         let mut s = saved;
         let was_running = s.status == Status::Running;
@@ -230,7 +233,7 @@ impl TimerState {
                 s.remaining_ms = s.remaining_ms.clamp(0, s.target_ms);
             }
             _ => {
-                // Ready(또는 세션 ID가 없는 망가진 진행 상태): 설정이 바뀌었을 수 있으므로 지금 설정으로 맞춘다.
+                // Ready (or a broken in-progress state without a session ID): the settings may have changed, so match the current settings.
                 s.status = Status::Ready;
                 s.session_id = None;
                 s.target_ms = s.override_ms.unwrap_or(settings.length(s.mode));
@@ -241,7 +244,7 @@ impl TimerState {
     }
 }
 
-/// 상태 + 설정. `apply`는 입출력이 없는 순수 계산이다.
+/// State + settings. `apply` is a pure computation without input or output.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Timer {
     pub state: TimerState,
@@ -273,8 +276,8 @@ impl Timer {
         Timer { state: TimerState::initial(&settings), settings }
     }
 
-    /// 동작 하나를 적용한다. `id_seed`는 이 호출에서 새 세션을 만들 때 쓸 고유 문자열(호출마다 달라야 한다).
-    /// 거절되면 상태는 그대로다.
+    /// Applies one action. `id_seed` is a unique string used when this call creates new sessions (it must differ on every call).
+    /// When the action is rejected the state is unchanged.
     pub fn apply(&mut self, action: Action, now: Now, id_seed: &str) -> Result<Vec<Effect>, Rejected> {
         let mut next = self.clone();
         let mut st = Step { now, id_seed, ids_made: 0, effects: Vec::new() };
@@ -286,8 +289,8 @@ impl Timer {
         Ok(st.effects)
     }
 
-    /// 진행 중인 **집중**을 버리는 동작이면 화면이 한 번 확인한다(01 문서 1.7절, P-03).
-    /// 휴식과 Ready는 확인하지 않는다.
+    /// The interface asks once for confirmation when the action discards a **focus** session in progress (docs/behavior.md, P-03).
+    /// Breaks and Ready are not confirmed.
     pub fn needs_confirmation(&self, action: &Action) -> bool {
         let s = &self.state;
         if s.mode != Mode::Focus || s.status == Status::Ready {
@@ -346,14 +349,14 @@ impl Timer {
             },
             Action::Reset => {
                 if self.state.status != Status::Ready {
-                    // P-07: 임시 길이는 유지한 채 처음으로.
+                    // P-07: back to the beginning, keeping the temporary length.
                     self.enter_ready(self.state.mode, true);
                     st.push(Effect::SaveState);
                 }
             }
             Action::SwitchMode(m) => {
                 if m != self.state.mode {
-                    // C4: 수동 전환은 카운터를 바꾸지 않는다.
+                    // C4: a manual switch does not change the counter.
                     self.enter_ready(m, false);
                     st.push(Effect::SaveState);
                 }
@@ -381,7 +384,7 @@ impl Timer {
                 st.push(Effect::SaveState);
             }
             Action::UpdateSettings(new) => {
-                // C5: 간격을 바꿔도 cycle_count는 그대로, 다음 C2 판단부터 새 값.
+                // C5: changing the interval leaves cycle_count as it is; the new value applies from the next C2 decision.
                 self.settings = new;
                 let s = &mut self.state;
                 if s.status == Status::Ready && s.override_ms.is_none() {
@@ -419,12 +422,12 @@ impl Timer {
         }
     }
 
-    /// 지금 시각까지 일어난 일을 처리한다: 완료(자동 시작이면 이어서), 그다음 절전 감지.
+    /// Handles what has happened up to the current time: completion (continuing with auto-start), then sleep detection.
     fn advance(&mut self, st: &mut Step) {
         let Some(run) = self.state.run.filter(|_| self.state.status == Status::Running) else {
             return;
         };
-        // 시계가 마지막으로 본 값보다 뒤로 가면 마지막 값을 쓴다.
+        // If the clock goes back behind the last value seen, use the last value.
         if st.now.mono_ms < run.seen_mono_ms {
             st.now.mono_ms = run.seen_mono_ms;
         }
@@ -432,8 +435,8 @@ impl Timer {
             st.now.boot_ms = run.seen_boot_ms;
         }
         let now = st.now;
-        // 마지막 관찰 이후 절전한 시간(절전 포함 시계 − 절전 제외 시계). 벽시계를 쓰지 않으므로
-        // 사용자가 시스템 시각을 바꿔도 잘못 감지하지 않는다.
+        // Time spent asleep since the last observation (the clock that includes sleep − the clock that excludes it). The wall
+        // clock is not used, so a change of the system time by the user is not mistaken for sleep.
         let slept = (now.boot_ms - run.seen_boot_ms) - (now.mono_ms - run.seen_mono_ms);
 
         let mut chain = 0;
@@ -444,7 +447,7 @@ impl Timer {
 
         if self.state.status == Status::Running {
             if slept > SLEEP_GAP_MS {
-                // 절전 통지를 못 받은 경우의 안전망. 남은 시간은 이미 절전을 빼고 계산돼 있다.
+                // Safety net for when no sleep notification arrived. The remaining time is already computed without the sleep.
                 self.pause(st);
                 st.push(Effect::SleepDetected { slept_ms: slept });
             } else if let Some(r) = self.state.run.as_mut() {
@@ -454,11 +457,11 @@ impl Timer {
         }
     }
 
-    /// 완료 사건. 기록 추가 + 카운터 + 다음 모드를 한 묶음의 효과로 낸다(저장은 한 트랜잭션).
+    /// The completion event. Emits the new record, the counter and the next mode as one group of effects (saved in one transaction).
     fn complete(&mut self, st: &mut Step) {
         let now = st.now;
-        let run = self.state.run.expect("Running에는 run이 있다");
-        // 실제로 끝난 순간. tick이 늦게 와도 이 시각을 기준으로 삼아 오차가 쌓이지 않는다(AC-12).
+        let run = self.state.run.expect("a Running timer has `run`");
+        // The moment the session really ended. Even when the tick arrives late this time is the reference, so no error accumulates.
         let end_mono = run.anchor_mono_ms + self.state.remaining_ms;
         let end_wall = now.wall_ms - (now.mono_ms - end_mono).max(0);
         let finished = self.state.mode;
@@ -475,7 +478,7 @@ impl Timer {
                 self.state.cycle_count += 1; // C1
                 self.state.last_focus_completed_wall_ms = Some(end_wall);
             }
-            Mode::ShortBreak => {} // C4: 짧은 휴식 완료는 카운터와 무관
+            Mode::ShortBreak => {} // C4: finishing a short break does not affect the counter
             Mode::LongBreak => {
                 if self.state.cycle_count != 0 {
                     st.push(Effect::CycleReset(CycleReset::LongBreakDone)); // C3-(a)
@@ -484,7 +487,7 @@ impl Timer {
             }
         }
 
-        // C2: 집중 완료 직후 휴식 종류를 정한다.
+        // C2: the kind of break is decided right after a focus session finishes.
         let next = match finished {
             Mode::Focus if self.state.cycle_count >= self.settings.long_break_interval => Mode::LongBreak,
             Mode::Focus => Mode::ShortBreak,
@@ -549,7 +552,8 @@ impl Timer {
         if !keep_override {
             s.override_ms = None;
         }
-        // `:timer`로 정해 둔 길이는 다음에 준비되는 집중 한 번에 쓴다(초기화해 다시 준비된 집중도 "다음 집중"이다).
+        // The length set with `:timer` is used for the one focus session that becomes ready next (a focus session made ready
+        // again by a reset is also the "next focus").
         if mode == Mode::Focus {
             if let Some(ms) = s.next_focus_ms.take() {
                 s.override_ms = Some(ms).filter(|ms| *ms != self.settings.focus_ms);

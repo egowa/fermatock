@@ -1,22 +1,23 @@
-// 고정 화면 문구(한국어·영어). 값이 들어가는 문구는 src/text.rs.
-// 두 언어를 한 줄에 나란히 적는다: 한쪽만 빠지는 일이 없고, 언어를 바꾸면 열린 화면이 바로 따라 바뀐다.
-// 그 밖의 언어는 Rust의 번역 표에서 찾는다(translate, takt_core::lang). 언어를 더해도 이 파일은 고치지 않는다.
-// 전역은 창마다 따로 있어, Rust가 translate, font, app, lang을 창마다 넣는다(lang을 마지막에: 넣으면 모든 문구가 다시 계산된다).
+// Fixed interface strings (Korean and English). Strings that take values are in src/text.rs.
+// Both languages sit side by side on one line: neither can be left out, and an open screen follows a language change at once.
+// Other languages are looked up in Rust's translation tables (translate, takt_core::lang). Adding a language does not touch this file.
+// Each window has its own copy of a global, so Rust sets translate, font, app and lang per window (lang last: setting it
+// recomputes every string).
 
 export global Str {
-    // Lang::ALL에서의 자리. 0 한국어, 1 영어, 그 뒤는 번역 표를 쓰는 언어. -1은 아직 정하기 전.
+    // Position in Lang::ALL. 0 Korean, 1 English, then the languages that use a translation table. -1 means not decided yet.
     in property <int> lang: -1;
     in property <string> font: "Malgun Gothic";
-    // 앱 이름(APP_NAME)
+    // App name (APP_NAME)
     in property <string> app;
-    // 언어, 한국어, 영어, 값 둘 → 지금 언어의 문구
+    // Language, Korean, English, two values → the string in the current language
     pure callback translate(int, string, string, string, string) -> string;
 
-    // 고정 문구
+    // Fixed strings
     pure function t(ko: string, en: string) -> string {
         return lang <= 0 ? ko : lang == 1 ? en : translate(lang, ko, en, "", "");
     }
-    // 값이 들어가는 문구: {0}, {1}
+    // Strings that take values: {0}, {1}
     pure function f(ko: string, en: string, a: string, b: string) -> string {
         return lang < 0 ? "" : translate(lang, ko, en, a, b);
     }
@@ -59,7 +60,7 @@ export global Str {
     out property <string> tray-open: t("창 열기", "Open window");
     out property <string> tray-quit: t("종료", "Quit");
     out property <string> hide-to-tray: t("트레이로 숨기기", "Hide to tray");
-    // 5단계: 키 도움말, 화면 설정, 알림음
+    // Keyboard shortcuts screen, window and key settings, notification sound
     out property <string> help: t("키 도움말", "Keyboard shortcuts");
     out property <string> help-tip: t("키 도움말 (F1, Vim ?)", "Keyboard shortcuts (F1, Vim ?)");
     out property <string> help-col-action: t("동작", "Action");
@@ -86,16 +87,16 @@ export global Str {
     out property <string> preview: t("들어 보기", "Play");
     out property <string> voice-prev: t("이전 소리", "previous sound");
     out property <string> voice-next: t("다음 소리", "next sound");
-    // 단추 클릭음
+    // Button click sound
     out property <string> s-click: t("시작·초기화 단추 클릭음", "Click sound on Start and Reset");
-    // 6단계: 플로팅 타이머, 명령어 팔레트, 색, 자동 실행
+    // Floating timer, command palette, colors, start with Windows
     out property <string> float: t("플로팅 타이머", "Floating timer");
     out property <string> s-float: t("플로팅 타이머 보이기 (남은 시간만, 항상 위)", "Show the floating timer (time only, on top)");
     out property <string> s-float-auto: t("최소화하거나 닫으면 플로팅 타이머 띄우기", "Show it when minimized or closed");
     out property <string> s-autostart: t("Windows에 로그인하면 자동 실행 (트레이로)", "Start when I sign in to Windows (in the tray)");
     out property <string> s-discord: t("Discord에 타이머 상태 보이기", "Show timer status on Discord");
     out property <string> s-discord-note: t("내 Discord 활동을 볼 수 있는 사람에게 집중·휴식 상태, 완료 횟수, 남은 시간이 보입니다. 할 일 이름과 기록은 보내지 않습니다.", "People who can see your Discord activity will see your focus or break status, finished sessions and time left. Task names and history are never sent.");
-    // 새 버전 알림
+    // Update notice
     out property <string> sec-update: t("새 버전", "Updates");
     out property <string> s-update: t("하루에 한 번 새 버전 확인", "Check for a new version once a day");
     out property <string> s-update-note: t("GitHub에 최신 버전 번호만 묻습니다. 할 일과 기록은 보내지 않지만, 다른 웹사이트처럼 GitHub에 IP 주소가 보입니다. 내려받기와 설치는 직접 합니다. 끄면 인터넷에 전혀 연결하지 않습니다.", "This asks GitHub only for the latest version number. Your tasks and history are never sent, but GitHub can see your IP address, as any website can. You download and install updates yourself. When this is off, the app never goes online.");
@@ -119,7 +120,7 @@ export global Str {
     out property <string> color-reset: t("모든 색을 기본으로", "Reset all colors");
     out property <string> color-note: t("앞의 셋은 그 모드일 때의 창 바탕이고, 강조색은 체크와 고른 할 일에 쓰입니다. 다크에서는 같은 색조로 어둡게 그립니다.", "The first three set the window color for each mode. The accent is used for check marks and the picked task. The dark theme uses a darker shade.");
     out property <string> color-adjusted: t("글자가 잘 읽히도록 고른 색보다 조금 어둡게 그립니다.", "Shown a little darker than your color so the text stays readable.");
-    // 7단계: 앱 정보
+    // About screen
     out property <string> about-line: t("할 일을 시작하기 쉽게 돕는 집중 타이머", "A focus timer that makes it easy to start");
     out property <string> about-local: t("할 일과 기록은 이 PC에만 저장합니다. 인터넷에는 새 버전을 확인할 때만 연결하고, 설정에서 끌 수 있습니다.", "Tasks and history are stored only on this PC. The app goes online only to check for new versions, and you can turn that off in Settings.");
     out property <string> about-data: t("저장 폴더", "Data folder");
@@ -134,7 +135,7 @@ export global Str {
     out property <string> lang-prev: t("이전 언어", "previous language");
     out property <string> lang-next: t("다음 언어", "next language");
 
-    // 화면 전체의 이름, 화면 낭독기가 읽는 이름
+    // Names of whole screens, read by a screen reader
     out property <string> page-tasks: t("할 일 화면", "Tasks");
     out property <string> page-records: t("기록 화면", "History");
     out property <string> page-settings: t("설정 화면", "Settings");
@@ -147,7 +148,8 @@ export global Str {
     out property <string> discard: t("버리기", "Discard");
     out property <string> keep-going: t("계속하기", "Keep going");
     out property <string> selected: t(", 선택됨", ", selected");
-    // 키보드만으로 쓰기: 기록을 붙일 할 일 고르기, 화면마다 한 줄 키 안내, 설정 줄의 값(화면 낭독기가 읽는다)
+    // Keyboard-only use: choosing the task to assign a record to, a one-line key hint per screen, the values of Settings rows
+    // (read by a screen reader)
     out property <string> assign-pick: t("붙일 할 일 고르기", "Choose a task");
     out property <string> assign-note: t("↑↓ 고르기 · Enter 붙이기 · Esc 닫기", "↑↓ select · Enter assign · Esc close");
     out property <string> records-keys: t("↑↓ 고르기 · Enter 붙이기", "↑↓ select · Enter assign");

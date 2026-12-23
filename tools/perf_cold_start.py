@@ -1,10 +1,12 @@
-"""7단계 성능(AC-20)에서 perf_floating.py가 재지 않는 둘:
+"""Two performance figures that perf_floating.py does not measure:
 
-- 디스크에서 읽는 첫 실행(콜드에 가까운 값): 실행 파일을 새 이름으로 복사하고 파일 캐시에서 내보낸 뒤 띄운다. 재부팅 없이 할 수
-  있는 데까지다. Windows의 공용 DLL·글꼴은 이미 메모리에 있으므로 진짜 재부팅 뒤 첫 실행보다 빠르게 나온다.
-- 창을 닫고 진행 중일 때 깨어나는 횟수: 앱이 화면 상태를 새로 쓸 때마다 바뀌는 probe 파일의 시각을 센다(목표 30초에 한 번).
+- First start read from disk (close to a cold start): copies the executable under a new name, evicts it from the file cache, then
+  starts it. This is as far as one can go without rebooting. The shared Windows DLLs and fonts are already in memory, so the result
+  is faster than a real first start after a reboot.
+- How often the app wakes up while a session runs with the window closed: counts the changes of the probe file's modification time,
+  which changes each time the app rewrites its screen state (target: once every 30 seconds).
 
-    py -3 tools/perf_cold_start.py <fermatock.exe> <결과.json>
+    py -3 tools/perf_cold_start.py <fermatock.exe> <results.json>
 """
 import ctypes, json, os, shutil, statistics, sys, tempfile, threading, time
 from pathlib import Path
@@ -16,7 +18,7 @@ k32 = perf.sl.k32
 
 
 def drop_cache(p):
-    """버퍼 없이 여는 순간 Windows는 그 파일의 캐시를 버린다(쓰기가 끝나 있고 매핑이 없을 때)."""
+    """Windows drops a file's cache the moment the file is opened unbuffered (when writing has finished and nothing maps it)."""
     k32.CreateFileW.restype = ctypes.c_void_p
     h = k32.CreateFileW(str(p), 0x80000000, 7, None, 3, 0x20000000, None)
     k32.CloseHandle(ctypes.c_void_p(h))

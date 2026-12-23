@@ -1,13 +1,15 @@
-# VC++ 런타임(vcruntime140.dll)을 실행 파일 안에 넣어, 실행할 PC에 재배포 패키지가 없어도 되게 한다.
+# Link the VC++ runtime (vcruntime140.dll) into the executable, so that the PC it runs on does not need the redistributable.
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
 
-# 앱 이름은 여기 한 곳에서 정한다(코드와 설치 프로그램이 모두 이 값을 쓴다). 문서까지 함께 바꾸려면: py -3 tools/set_name.py <새 이름>
+# The app name is set here and nowhere else (the code and the installer both read it).
+# To change the documents as well: py -3 tools/set_name.py <new name>
 [env]
 APP_NAME = "Fermatock"
-# 데이터 폴더(%APPDATA% 아래)와 자동 실행 등록 이름.
+# Name of the data folder (under %APPDATA%) and of the autostart entry.
 APP_ID = "Fermatock"
-# 전에 쓰던 APP_ID(최근 것부터, 쉼표로). 처음 켤 때 이 폴더의 기록과 자동 실행 등록을 이어받는다(docs/14-rename.md).
+# Earlier values of APP_ID (most recent first, comma-separated). On first run the app carries over the data and the
+# autostart entry from these folders (docs/rename.md).
 APP_OLD_IDS = "Takt"
-# GitHub 저장소. 새 버전 확인과 릴리스 페이지 주소가 이 값을 쓴다(docs/13).
+# GitHub repository. The update check and the release page link use it (docs/update-notice.md).
 APP_REPO = "egowa/fermatock"

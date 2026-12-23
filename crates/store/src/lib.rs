@@ -1,14 +1,14 @@
-//! 저장 계층: SQLite 파일 하나(03 문서 1.3절, P-17, P-18).
+//! The storage layer: one SQLite file (P-17, P-18).
 //!
-//! - WAL + `synchronous=FULL`. 상태 전이는 즉시, Running 중에는 checkpoint로 저장한다.
-//! - 완료 처리(기록 추가 + 카운터 + 다음 상태)는 [`Store::commit_completion`] 한 트랜잭션이다.
-//!   `focus_records.session_id`가 유일 키라 같은 세션이 두 번 기록되지 않는다.
-//! - 열 때 `quick_check`로 손상을 확인하고, 손상됐으면 파일을 이름을 바꿔 보관한 뒤 새로 시작한다.
-//!   조용히 덮어쓰지 않는다([`OpenReport::quarantined`]로 화면에 알린다).
-//! - 새 버전이 쓴 파일(스키마 버전이 더 높음)은 건드리지 않고 거절한다.
-//! - 하루 한 번 백업 사본을 만들고 최근 3개를 남긴다([`Store::backup_if_due`]).
+//! - WAL + `synchronous=FULL`. State transitions are saved immediately; while Running the state is saved by checkpoints.
+//! - Completion (adding the record + the counter + the next state) is the single transaction [`Store::commit_completion`].
+//!   `focus_records.session_id` is a unique key, so the same session is never recorded twice.
+//! - On open, `quick_check` looks for damage; a damaged file is renamed and kept, and the app starts with a new file.
+//!   It is never silently overwritten (the interface is told through [`OpenReport::quarantined`]).
+//! - A file written by a newer version (a higher schema version) is refused and left untouched.
+//! - A backup copy is made once a day and the latest 3 are kept ([`Store::backup_if_due`]).
 //!
-//! 규칙 판단은 하지 않는다(그것은 takt-core).
+//! It makes no rule decisions (that is takt-core).
 
 pub mod schema;
 
@@ -19,19 +19,19 @@ use takt_core::{tr, FocusRecord, Mode, Settings, Status, TimerState};
 
 pub use schema::{MIGRATIONS, SCHEMA_VERSION};
 
-/// 백업을 몇 개 남기나(01 문서 5.5절).
+/// How many backups to keep (docs/behavior.md).
 pub const BACKUPS_TO_KEEP: usize = 3;
 
 #[derive(Debug)]
 pub enum StoreError {
     Sqlite(rusqlite::Error),
     Io(std::io::Error),
-    /// 이 빌드보다 새 버전이 쓴 파일. 손대지 않는다.
+    /// A file written by a version newer than this build. It is left untouched.
     TooNew {
         found: u32,
         supported: u32,
     },
-    /// 잘못된 입력(빈 제목, 없는 할 일 등).
+    /// Invalid input (an empty title, a task that does not exist, and so on).
     Invalid(String),
 }
 
@@ -67,15 +67,15 @@ impl From<std::io::Error> for StoreError {
 
 pub type Result<T> = std::result::Result<T, StoreError>;
 
-/// 열기 결과. 화면이 사용자에게 알릴 내용이 들어 있다.
+/// The result of opening. It holds what the interface should tell the user.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OpenReport {
-    /// 새 파일을 만들었다.
+    /// A new file was created.
     pub created: bool,
-    /// 마이그레이션 전 버전(마이그레이션했을 때만).
+    /// The version before migration (only when a migration ran).
     pub migrated_from: Option<u32>,
     pub version: u32,
-    /// 손상돼 격리한 원래 파일의 새 이름.
+    /// The new name of the original file that was damaged and quarantined.
     pub quarantined: Option<PathBuf>,
     pub quarantine_reason: Option<String>,
 }
@@ -89,7 +89,7 @@ pub struct Task {
     pub estimate: Option<u32>,
     pub created_at_utc: i64,
     pub done_at_utc: Option<i64>,
-    /// 이 할 일에 기록된 완료 집중 횟수와 합계(기록에서 계산).
+    /// The number and total length of the finished focus sessions recorded under this task (computed from the records).
     pub focus_count: i64,
     pub focus_ms: i64,
 }
@@ -98,7 +98,7 @@ pub struct Task {
 pub struct RecordRow {
     pub id: i64,
     pub session_id: String,
-    /// 지금 연결된 할 일. 할 일이 삭제(표시)됐으면 `None`(미할당으로 보임).
+    /// The task it is linked to now. `None` if the task is deleted (marked), so the record shows as unassigned.
     pub task_id: Option<i64>,
     pub duration_ms: i64,
     pub completed_at_utc: i64,
@@ -135,7 +135,7 @@ const K_LONG: &str = "timer.long_break_ms";
 const K_INTERVAL: &str = "timer.long_break_interval";
 const K_AUTO_BREAKS: &str = "timer.auto_start_breaks";
 const K_AUTO_FOCUS: &str = "timer.auto_start_focus";
-/// Vim 키 켜기. 1/0. 새 파일에는 0을 적는다. 값이 없으면 기본이 켜짐이던 때 만든 파일이다(D-05).
+/// Vim keys on. 1/0. New files get 0. If the value is missing, the file was made when on was the default (D-05).
 pub const K_VIM: &str = "ui.vim";
 
 pub struct Store {
@@ -144,12 +144,12 @@ pub struct Store {
 }
 
 impl Store {
-    /// 기본 마이그레이션 목록으로 연다.
+    /// Opens with the default list of migrations.
     pub fn open(path: &Path) -> Result<(Store, OpenReport)> {
         Store::open_with(path, MIGRATIONS)
     }
 
-    /// 마이그레이션 목록을 지정해 연다(테스트에서 옛 버전·실패하는 마이그레이션을 흉내 낼 때).
+    /// Opens with a given list of migrations (for tests that imitate an old version or a failing migration).
     pub fn open_with(path: &Path, migrations: &[&str]) -> Result<(Store, OpenReport)> {
         if let Some(dir) = path.parent() {
             if !dir.as_os_str().is_empty() {
@@ -158,8 +158,8 @@ impl Store {
         }
         let existed = std::fs::metadata(path).map(|m| m.len() > 0).unwrap_or(false);
         let mut report = OpenReport { created: !existed, ..Default::default() };
-        // 머리말부터 SQLite 파일이 아니면 SQLite에 넘기지 않고 바로 격리한다
-        // (SQLite가 열다가 곁의 WAL 파일을 지워 버려 증거가 사라지는 것을 막는다).
+        // If the file does not even start with the SQLite header, quarantine it right away without handing it to SQLite
+        // (this keeps SQLite from deleting the WAL file next to it while opening, which would destroy the evidence).
         let attempt = if existed && !has_sqlite_header(path)? {
             Err(OpenFail::Corrupt(pick("SQLite 파일 머리말이 아님", "not an SQLite file").into()))
         } else {
@@ -193,11 +193,11 @@ impl Store {
         }
     }
 
-    /// 성공하면 (Store, 마이그레이션 전 버전).
+    /// On success: (Store, the version before migration).
     fn try_open(path: &Path, migrations: &[&str]) -> std::result::Result<(Store, Option<u32>), OpenFail> {
         let mut conn = Connection::open(path)?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
-        // 헤더를 읽게 해 "데이터베이스가 아님"을 여기서 잡는다.
+        // Make SQLite read the header so that "not a database" is caught here.
         let version: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
         let supported = migrations.len() as u32;
         if version > supported {
@@ -220,7 +220,7 @@ impl Store {
         Ok((Store { conn, path: path.to_path_buf() }, from))
     }
 
-    /// 다른 연결이 쓰기를 잡고 있을 때 기다리는 시간(기본 5초).
+    /// How long to wait while another connection holds the write lock (5 seconds by default).
     pub fn set_busy_timeout(&self, ms: u64) -> Result<()> {
         Ok(self.conn.busy_timeout(std::time::Duration::from_millis(ms))?)
     }
@@ -233,17 +233,17 @@ impl Store {
         Ok(self.conn.pragma_query_value(None, "user_version", |r| r.get(0))?)
     }
 
-    /// `PRAGMA integrity_check` 결과(정상이면 "ok").
+    /// The result of `PRAGMA integrity_check` ("ok" when sound).
     pub fn integrity_check(&self) -> Result<String> {
         Ok(self.conn.query_row("PRAGMA integrity_check", [], |r| r.get(0))?)
     }
 
-    /// 시험·진단용 읽기 전용 접근.
+    /// Read-only access for tests and diagnostics.
     pub fn conn(&self) -> &Connection {
         &self.conn
     }
 
-    // ---------------- 설정 ----------------
+    // ---------------- Settings ----------------
 
     pub fn get_setting(&self, key: &str) -> Result<Option<String>> {
         Ok(self.conn.query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0)).optional()?)
@@ -257,7 +257,8 @@ impl Store {
         Ok(())
     }
 
-    /// 타이머 설정. 없거나 읽을 수 없는 값은 기본값으로 채운다. 값이 말이 안 되면 전체를 기본값으로.
+    /// The timer settings. Missing or unreadable values are filled with the defaults. If the values make no sense, all of
+    /// them fall back to the defaults.
     pub fn load_settings(&self) -> Result<Settings> {
         let d = Settings::default();
         let int = |k: &str, def: i64| -> Result<i64> { Ok(self.get_setting(k)?.and_then(|v| v.parse().ok()).unwrap_or(def)) };
@@ -279,7 +280,7 @@ impl Store {
         Ok(if s.is_sane() { s } else { d })
     }
 
-    /// 타이머 설정을 한 트랜잭션으로 저장한다. 검증은 core가 한다(개발용 초 단위 값도 저장할 수 있다).
+    /// Saves the timer settings in one transaction. Validation is done by core (development values in seconds can be saved too).
     pub fn save_settings(&mut self, s: &Settings) -> Result<()> {
         let tx = self.conn.transaction()?;
         for (k, v) in [
@@ -299,9 +300,9 @@ impl Store {
         Ok(())
     }
 
-    // ---------------- 타이머 상태 ----------------
+    // ---------------- Timer state ----------------
 
-    /// 저장된 타이머 상태. 복원 규칙(Running → Paused 등)은 `TimerState::restore`가 맡는다.
+    /// The saved timer state. The restore rules (Running → Paused and so on) are handled by `TimerState::restore`.
     pub fn load_timer(&self) -> Result<Option<TimerState>> {
         let row = self
             .conn
@@ -349,7 +350,7 @@ impl Store {
         }))
     }
 
-    /// 상태 전이와 checkpoint. `state`는 `TimerState::checkpoint_view`로 만든 값을 넘긴다.
+    /// State transitions and checkpoints. Pass a `state` made with `TimerState::checkpoint_view`.
     pub fn save_timer(&mut self, state: &TimerState) -> Result<()> {
         let tx = self.conn.transaction()?;
         upsert_timer(&tx, state)?;
@@ -357,9 +358,10 @@ impl Store {
         Ok(())
     }
 
-    /// 완료 트랜잭션: 기록 추가 + 다음 상태(카운터 포함)를 한 번에 커밋한다(01 문서 2.2절).
-    /// 같은 세션 ID의 기록이 이미 있으면 그 기록은 건너뛴다. 새로 넣은 기록 수를 돌려준다.
-    /// 기록할 할 일이 그사이 삭제되거나 완료 처리됐으면 미할당으로 넣는다(D-02 규칙 4의 이중 안전장치).
+    /// The completion transaction: commits the new records and the next state (including the counter) together (docs/behavior.md).
+    /// A record whose session ID already exists is skipped. Returns the number of records newly inserted.
+    /// If the task to record under was deleted or marked completed in the meantime, the record is inserted as unassigned
+    /// (a second safeguard for D-02 rule 4).
     pub fn commit_completion(&mut self, records: &[FocusRecord], state: &TimerState) -> Result<usize> {
         let tx = self.conn.transaction()?;
         let mut inserted = 0;
@@ -375,7 +377,7 @@ impl Store {
         Ok(inserted)
     }
 
-    // ---------------- 할 일 ----------------
+    // ---------------- Tasks ----------------
 
     pub fn add_task(&mut self, title: &str, estimate: Option<u32>, now_utc: i64) -> Result<i64> {
         let title = clean_title(title)?;
@@ -404,7 +406,8 @@ impl Store {
         )
     }
 
-    /// 완료·미완료 전환. 완료로 바꾸면 화면 쪽에서 `Action::TaskUnavailable`도 보내야 한다(takt-service가 한다).
+    /// Toggles completed / not completed. When a task becomes completed, `Action::TaskUnavailable` must be sent as well
+    /// (takt-service does that).
     pub fn set_task_done(&self, id: i64, done: bool, now_utc: i64) -> Result<()> {
         self.one_row(
             self.conn.execute(
@@ -415,7 +418,7 @@ impl Store {
         )
     }
 
-    /// 삭제 표시(실행 취소 가능). 기록은 그대로 두되 미할당으로 보인다(01 문서 5.3절).
+    /// Marks a task deleted (can be undone). Its records are kept but show as unassigned (docs/behavior.md).
     pub fn delete_task(&self, id: i64, now_utc: i64) -> Result<()> {
         self.one_row(
             self.conn.execute("UPDATE tasks SET deleted_at_utc = ?2 WHERE id = ?1 AND deleted_at_utc IS NULL", params![id, now_utc])?,
@@ -423,12 +426,12 @@ impl Store {
         )
     }
 
-    /// 삭제 실행 취소: 기록 연결도 되살아난다.
+    /// Undoes a deletion: the links from its records come back too.
     pub fn restore_task(&self, id: i64) -> Result<()> {
         self.one_row(self.conn.execute("UPDATE tasks SET deleted_at_utc = NULL WHERE id = ?1 AND deleted_at_utc IS NOT NULL", [id])?, id)
     }
 
-    /// 삭제 표시가 `before_utc`보다 오래된 할 일을 실제로 지운다. 기록의 연결은 끊긴다(미할당으로 남음).
+    /// Really deletes tasks whose deletion mark is older than `before_utc`. The links from records are cut (they stay as unassigned).
     pub fn purge_deleted_tasks(&mut self, before_utc: i64) -> Result<usize> {
         let tx = self.conn.transaction()?;
         tx.execute(
@@ -441,7 +444,7 @@ impl Store {
         Ok(n)
     }
 
-    /// 순서 변경: 삭제되지 않은 할 일 가운데 `to_index`(0부터) 자리로 옮긴다.
+    /// Reorders: moves the task to position `to_index` (from 0) among the tasks that are not deleted.
     pub fn move_task(&mut self, id: i64, to_index: usize) -> Result<()> {
         let tx = self.conn.transaction()?;
         let mut ids: Vec<i64> = {
@@ -461,7 +464,7 @@ impl Store {
         Ok(())
     }
 
-    /// 삭제되지 않은 할 일 목록(순서대로). 완료한 것은 `include_done`일 때만(AC-13: 기본 숨김).
+    /// The tasks that are not deleted, in order. Completed ones only with `include_done` (hidden by default).
     pub fn list_tasks(&self, include_done: bool) -> Result<Vec<Task>> {
         let mut st = self.conn.prepare(
             "SELECT t.id, t.title, t.done, t.position, t.estimate, t.created_at_utc, t.done_at_utc,
@@ -490,7 +493,7 @@ impl Store {
         Ok(rows)
     }
 
-    /// 이번 세션을 기록할 할 일로 고를 수 있는지(있고, 삭제되지 않았고, 완료되지 않음).
+    /// Whether the task can be selected to record this session under (it exists, is not deleted, and is not completed).
     pub fn task_is_selectable(&self, id: i64) -> Result<bool> {
         Ok(self
             .conn
@@ -499,9 +502,9 @@ impl Store {
             .is_some())
     }
 
-    // ---------------- 완료 기록 ----------------
+    // ---------------- Session records ----------------
 
-    /// 기록 목록(최근순). `unassigned_only`이면 미할당만(01 문서 5.1절의 기본 필터).
+    /// The records, most recent first. With `unassigned_only`, only the unassigned ones (the default filter in docs/behavior.md).
     pub fn list_records(&self, unassigned_only: bool, limit: usize) -> Result<Vec<RecordRow>> {
         let mut st = self.conn.prepare(
             "SELECT r.id, r.session_id,
@@ -528,7 +531,7 @@ impl Store {
         Ok(rows)
     }
 
-    /// 사후 할당·변경·해제(`None`). 순환 카운터와 무관하다(C6).
+    /// Assigns, reassigns or unassigns (`None`) afterwards. It has nothing to do with the cycle counter (C6).
     pub fn assign_record(&self, record_id: i64, task: Option<i64>) -> Result<()> {
         if let Some(t) = task {
             let ok =
@@ -544,7 +547,7 @@ impl Store {
         )
     }
 
-    /// 기록 삭제 표시(D-09, 실행 취소 가능).
+    /// Marks a record deleted (D-09, can be undone).
     pub fn delete_record(&self, record_id: i64, now_utc: i64) -> Result<()> {
         self.one_row(
             self.conn.execute(
@@ -563,22 +566,22 @@ impl Store {
         )
     }
 
-    /// 삭제 표시가 오래된 기록을 실제로 지운다. 세션 ID도 함께 사라지지만 그 세션은 이미 끝났으므로
-    /// 다시 기록될 일이 없다.
+    /// Really deletes records whose deletion mark is old. The session ID goes with them, but that session has already ended,
+    /// so it cannot be recorded again.
     pub fn purge_deleted_records(&self, before_utc: i64) -> Result<usize> {
         Ok(self.conn.execute("DELETE FROM focus_records WHERE deleted_at_utc IS NOT NULL AND deleted_at_utc < ?1", [before_utc])?)
     }
 
-    /// 삭제 표시되지 않은 기록 수.
+    /// The number of records not marked deleted.
     pub fn record_count(&self) -> Result<i64> {
         Ok(self.conn.query_row("SELECT COUNT(*) FROM focus_records WHERE deleted_at_utc IS NULL", [], |r| r.get(0))?)
     }
 
-    // ---------------- 백업 ----------------
+    // ---------------- Backup ----------------
 
-    /// 오늘(`today`, 현지 날짜 `YYYY-MM-DD`) 백업이 없으면 `dir/takt-YYYY-MM-DD.db`를 만들고 오래된 것을 지워
-    /// 최근 `keep`개만 남긴다. 만들었으면 그 경로. 사본은 임시 이름으로 만든 뒤 이름을 바꿔, 반쯤 쓰인
-    /// 백업이 남지 않게 한다.
+    /// If there is no backup for today (`today`, the local date as `YYYY-MM-DD`), creates `dir/takt-YYYY-MM-DD.db` and deletes
+    /// old ones so that only the latest `keep` remain. Returns the path if one was made. The copy is written under a temporary
+    /// name and then renamed, so that no half-written backup is left behind.
     pub fn backup_if_due(&self, dir: &Path, today: &str, keep: usize) -> Result<Option<PathBuf>> {
         let valid =
             today.len() == 10 && today.chars().enumerate().all(|(i, c)| if i == 4 || i == 7 { c == '-' } else { c.is_ascii_digit() });
@@ -618,7 +621,7 @@ impl Store {
     }
 }
 
-/// `:timer`로 정해 둔 다음 집중 한 번의 길이(ms). 없으면 줄이 없다(6단계).
+/// The length (ms) of the next focus session only, set with `:timer`. There is no row when it is not set.
 const K_NEXT_FOCUS: &str = "timer.next_focus_ms";
 
 fn upsert_timer(conn: &Connection, s: &TimerState) -> Result<()> {
@@ -646,7 +649,8 @@ fn upsert_timer(conn: &Connection, s: &TimerState) -> Result<()> {
             wall_now_ms(),
         ],
     )?;
-    // 스키마를 올리지 않고(5단계 실행 파일로도 계속 열리게) settings 표에 둔다. 상태와 같은 트랜잭션이다.
+    // Kept in the settings table without raising the schema version (so that an older executable can still open the file).
+    // It is in the same transaction as the state.
     match s.next_focus_ms {
         Some(ms) => conn.execute(
             "INSERT INTO settings(key, value) VALUES(?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -675,8 +679,9 @@ fn check_estimate(e: Option<u32>) -> Result<()> {
     }
 }
 
-/// GitHub 릴리스 답(JSON)에서 태그, 미리보기판인지, 초안인지. 하나라도 없거나 종류가 다르거나 JSON이 깨졌으면 `None`.
-/// JSON 라이브러리를 더하지 않고 이미 들어 있는 SQLite의 해석기를 쓴다.
+/// From a GitHub release response (JSON): the tag, whether it is a prerelease, and whether it is a draft. `None` if any of
+/// them is missing or of another type, or if the JSON is broken.
+/// No JSON library is added; the parser of SQLite, which is already included, is used.
 pub fn read_release(json: &str) -> Option<(String, bool, bool)> {
     const T: [&str; 3] = ["$.tag_name", "$.prerelease", "$.draft"];
     let c = Connection::open_in_memory().ok()?;
@@ -708,7 +713,7 @@ fn has_sqlite_header(path: &Path) -> Result<bool> {
     Ok(n == 16 && &buf == b"SQLite format 3\0")
 }
 
-/// 손상된 파일을 `<이름>.corrupt-<UTC ms>.db`로 옮긴다(WAL·SHM 파일도 함께). 새 이름을 돌려준다.
+/// Moves a damaged file to `<name>.corrupt-<UTC ms>.db` (together with its WAL and SHM files). Returns the new name.
 fn quarantine(path: &Path) -> Result<PathBuf> {
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("takt");
     let mut moved = path.with_file_name(format!("{}.corrupt-{}.db", stem, wall_now_ms()));

@@ -1,6 +1,7 @@
-; 설치 화면의 중국어 번체(대만) 문구. 이 앱을 위해 직접 옮긴 것이다(Inno Setup에 들어 있는 번역이 아니다).
-; setup.iss가 compiler:Default.isl 뒤에 읽는다. 우리 설치 프로그램이 쓰지 않는 화면(암호, 사용권 계약, 폴더 고르기, 내려받기 등)의
-; 문구는 옮기지 않았고 영어로 남는다. 그런 화면을 켜면 여기에 더한다.
+; Traditional Chinese (Taiwan) messages for the installer. Translated for this app (not a translation that ships with Inno Setup).
+; setup.iss loads this after compiler:Default.isl. Messages of pages this installer does not show (password, license
+; agreement, folder selection, download and so on) are not translated and stay in English.
+; If such a page is turned on, add its messages here.
 
 [LangOptions]
 LanguageName=繁體中文

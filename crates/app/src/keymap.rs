@@ -1,28 +1,30 @@
-//! 키맵(5-1~5-3): 표준 키와 Vim 키를 한 표([`BINDINGS`])에 둔다. 키 처리와 키 도움말 화면이 모두 이 표를
-//! 읽는다(5-3의 검증: "키맵 표와 화면이 같은 자료에서 나오는지").
+//! Keymap: standard keys and Vim keys live in one table ([`BINDINGS`]). Key handling and the keyboard shortcuts screen both read
+//! this table (the requirement is that the keymap table and the screen come from the same data).
 //!
-//! - 키 하나는 [`KeyInput`](화면이 준 글자 + 수식키 + 물리 키) → [`chord`] 문자열("Ctrl+R", "j", "Shift+J")로 바꾼다.
-//! - Normal 상태(입력 칸 밖)에서만 쓴다. 입력 칸에서는 화면이 Esc 말고는 넘기지 않는다(AC-16).
-//! - 한글 입력 상태 대응(P-08): 물리 키를 먼저 본다. 물리 키를 모를 때 두벌식 자모가 들어오면 같은 자리의
-//!   영문 키로 바꾼다(ㅓ → j). 입력 칸 밖에서는 입력기가 꺼져 영문이 들어오는 것이 보통이다(04 문서 6절).
-//! - 두 글자 키(`dd`, `gg`)는 1초 안에 이어 눌러야 한다(01 문서 1.5절).
-//! - 결정과 바꾼 이유: decisions.md P-10, docs/07-stage5-keyboard-sound-theme.md 2절. 지금의 키 배치는 docs/15-keyboard-only.md.
+//! - One key goes from [`KeyInput`] (the text the UI gave + modifiers + physical key) to a [`chord`] string ("Ctrl+R", "j", "Shift+J").
+//! - Used only in Normal state (outside text fields). Inside a text field the UI passes on nothing but Esc.
+//! - Korean IME on (P-08): the physical key is checked first. When the physical key is unknown and a two-set (Dubeolsik) jamo
+//!   arrives, it becomes the Latin key in the same position (ㅓ → j). Outside text fields the IME is normally off and Latin letters arrive.
+//! - Two-character keys (`dd`, `gg`) must be pressed one after the other within 1 second (docs/behavior.md).
+//! - The decision and the reasons for the changes: P-10 in docs/decisions.md. The current key layout: docs/keyboard.md.
 
 use takt_core::lang::{msg, pick, Msg};
 
-/// 키로 하는 동작. 화면 동작(Cmd)으로 바꾸는 일은 controller가 한다.
-/// 같은 키라도 화면에 따라 하는 일이 다르다(위아래는 그 화면의 항목, 좌우는 영역 또는 값): 그 구분은 controller가 한다.
+/// An action done with a key. Turning it into a UI action (Cmd) is the controller's job.
+/// The same key does different things on different screens (up/down: the items of that screen, left/right: areas or a value);
+/// the controller tells them apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum KeyAction {
     Toggle,
     Reset,
-    /// 모드 고르기: 집중, 짧은 휴식, 긴 휴식.
+    /// Choose the mode: focus, short break, long break.
     ModeFocus,
     ModeShort,
     ModeLong,
     LengthDown,
     LengthUp,
-    /// 영역 사이 이동(할 일 · 미할당 · 전체 기록). 설정에서는 값 줄이기·늘리기, 확인 질문에서는 단추 옮기기.
+    /// Move between areas (tasks · unassigned · all history). In Settings: decrease or increase the value. In a confirmation prompt:
+    /// move between the buttons.
     AreaPrev,
     AreaNext,
     CursorUp,
@@ -32,7 +34,7 @@ pub enum KeyAction {
     Select,
     AddTask,
     EditTask,
-    /// 커서 줄 지우기(할 일, 기록).
+    /// Delete the row under the cursor (task, record).
     DeleteTask,
     ToggleDone,
     MoveUp,
@@ -40,15 +42,15 @@ pub enum KeyAction {
     Undo,
     Records,
     Settings,
-    /// 플로팅 타이머 켜고 끄기(6-1).
+    /// Turn the floating timer on or off.
     Float,
-    /// 명령어 팔레트(6-2).
+    /// Command palette.
     Palette,
     Help,
     Escape,
 }
 
-/// 도움말 화면의 묶음.
+/// Groups on the keyboard shortcuts screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
     Timer,
@@ -58,7 +60,7 @@ pub enum Group {
     Settings,
     Confirm,
     Screen,
-    /// 입력 칸 안이나 단추 위에서(표에만 보이고 이 모듈이 처리하지 않는 키).
+    /// Inside a text field or on a button (keys that only appear in the table; this module does not handle them).
     Typing,
 }
 
@@ -77,11 +79,13 @@ impl Group {
     }
 }
 
-/// 키 하나의 정의. `action`이 없으면 도움말에만 보인다(그 화면에서만 뜻이 다른 키, 입력 칸·단추가 직접 처리하는 키).
+/// Definition of one key. Without an `action` it only appears in the help (a key that means something else on that screen only, or a
+/// key that text fields and buttons handle themselves).
 #[derive(Clone, Copy, Debug)]
 pub struct Binding {
     pub action: Option<KeyAction>,
-    /// 도움말에서 뒤의 줄들과 한 줄로 합칠 때의 이름("항목 이동 (아래 / 위)")과 합칠 줄 수. 키는 " / "로 잇는다.
+    /// For a row that the help merges with the rows after it into one: the label ("Move between items (down / up)") and the number
+    /// of rows to merge. The keys are joined with " / ".
     pub merged: Option<(Msg, usize)>,
     pub group: Group,
     pub label: Msg,
@@ -99,12 +103,12 @@ const fn b(
     Binding { action: Some(action), merged: None, group, label, standard, vim }
 }
 
-/// 다음 줄과 한 줄로.
+/// Merge with the next row.
 const fn pair(first: Binding, label: Msg) -> Binding {
     Binding { merged: Some((label, 1)), ..first }
 }
 
-/// 다음 두 줄과 한 줄로.
+/// Merge with the next two rows.
 const fn triple(first: Binding, label: Msg) -> Binding {
     Binding { merged: Some((label, 2)), ..first }
 }
@@ -113,8 +117,9 @@ const fn info(group: Group, label: Msg, standard: &'static [&'static str], vim: 
     Binding { action: None, merged: None, group, label, standard, vim }
 }
 
-/// 키맵 표. 표준 키는 Vim을 켜도 그대로 동작한다(D-05).
-/// 규칙은 하나다: 좌우는 영역 사이, 위아래는 영역 안의 항목, Enter는 고른 것 실행, Esc는 닫기(docs/15-keyboard-only.md).
+/// The keymap table. Standard keys keep working when Vim keys are on (D-05).
+/// There is one rule: left/right move between areas, up/down between the items of an area, Enter runs the selected item, Esc closes
+/// (docs/keyboard.md).
 pub const BINDINGS: &[Binding] = &[
     b(KeyAction::Toggle, Group::Timer, msg("시작 · 일시정지 · 재개", "Start, pause, resume"), &["Space"], &["Space"]),
     b(KeyAction::Reset, Group::Timer, msg("초기화 (집중 중이면 확인)", "Reset (asks first during a focus)"), &["Ctrl+R"], &["r"]),
@@ -157,19 +162,19 @@ pub const BINDINGS: &[Binding] = &[
     info(Group::Typing, msg("입력 칸 나가기 (Vim은 저장)", "Leave the field (Vim: save)"), &["Esc"], &["Esc"]),
 ];
 
-/// 화면이 준 키 하나.
+/// One key from the UI.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KeyInput {
-    /// Slint `KeyEvent.text`(특수 키는 Slint의 사적 사용 영역 글자).
+    /// Slint `KeyEvent.text` (special keys are characters in Slint's private use area).
     pub text: String,
     pub ctrl: bool,
     pub alt: bool,
     pub shift: bool,
-    /// 물리 키 자리의 영문 글자(winit `KeyCode::KeyA`..`KeyZ`). 모르면 `None`.
+    /// Latin letter at the position of the physical key (winit `KeyCode::KeyA`..`KeyZ`). `None` when unknown.
     pub physical: Option<char>,
 }
 
-/// 두벌식 자판에서 자모 → 같은 자리 영문 키(소문자). 쌍자음·ㅒ·ㅖ는 Shift 자리.
+/// Jamo on a two-set (Dubeolsik) keyboard → the Latin key in the same position (lowercase). Double consonants, ㅒ and ㅖ are Shift positions.
 pub fn jamo_to_latin(c: char) -> Option<(char, bool)> {
     const MAP: &[(char, char, bool)] = &[
         ('ㅂ', 'q', false),
@@ -209,12 +214,12 @@ pub fn jamo_to_latin(c: char) -> Option<(char, bool)> {
     MAP.iter().find(|(j, _, _)| *j == c).map(|(_, l, s)| (*l, *s))
 }
 
-/// 키 하나 → 표에 쓰는 이름. 수식키만 눌렀거나 모르는 키면 `None`.
+/// One key → the name used in the table. `None` when only a modifier was pressed or the key is unknown.
 pub fn chord(k: &KeyInput) -> Option<String> {
     let mut chars = k.text.chars();
     let c = chars.next()?;
     if chars.next().is_some() {
-        return None; // 여러 글자(입력기 확정 등)는 단축키가 아니다
+        return None; // several characters (an IME commit, for example) are not a shortcut
     }
     let named = match c {
         ' ' => Some("Space"),
@@ -249,9 +254,9 @@ pub fn chord(k: &KeyInput) -> Option<String> {
     }
     let physical = k.physical.filter(|p| p.is_ascii_lowercase());
     if physical.is_none() && (('\u{0}'..='\u{1f}').contains(&c) || ('\u{F700}'..='\u{F8FF}').contains(&c)) {
-        return None; // 수식키, 그 밖의 특수 키
+        return None; // modifiers and other special keys
     }
-    // 글자 키: 물리 키 → 두벌식 자모 → 글자 그대로
+    // Letter keys: physical key → two-set jamo → the character as it is
     let letter = physical.map(|p| (p, false)).or_else(|| jamo_to_latin(c)).or_else(|| {
         let l = c.to_ascii_lowercase();
         l.is_ascii_lowercase().then_some((l, c.is_ascii_uppercase()))
@@ -266,7 +271,7 @@ pub fn chord(k: &KeyInput) -> Option<String> {
         }
         return Some(if shift { format!("Shift+{}", l.to_ascii_uppercase()) } else { l.to_string() });
     }
-    // 기호: 나온 글자 그대로("?", ",", "+"). '='는 Shift 없이 누른 '+' 자리로 본다.
+    // Symbols: the character as it came ("?", ",", "+"). '=' counts as the '+' key pressed without Shift.
     let sym = match c {
         '=' => '+',
         '_' => '-',
@@ -275,17 +280,17 @@ pub fn chord(k: &KeyInput) -> Option<String> {
     Some(format!("{}{}", prefix, sym))
 }
 
-/// 키 하나를 처리한 결과.
+/// Result of handling one key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Press {
     Action(KeyAction),
-    /// 두 글자 키의 첫 글자(`d`, `g`)를 받아 두었다. 화면은 키를 받은 것으로 처리한다.
+    /// The first character of a two-character key (`d`, `g`) was stored. The UI treats the key as handled.
     Pending,
-    /// 이 키는 쓰지 않는다(화면이 다른 곳으로 넘긴다: Tab 이동 등).
+    /// This key is not used (the UI passes it on elsewhere: Tab navigation, for example).
     Unhandled,
 }
 
-/// 두 글자 키를 이어 받는 시간.
+/// How long the second press of a two-character key may take.
 pub const SEQUENCE_MS: i64 = 1000;
 
 #[derive(Clone, Debug, Default)]
@@ -298,12 +303,12 @@ impl Keymap {
         Keymap::default()
     }
 
-    /// 받아 둔 첫 글자를 버린다(창이 포커스를 잃거나 입력 칸에 들어갈 때).
+    /// Drops the stored first character (when the window loses keyboard focus or a text field is entered).
     pub fn clear(&mut self) {
         self.pending = None;
     }
 
-    /// Normal 상태의 키 하나. `vim`이 꺼져 있으면 표준 키만 본다.
+    /// One key in Normal state. With `vim` off, only the standard keys are checked.
     pub fn press(&mut self, chord: &str, vim: bool, now_ms: i64) -> Press {
         let pending = self.pending.take();
         if vim {
@@ -327,12 +332,12 @@ impl Keymap {
     }
 }
 
-/// 두 글자 키의 첫 글자인지(`dd`의 `d`, `gg`의 `g`).
+/// Whether this is the first character of a two-character key (the `d` of `dd`, the `g` of `gg`).
 fn is_sequence_start(chord: &str) -> bool {
     BINDINGS.iter().flat_map(|b| b.vim.iter()).any(|k| k.chars().count() == 2 && k.starts_with(chord) && chord.chars().count() == 1)
 }
 
-/// 표에서 찾기. 표준 키를 먼저 본다.
+/// Look up in the table. Standard keys are checked first.
 pub fn lookup(chord: &str, vim: bool) -> Option<KeyAction> {
     let found = |keys: &[&str]| keys.contains(&chord);
     BINDINGS.iter().filter(|b| b.action.is_some()).find(|b| found(b.standard)).and_then(|b| b.action).or_else(|| {
@@ -344,17 +349,17 @@ pub fn lookup(chord: &str, vim: bool) -> Option<KeyAction> {
     })
 }
 
-/// 키 도움말 한 줄.
+/// One row of the key help.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HelpRow {
-    /// 묶음의 첫 줄에만 묶음 이름.
+    /// The group name, on the first row of a group only.
     pub group: String,
     pub label: String,
     pub standard: String,
     pub vim: String,
 }
 
-/// 키 도움말 화면의 줄들(이 모듈의 표에서 만든다).
+/// Rows of the keyboard shortcuts screen (built from this module's table).
 pub fn help_rows() -> Vec<HelpRow> {
     let mut rows = Vec::new();
     let mut last: Option<Group> = None;
@@ -391,14 +396,14 @@ pub fn help_rows() -> Vec<HelpRow> {
     rows
 }
 
-/// 표의 충돌 검사: 같은 키가 두 동작에 묶여 있으면 그 키들을 돌려준다(시험에서 비어 있어야 한다).
+/// Conflict check of the table: returns the keys that are bound to two actions (must be empty in the tests).
 pub fn conflicts() -> Vec<String> {
     let mut out = Vec::new();
     let acts: Vec<&Binding> = BINDINGS.iter().filter(|b| b.action.is_some()).collect();
     for (i, a) in acts.iter().enumerate() {
         for b2 in &acts[i + 1..] {
             for k in a.standard.iter().chain(a.vim.iter()) {
-                // 표준 키는 Vim을 켜도 동작하므로 표준·Vim 사이도 겹치면 안 된다.
+                // Standard keys work with Vim keys on too, so a standard key and a Vim key must not collide either.
                 if b2.standard.contains(k) || b2.vim.contains(k) {
                     out.push(format!("{} ({:?} / {:?})", k, a.action, b2.action));
                 }

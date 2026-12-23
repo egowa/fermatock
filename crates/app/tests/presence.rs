@@ -1,5 +1,5 @@
-//! Discord에 보일 내용: 타이머의 모든 상태에서 틀린 시간이 남지 않는지, 보내지 않아야 할 것이 섞이지 않는지.
-//! 언어마다의 문구는 language.rs가 본다.
+//! What Discord shows: no wrong time is left behind in any state of the timer, and nothing that must not be sent gets in.
+//! The strings of each language are checked by language.rs.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -11,7 +11,7 @@ use takt_platform::LocalTime;
 use takt_service::{ManualClock, Options};
 
 const MIN: i64 = 60_000;
-/// 2026-12-22 03:00 UTC(초)
+/// 2026-12-22 03:00 UTC (seconds)
 const T0: i64 = 1_797_908_400;
 
 struct T {
@@ -21,7 +21,7 @@ struct T {
 }
 
 impl T {
-    /// Discord 표시를 켠 새 앱.
+    /// A new app with Discord status turned on.
     fn on() -> T {
         static N: AtomicU32 = AtomicU32::new(0);
         let dir = std::env::temp_dir().join(format!("takt-presence-test-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
@@ -56,20 +56,20 @@ fn off_by_default_and_remembered() {
     t.c.handle(Cmd::Toggle);
     assert!(t.c.activity().is_some());
     t.c.handle(Cmd::SetDiscord(false));
-    assert_eq!(t.c.activity(), None, "끄면 없음");
+    assert_eq!(t.c.activity(), None, "nothing when turned off");
     t.c.handle(Cmd::SetDiscord(true));
     let open = |p: &str| Controller::open(&t.dir.join(p), t.clock.clone(), Options::default(), |_| LocalTime::default()).unwrap();
-    assert!(!open("new.db").prefs().discord_on, "처음에는 꺼짐");
-    assert!(open("takt.db").prefs().discord_on, "켠 것은 기억");
+    assert!(!open("new.db").prefs().discord_on, "off at first");
+    assert!(open("takt.db").prefs().discord_on, "turning it on is remembered");
 }
 
 #[test]
 fn follows_start_pause_resume_and_reset() {
     let mut t = T::on();
-    assert_eq!(t.shown(), None, "준비 상태");
+    assert_eq!(t.shown(), None, "ready");
     t.c.handle(Cmd::Toggle);
     t.check("집중 중", "4회 중 0회 완료", Some(25 * 60));
-    // 시간이 흘러도 끝나는 시각은 그대로(다시 보낼 것이 없다)
+    // The end time stays the same as time passes (there is nothing to send again)
     let first = t.c.activity().unwrap();
     for _ in 0..90 {
         t.pass(997);
@@ -79,10 +79,10 @@ fn follows_start_pause_resume_and_reset() {
     t.check("집중 일시정지", "4회 중 0회 완료", None);
     t.pass(10 * MIN);
     t.check("집중 일시정지", "4회 중 0회 완료", None);
-    // 멈춘 만큼 끝나는 시각이 밀린다
+    // The end time moves back by the length of the pause
     t.c.handle(Cmd::Toggle);
     t.check("집중 중", "4회 중 0회 완료", Some(35 * 60));
-    // 초기화(확인 질문에 답하기 전까지는 계속 진행 중)
+    // Reset (still running until the confirmation prompt is answered)
     t.c.handle(Cmd::Reset);
     assert!(t.shown().is_some());
     t.c.handle(Cmd::ConfirmYes);
@@ -98,7 +98,7 @@ fn done_count_matches_the_screen() {
     let mut end = 0;
     let same = |t: &mut T, name: &str, n: u32, end: Option<i64>| {
         t.check(name, &format!("4회 중 {}회 완료", n), end);
-        assert_eq!(t.c.view().cycle, format!("{} / 4", n), "앱 화면과 같은 수");
+        assert_eq!(t.c.view().cycle, format!("{} / 4", n), "the same count as the app shows");
     };
     for n in 1..=4 {
         end += 25 * 60;
@@ -109,13 +109,14 @@ fn done_count_matches_the_screen() {
         same(&mut t, name, n, Some(end));
         t.pass(len * MIN);
     }
-    // 긴 휴식을 마치면 새 순환
+    // A new cycle once the long break ends
     same(&mut t, "집중 중", 0, Some(end + 25 * 60));
     t.pass(25 * MIN);
     t.pass(5 * MIN);
     end += 55 * 60;
     same(&mut t, "집중 중", 1, Some(end));
-    // 집중을 버리고 휴식으로 건너뛰면 준비 상태: 앞의 시간이 남지 않고, 마친 수는 그대로다
+    // Discarding the focus session and skipping to a break gives the ready state: the earlier time is not left behind, and the
+    // finished count stays as it is
     t.c.handle(Cmd::SwitchMode(Mode::LongBreak));
     t.c.handle(Cmd::ConfirmYes);
     assert_eq!(t.shown(), None);
@@ -145,11 +146,11 @@ fn sleep_and_clock_change_leave_no_wrong_time() {
     t.check("집중 일시정지", "4회 중 0회 완료", None);
     t.c.handle(Cmd::Toggle);
     t.check("집중 중", "4회 중 0회 완료", Some(85 * 60));
-    // 통지 없이 잠든 경우: 깨어나 처음 확인할 때 일시정지
+    // Sleep without a notification: paused at the first check after waking up
     t.clock.sleep(10 * MIN);
     t.c.tick();
     t.check("집중 일시정지", "4회 중 0회 완료", None);
-    // PC 시각을 1시간 앞으로 맞추면 끝나는 시각도 따라간다
+    // Setting the PC clock 1 hour ahead moves the end time with it
     t.c.handle(Cmd::Toggle);
     let before = t.c.activity().unwrap();
     let now = t.clock.get();
@@ -172,7 +173,7 @@ fn task_names_never_leave_the_app() {
         r#"{{"cmd":"SET_ACTIVITY","nonce":"1","args":{{"pid":1,"activity":{{"details":"집중 중","state":"4회 중 0회 완료","timestamps":{{"end":{}}}}}}}}}"#,
         T0 + 25 * 60
     );
-    assert_eq!(sent, expect, "보내는 것은 이것이 전부");
+    assert_eq!(sent, expect, "this is all that is sent");
 }
 
 #[test]
@@ -186,9 +187,9 @@ fn needs_an_id_and_test_runs_stay_away_from_the_real_discord() {
     };
     let get = |other, id, pipe| config(other, env(id, pipe)).map(|c| (c.app_id, c.pipe));
     assert_eq!(get(false, None, None), Some((DISCORD_APP_ID.into(), PIPE_PREFIX.into())));
-    assert_eq!(get(true, None, None), None, "다른 데이터 폴더로 도는 시험·시연");
+    assert_eq!(get(true, None, None), None, "a test or demo run with another data folder");
     assert_eq!(get(true, None, Some("")), None);
     assert_eq!(get(true, Some("12"), Some("fake-")), Some(("12".into(), "fake-".into())));
-    assert_eq!(get(false, Some(""), None), None, "ID가 없으면 기능도 없다");
+    assert_eq!(get(false, Some(""), None), None, "no ID, no feature");
     assert_eq!(get(false, Some("abc"), Some("fake-")), None);
 }

@@ -1,32 +1,36 @@
-//! Discord 활동 상태(Rich Presence): 이 PC에 켜져 있는 Discord 앱에 이름 붙은 파이프로 상태를 건넨다(docs/12).
+//! Discord status (Rich Presence): hands the status to the Discord app running on this PC over a named pipe
+//! (see docs/discord-presence.md).
 //!
-//! - Discord 공식 문서의 "RPC over IPC": `\\.\pipe\discord-ipc-0`~`9` 중 하나를 열고, 머리말 8바이트(종류, 길이: 32비트
-//!   little endian)와 JSON을 주고받는다. 인사(HANDSHAKE)에 답이 오면 `SET_ACTIVITY`를 보낸다. 앱은 소켓을 열지 않는다.
-//! - 쓰는 동안에만 스레드 하나가 있고, 보낼 것이 바뀌거나 Discord가 말을 걸 때까지 잠들어 있다. 앱 쪽 함수([`Presence::set`])는
-//!   값만 바꿔 놓고 바로 돌아오므로 Discord가 없거나 멈춰 있어도 타이머와 화면이 기다리지 않는다.
-//! - Discord가 없으면 [`Config::retry`]마다 다시 찾는다(보일 것이 있을 때만). 도중에 꺼지면 연결이 끊긴 것을 바로 알고 다시 찾는다.
-//! - Discord가 돌려주는 내용(계정 이름 등)은 읽지 않고 버린다.
+//! - "RPC over IPC" in Discord's official documentation: open one of `\\.\pipe\discord-ipc-0` to `9` and exchange an 8-byte
+//!   header (kind, length: 32-bit little endian) followed by JSON. Once the handshake (HANDSHAKE) is answered, send
+//!   `SET_ACTIVITY`. The app opens no socket.
+//! - There is one thread, only while the feature is in use, and it sleeps until what to send changes or Discord speaks. The
+//!   function on the app side ([`Presence::set`]) only stores the value and returns at once, so the timer and the interface do
+//!   not wait even when Discord is absent or hung.
+//! - If Discord is not there, it is looked for again every [`Config::retry`] (only while there is something to show). If Discord
+//!   exits in the middle, the broken connection is noticed at once and the search starts again.
+//! - What Discord sends back (the account name and so on) is discarded unread.
 
 use std::time::Duration;
 
-/// Discord가 여는 파이프 이름의 앞부분. 뒤에 0~9가 붙는다.
+/// The beginning of the name of the pipe that Discord opens. A digit 0 to 9 follows.
 pub const PIPE_PREFIX: &str = "discord-ipc-";
-/// 끝나는 시각이 이만큼 넘게 달라졌을 때만 다시 보낸다(초로 반올림하면서 생기는 1초 차이는 무시).
+/// Send again only when the end time differs by more than this (the 1-second difference that rounding to seconds causes is ignored).
 const END_SLACK_S: i64 = 2;
 
-/// Discord에 보이는 것 전부.
+/// Everything that is shown in Discord.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Activity {
-    /// 첫 줄. Discord가 받는 길이는 2~128자.
+    /// First line. Discord accepts a length of 2 to 128 characters.
     pub details: String,
-    /// 둘째 줄. 비어 있으면 보내지 않는다.
+    /// Second line. Not sent when empty.
     pub state: String,
-    /// 끝나는 시각(유닉스 초). Discord가 이것으로 남은 시간을 줄여 가며 보인다.
+    /// End time (Unix seconds). Discord uses it to show the remaining time counting down.
     pub end_unix_s: Option<i64>,
 }
 
 impl Activity {
-    /// 보이는 것이 같은지(다시 보낼 필요가 없는지).
+    /// Whether what is shown is the same (so nothing has to be sent again).
     pub fn same_as(&self, o: &Activity) -> bool {
         self.details == o.details
             && self.state == o.state
@@ -46,17 +50,17 @@ fn same(a: &Option<Activity>, b: &Option<Activity>) -> bool {
 
 #[derive(Clone, Debug)]
 pub struct Config {
-    /// Discord 개발자 페이지에서 받은 애플리케이션 ID(숫자). 비밀값이 아니다.
+    /// The application ID (a number) from the Discord developer portal. It is not a secret.
     pub app_id: String,
-    /// 파이프 이름의 앞부분([`PIPE_PREFIX`]). 시험은 다른 이름을 준다.
+    /// The beginning of the pipe name ([`PIPE_PREFIX`]). Tests pass a different name.
     pub pipe: String,
-    /// Discord를 찾지 못했을 때 다시 찾는 간격.
+    /// The interval for looking again when Discord was not found.
     pub retry: Duration,
-    /// Discord가 거절했을 때(잘못된 ID 등) 다시 시도하는 간격.
+    /// The interval for trying again when Discord refused (a wrong ID, for example).
     pub retry_refused: Duration,
-    /// 이 시간 안에 [`BURST`]번까지만 보낸다(Discord 문서의 제한: 20초에 5번).
+    /// At most [`BURST`] sends within this time (the limit in Discord's documentation: 5 in 20 seconds).
     pub window: Duration,
-    /// 인사의 답이나 쓰기를 기다리는 한도.
+    /// The limit for waiting for the handshake reply or for a write.
     pub io_timeout: Duration,
 }
 
@@ -75,13 +79,13 @@ impl Config {
     }
 }
 
-/// 지금 연결 상태(시험과 상태 기록용).
+/// The current connection state (for tests and for the status record).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Link {
-    /// 꺼져 있거나 아직 보낼 것이 없었다. 스레드가 없다.
+    /// Turned off, or there has been nothing to send yet. There is no thread.
     #[default]
     Off,
-    /// Discord를 찾는 중.
+    /// Looking for Discord.
     Searching,
     Connected,
 }
@@ -96,14 +100,14 @@ impl Link {
     }
 }
 
-// ---- 주고받는 글자(순수 함수) ----
+// ---- The text that is exchanged (pure functions) ----
 
 pub const OP_HANDSHAKE: u32 = 0;
 pub const OP_FRAME: u32 = 1;
 pub const OP_CLOSE: u32 = 2;
 pub const OP_PING: u32 = 3;
 pub const OP_PONG: u32 = 4;
-/// 이보다 긴 답은 Discord가 아닌 것으로 보고 끊는다.
+/// A reply longer than this is taken as not coming from Discord, and the connection is dropped.
 const MAX_FRAME: usize = 1 << 20;
 
 pub fn frame(op: u32, body: &[u8]) -> Vec<u8> {
@@ -114,11 +118,11 @@ pub fn frame(op: u32, body: &[u8]) -> Vec<u8> {
     v
 }
 
-/// Discord의 말이 아닌 것(모르는 종류, 말이 안 되는 길이).
+/// Something that is not Discord speaking (an unknown kind, a length that makes no sense).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Garbage;
 
-/// 쌓인 바이트에서 온전한 틀 하나를 꺼낸다. 아직 덜 왔으면 `Ok(None)`.
+/// Takes one complete frame out of the accumulated bytes. `Ok(None)` if it has not fully arrived yet.
 pub fn take_frame(buf: &mut Vec<u8>) -> Result<Option<(u32, Vec<u8>)>, Garbage> {
     let Some(head) = buf.first_chunk::<8>() else { return Ok(None) };
     let [a, b, c, d, e, f, g, h] = *head;
@@ -151,7 +155,8 @@ pub fn handshake_json(app_id: &str) -> String {
     format!("{{\"v\":1,\"client_id\":{}}}", json_str(app_id))
 }
 
-/// `SET_ACTIVITY` 명령. `activity`가 없으면 그 항목을 빼고 보내 표시를 지운다(Discord의 옛 공식 라이브러리와 같은 방식).
+/// The `SET_ACTIVITY` command. Without `activity` the field is left out, which clears the status (the same way Discord's old
+/// official library does it).
 pub fn activity_json(pid: u32, activity: Option<&Activity>, nonce: u64) -> String {
     let body = activity.map_or(String::new(), |a| {
         let state = if a.state.is_empty() { String::new() } else { format!(",\"state\":{}", json_str(&a.state)) };
@@ -204,13 +209,13 @@ mod imp {
     const GENERIC_READ_WRITE: u32 = 0xC000_0000;
     const OPEN_EXISTING: u32 = 3;
     const FILE_FLAG_OVERLAPPED: u32 = 0x4000_0000;
-    /// 파이프를 연 상대가 이 사용자 행세를 하지 못하게 한다(누구인지 확인만 됨).
+    /// Keeps the other end of the pipe from impersonating this user (it can only identify the user).
     const SECURITY_IDENTIFICATION: u32 = 0x0010_0000 | 0x0001_0000;
     const ERROR_IO_PENDING: u32 = 997;
     const WAIT_OBJECT_0: u32 = 0;
     const INFINITE: u32 = u32::MAX;
 
-    /// 핸들 하나. 떨어뜨리면 닫는다.
+    /// One handle. Closed when dropped.
     struct Owned(HANDLE);
     impl Drop for Owned {
         fn drop(&mut self) {
@@ -223,24 +228,25 @@ mod imp {
         (h != 0).then_some(Owned(h))
     }
 
-    /// 0.x ms가 남았는데 0으로 잘려 헛도는 일이 없게 올림한다.
+    /// Rounds up, so that a remaining 0.x ms is not cut to 0 and the loop does not spin.
     fn wait_ms(d: Option<Duration>) -> u32 {
         d.map_or(INFINITE, |d| (d.as_micros().div_ceil(1000)).min(INFINITE as u128 - 1) as u32)
     }
 
-    /// 걸어 둔 읽기 하나. 커널이 이 자리에 쓰므로 연결이 살아 있는 동안 옮기지 않는다(`Box`).
+    /// One pending read. The kernel writes into this memory, so it does not move while the connection is alive (`Box`).
     struct Read {
         ov: OVERLAPPED,
         buf: [u8; 2048],
     }
 
-    /// Discord와 이어진 파이프. 읽기를 늘 하나 걸어 두어, 답이 오거나 끊기면 `readable`이 켜진다.
+    /// The pipe connected to Discord. One read is always pending, so `readable` is signaled when a reply arrives or the
+    /// connection breaks.
     struct Conn {
         pipe: Owned,
         readable: Owned,
         written: Owned,
         read: Box<Read>,
-        /// 읽기가 정말 걸려 있는지. 걸리지 않은 읽기가 끝나기를 기다리면 영원히 멈춘다.
+        /// Whether a read is really pending. Waiting for a read that is not pending to finish would block forever.
         reading: bool,
         inbox: Vec<u8>,
         timeout: Duration,
@@ -268,7 +274,7 @@ mod imp {
             self.reading
         }
 
-        /// `readable`이 켜진 뒤: 받은 것을 쌓고 다시 읽기를 건다. 끊겼으면 거짓.
+        /// After `readable` is signaled: stores what arrived and starts the next read. False if the connection is broken.
         fn absorb(&mut self) -> bool {
             let mut n = 0u32;
             self.reading = false;
@@ -279,7 +285,8 @@ mod imp {
             self.start_read()
         }
 
-        /// 한 번에 다 쓴다. 상대가 받지 않으면 한도까지만 기다리고 포기한다(연결을 버려야 한다).
+        /// Writes everything in one go. If the other end does not take it, waits only up to the limit and gives up (the
+        /// connection then has to be dropped).
         fn write(&mut self, bytes: &[u8]) -> bool {
             let mut ov = OVERLAPPED { hEvent: self.written.0, ..Default::default() };
             let mut n = 0u32;
@@ -292,12 +299,12 @@ mod imp {
                 if WaitForSingleObject(self.written.0, wait_ms(Some(self.timeout))) != WAIT_OBJECT_0 {
                     CancelIoEx(self.pipe.0, &mut ov);
                 }
-                // 취소했더라도 커널이 버퍼에서 손을 뗄 때까지 기다린다.
+                // Even after canceling, wait until the kernel has let go of the buffer.
                 GetOverlappedResult(self.pipe.0, &mut ov, &mut n, 1) != 0 && n as usize == bytes.len()
             }
         }
 
-        /// 온전히 도착한 틀을 처리한다. PING에는 답하고 나머지 내용은 보지 않고 버린다.
+        /// Handles the frames that have fully arrived. Answers PING and discards the rest without looking at the contents.
         fn drain(&mut self) -> Heard {
             let mut heard = Heard::Nothing;
             loop {
@@ -316,7 +323,7 @@ mod imp {
             }
         }
 
-        /// 인사하고 답을 기다린다.
+        /// Sends the handshake and waits for the reply.
         fn greet(&mut self, app_id: &str, sh: &Shared) -> Heard {
             if !self.write(&frame(OP_HANDSHAKE, handshake_json(app_id).as_bytes())) {
                 return Heard::Broken;
@@ -331,7 +338,8 @@ mod imp {
                 if left.is_zero() || sh.lock().stop {
                     return Heard::Broken;
                 }
-                // 도중에 끄면 바로 그만두게 깨우는 신호도 함께 기다린다(신호는 되돌려 놓을 필요가 없다: 뒤에서 상태를 다시 읽는다).
+                // Also wait on the wake signal, so that turning the feature off in the middle stops this at once (the signal
+                // does not have to be set again: the state is read again later).
                 let hs = [self.readable.0, sh.wake.0];
                 if unsafe { WaitForMultipleObjects(2, hs.as_ptr(), 0, wait_ms(Some(left))) } == WAIT_OBJECT_0 && !self.absorb() {
                     return Heard::Broken;
@@ -348,7 +356,7 @@ mod imp {
             let mut n = 0u32;
             unsafe {
                 CancelIoEx(self.pipe.0, &mut self.read.ov);
-                // 걸어 둔 읽기가 끝난 뒤에 버퍼를 놓는다.
+                // Let go of the buffer only after the pending read has finished.
                 GetOverlappedResult(self.pipe.0, &mut self.read.ov, &mut n, 1);
             }
         }
@@ -362,11 +370,11 @@ mod imp {
         Broken,
     }
 
-    /// 최근에 보낸 시각들. 정해진 시간에 [`BURST`]번을 넘기지 않게 한다. 껐다 켜도 이어진다.
+    /// The times of the recent sends. Keeps them within [`BURST`] per period. It carries over when the feature is turned off and on.
     #[derive(Default)]
     struct Limiter(VecDeque<Instant>);
     impl Limiter {
-        /// 지금 보내도 되면 `None`, 아니면 기다릴 시간.
+        /// `None` if sending is allowed now, otherwise the time to wait.
         fn wait(&mut self, window: Duration) -> Option<Duration> {
             let now = Instant::now();
             while self.0.front().is_some_and(|t| now.duration_since(*t) >= window) {
@@ -385,7 +393,7 @@ mod imp {
     #[derive(Default)]
     struct State {
         want: Option<Activity>,
-        /// `want`를 바꿀 때마다 오른다. `done`이 따라오면 할 수 있는 일은 다 한 것이다.
+        /// Goes up every time `want` changes. When `done` has caught up, everything that can be done has been done.
         seq: u64,
         done: u64,
         stop: bool,
@@ -396,7 +404,7 @@ mod imp {
     struct Shared {
         state: Mutex<State>,
         settled: Condvar,
-        /// 앱이 스레드를 깨우는 신호(자동으로 꺼짐).
+        /// The signal with which the app wakes the thread (auto-reset).
         wake: Owned,
     }
 
@@ -410,16 +418,17 @@ mod imp {
         }
     }
 
-    /// 절전 직전처럼 보낸 것이 Discord에 닿을 때까지 잠깐 기다릴 때 쓴다. 화면 스레드가 아닌 곳에서 부른다.
+    /// Used to wait briefly until what was sent has reached Discord, for example just before sleep. Call it from a thread other
+    /// than the UI thread.
     pub struct Flush(Arc<Shared>, u64);
     impl Flush {
-        /// 닿았거나 Discord가 없으면 참. `limit`을 넘기면 거짓.
+        /// True if it arrived or there is no Discord. False if `limit` is exceeded.
         pub fn wait(&self, limit: Duration) -> bool {
             self.0.wait_until(limit, |s| s.done >= self.1 || s.finished)
         }
     }
 
-    /// 앱이 쥐고 있는 쪽. 모든 함수가 바로 돌아온다([`Presence::close`]만 정한 시간까지 기다린다).
+    /// The side the app holds. Every function returns at once (only [`Presence::close`] waits, up to the given time).
     pub struct Presence {
         cfg: Config,
         shared: Option<Arc<Shared>>,
@@ -432,7 +441,8 @@ mod imp {
             Presence { cfg, shared: None, thread: None, closed: false }
         }
 
-        /// 보일 것을 정한다. 같은 것이면 아무 일도 하지 않는다. `on`이 거짓이면 지우고 연결과 스레드를 없앤다.
+        /// Sets what to show. Does nothing if it is the same. If `on` is false, clears the status and removes the connection
+        /// and the thread.
         pub fn set(&mut self, on: bool, want: Option<Activity>) {
             if !on || self.closed {
                 return self.stop();
@@ -448,7 +458,8 @@ mod imp {
                     drop(s);
                     unsafe { SetEvent(sh.wake.0) };
                 }
-                // 보일 것이 처음 생길 때 스레드를 만든다. 켜 두기만 하고 타이머를 쓰지 않으면 아무것도 없다.
+                // The thread is created when there is first something to show. If the feature is only turned on and the timer
+                // is not used, nothing exists.
                 None if want.is_some() => self.start(want),
                 None => {}
             }
@@ -460,7 +471,8 @@ mod imp {
             let sh = Arc::new(Shared { state: Mutex::new(state), settled: Condvar::new(), wake });
             let (cfg, mine, before) = (self.cfg.clone(), sh.clone(), self.thread.take());
             let t = std::thread::Builder::new().name("takt-discord".into()).stack_size(128 * 1024).spawn(move || {
-                // 껐다가 바로 켠 경우: 앞의 연결이 정리된 뒤에 새로 잇는다(보낸 횟수도 이어받는다).
+                // Turned off and on again right away: connect anew after the previous connection has been cleaned up (the send
+                // count carries over too).
                 let mut limiter = before.and_then(|t| t.join().ok()).unwrap_or_default();
                 run(&cfg, &mine, &mut limiter);
                 let mut s = mine.lock();
@@ -470,7 +482,7 @@ mod imp {
                 mine.settled.notify_all();
                 limiter
             });
-            // 스레드를 만들지 못하면 다음에 상태가 바뀔 때 다시 해 본다.
+            // If the thread could not be created, try again the next time the state changes.
             if let Ok(t) = t {
                 self.thread = Some(t);
                 self.shared = Some(sh);
@@ -484,7 +496,7 @@ mod imp {
             }
         }
 
-        /// 끝낼 때: 지우고 연결을 닫는다. `limit`까지만 기다린다. 뒤의 [`Presence::set`]은 듣지 않는다.
+        /// On exit: clears the status and closes the connection. Waits only up to `limit`. Later [`Presence::set`] calls are ignored.
         pub fn close(&mut self, limit: Duration) {
             self.closed = true;
             let sh = self.shared.clone();
@@ -529,7 +541,7 @@ mod imp {
     fn run(cfg: &Config, sh: &Shared, limiter: &mut Limiter) {
         let pid = std::process::id();
         let mut conn: Option<Conn> = None;
-        // 이 연결로 Discord에 지금 보이고 있는 것.
+        // What Discord is showing right now through this connection.
         let mut shown: Option<Activity> = None;
         let mut next_try = Instant::now();
         let mut nonce = 0u64;
@@ -540,7 +552,7 @@ mod imp {
             };
             if stop {
                 if let (Some(c), Some(_)) = (&mut conn, &shown) {
-                    // 끊기만 해도 Discord가 지우지만, 먼저 지우라고 말한다.
+                    // Disconnecting alone makes Discord clear it, but tell it to clear first.
                     c.write(&frame(OP_FRAME, activity_json(pid, None, nonce + 1).as_bytes()));
                     limiter.note();
                 }
@@ -553,7 +565,7 @@ mod imp {
                 }
                 shown = None;
             }
-            // 잇는 사이에 바뀌었을 수 있으니 보낼 것은 지금 읽는다.
+            // It may have changed while connecting, so read what to send now.
             let (want, seq) = {
                 let mut s = sh.lock();
                 s.link = if conn.is_some() { Link::Connected } else { Link::Searching };
@@ -606,7 +618,7 @@ mod imp {
 
 #[cfg(not(windows))]
 mod imp {
-    //! Windows 밖에서는 컴파일만 되게 한다(NFR-04).
+    //! Outside Windows this only has to compile.
     use super::*;
     pub struct Flush;
     impl Flush {

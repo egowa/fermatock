@@ -1,10 +1,12 @@
-"""6단계 성능: 플로팅 켬·끔을 이전 버전 실행 파일과 같은 조건에서 비교한다.
-측정 방법은 perf.py와 같다(기동 11회 중 뒤 10회 중앙값, private 메모리, CPU 사이클 ÷ 초당 사이클 = 코어 1개 대비).
+"""Performance with the floating timer on and off, compared with the previous version's executable under the same conditions.
+The method is the same as in perf.py (startup: median of the last 10 of 11 runs; private memory; CPU cycles ÷ cycles per second
+= relative to one core).
 
-상태마다 따로 띄운 앱을 동시에 켜 두고 같은 60초 동안 잰다(하나가 코어의 1%도 쓰지 않아 서로 밀지 않고, 두 실행
-파일이 똑같은 조건을 겪는다). 기동은 두 실행 파일을 번갈아 한 번씩 띄운다.
+One app per state is started, all are kept running together and measured over the same 60 seconds (each uses less than 1% of a core,
+so they do not crowd each other out, and both executables go through exactly the same conditions). For startup the two executables
+are started in turn, once each.
 
-    py -3 tools/perf_floating.py <새 fermatock.exe> <이전 버전 fermatock.exe> <결과.json> [초]
+    py -3 tools/perf_floating.py <new fermatock.exe> <previous version's fermatock.exe> <results.json> [seconds]
 """
 import json, os, statistics, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -25,7 +27,7 @@ def startup(new, old, runs=11):
             pr.unlink(missing_ok=True)
             p = perf.launch(exe, data, *(["--demo"] if i == 0 else []), env_probe=pr)
             got = perf.probe(pr, lambda x: x.get("startup_ms", -1) > 0, timeout=2)
-            vals[k].append(got and got["startup_ms"])  # 이전 버전은 가끔 기록을 빠뜨린다(docs/09)
+            vals[k].append(got and got["startup_ms"])  # the previous version sometimes fails to record it
             if i == 0 and k == "new_float":
                 perf.cmd(exe, data, "float")
                 perf.probe(pr, lambda x: x["float"]["on"])
@@ -39,7 +41,7 @@ def startup(new, old, runs=11):
     return out
 
 
-# 이름: (새 것인지, 실행 인자, 보낼 명령들, 창 최소화)
+# name: (whether it is the new one, launch arguments, commands to send, minimize the window)
 STATES = {
     "old_ready": (False, [], [], False),
     "old_running": (False, [], ["toggle"], False),
@@ -101,9 +103,9 @@ def main():
          "when": time.strftime("%Y-%m-%d %H:%M:%S"), "startup": st, "states": out}
     Path(dest).write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
     for k, v in st.items():
-        print("기동", k, "빠짐", v["missed"], v["median_ms"], v["min_ms"], v["max_ms"])
+        print("startup", k, "missed", v["missed"], v["median_ms"], v["min_ms"], v["max_ms"])
     for k, v in out.items():
-        print(f"{k:32} {v['private_mb']:6} MB  CPU {v['cpu_pct_core']:6}%  {v['status']} 창={v['visible']} 플로팅={v['float']}")
+        print(f"{k:32} {v['private_mb']:6} MB  CPU {v['cpu_pct_core']:6}%  {v['status']} window={v['visible']} floating={v['float']}")
 
 
 if __name__ == "__main__":

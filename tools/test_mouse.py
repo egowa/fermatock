@@ -1,14 +1,19 @@
-"""4단계 화면 시험: release 빌드를 마우스만으로 한 번 통과시킨다(AC-14). 실제 마우스 입력(SendInput)을 쓴다.
+"""Mouse-only test of the interface: takes a release build through one full pass using nothing but the mouse.
+Uses real mouse input (SendInput).
 
-    py -3 tools/test_mouse.py <fermatock.exe> <결과.json> <그림 폴더> [최대 대기초]
+    py -3 tools/test_mouse.py <fermatock.exe> <results.json> <screenshot folder> [max wait in seconds]
 
-안전 장치
-- 사용자가 PC를 쓰고 있지 않을 때만 시작한다(마지막 입력 후 IDLE_NEED초 이상). 아니면 기다리다 포기한다.
-- 누르기 전마다: 맨 앞 창이 앱인지, 누를 점 아래의 창이 앱인지 확인한다. 아니면 즉시 중단한다.
-- 마우스가 시험이 둔 자리에서 움직였으면(사용자가 돌아옴) 즉시 중단한다.
-- 앱 창은 시험 동안만 '항상 위'로 두고 끝나면 푼다. 다른 프로그램 창은 건드리지 않는다.
-- 글자 입력(할 일 제목)만 키보드 대신 유니코드 문자 입력을 쓴다. 단축키는 쓰지 않는다.
-- 화면 요소 위치는 앱 창의 접근성 트리(UI Automation, tools/uia-dump.ps1)에서 이름으로 찾는다.
+Safeguards
+- The test starts only while nobody is using the PC (at least IDLE_NEED seconds since the last input).
+  Otherwise it waits, and in the end gives up.
+- Before every click: check that the foreground window is the app and that the window under the point to click
+  belongs to the app. If not, stop at once.
+- If the mouse has moved from where the test left it (the user is back), stop at once.
+- The app window is kept "always on top" only during the test and released at the end. No other program's window
+  is touched.
+- Only text entry (task titles) uses Unicode character input instead of the keyboard. No shortcuts are used.
+- Positions of interface elements are looked up by name in the app window's accessibility tree
+  (UI Automation, tools/uia-dump.ps1).
 """
 import ctypes
 import json
@@ -86,7 +91,7 @@ def window_pid(hwnd):
     u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     return pid.value
 
-# 4단계 뒤에 화면 낭독기용 이름이 바뀐 단추: (옛 이름, 역할) → (새 이름의 앞부분, 역할)
+# Buttons whose names for screen readers changed later: (old name, role) → start of the new name (same role)
 RENAMED = {**{(x, "Button"): x + " (" for x in ("시작", "일시정지", "재개", "초기화", "계속하기", "버리기", "실행 취소")},
            **{(x, "Button"): x + ": " for x in ("위로", "아래로", "수정", "삭제", "할당", "기록 삭제")},
            ("완료", "CheckBox"): "완료: ", ("변경", "Button"): "할당 변경: ",
@@ -102,18 +107,18 @@ class Session:
         self.proc = None
         self.hwnd = None
         self.last_pos = None
-        self.our_tick = None  # 시험이 마지막으로 입력을 보낸 때(GetTickCount)
-        self.focus_lost = []  # 사용자 입력 없이 맨 앞 창을 잃은 기록
+        self.our_tick = None  # when the test last sent input (GetTickCount)
+        self.focus_lost = []  # each time the foreground window was lost without user input
         self.steps = []
         self.home = cursor()
 
-    # ---- 프로세스 ----
+    # ---- Process ----
     def launch(self, *args):
         env = dict(os.environ, TAKT_PROBE=str(self.probe_path))
         if self.probe_path.exists():
             self.probe_path.unlink()
         self.proc = subprocess.Popen([self.exe, "--data", str(self.data), *args], env=env)
-        self.wait(lambda p: p.get("startup_ms", -1) > 0, 10, "기동")
+        self.wait(lambda p: p.get("startup_ms", -1) > 0, 10, "startup")
         self.hwnd = self.find_main()
 
     def second(self, *args):
@@ -128,7 +133,7 @@ class Session:
                 if w["title"].endswith(sl.APP_NAME) and w["class"] != "#32768":
                     return w["hwnd"]
             time.sleep(0.1)
-        raise Abort("앱 창을 찾지 못함")
+        raise Abort("app window not found")
 
     def probe(self):
         for _ in range(20):
@@ -150,7 +155,7 @@ class Session:
             except (KeyError, IndexError, TypeError):
                 pass
             time.sleep(0.1)
-        raise Abort(f"기다린 상태가 오지 않음: {what} / 마지막 상태 {json.dumps(p, ensure_ascii=False)[:400]}")
+        raise Abort(f"the expected state did not arrive: {what} / last state {json.dumps(p, ensure_ascii=False)[:400]}")
 
     def db(self, sql):
         c = sqlite3.connect(f"file:{self.data / 'takt.db'}?mode=ro", uri=True)
@@ -159,7 +164,7 @@ class Session:
         finally:
             c.close()
 
-    # ---- 화면 요소 ----
+    # ---- Interface elements ----
     def elements(self):
         out = []
         for w in sl.windows([self.proc.pid]):
@@ -178,14 +183,14 @@ class Session:
         if (name, typ) in RENAMED:
             name, prefix = RENAMED[(name, typ)], True
         elif typ == "TabItem":
-            prefix = True  # 고른 탭은 이름 뒤에 ", 선택됨"이 붙는다
+            prefix = True  # the selected tab has ", 선택됨" appended to its name
         els = [e for e in self.elements()
                if (e["name"].startswith(name) if prefix else e["name"] == name)
                and (typ is None or e["type"].endswith(typ))
                and (within is None or within[0] <= e["y"] + e["h"] / 2 <= within[1])]
         els.sort(key=lambda e: (e["y"], e["x"]))
         if len(els) <= nth:
-            raise Abort(f"화면 요소를 찾지 못함: {name} ({typ})")
+            raise Abort(f"interface element not found: {name} ({typ})")
         return els[nth]
 
     def row_band(self, title):
@@ -193,46 +198,47 @@ class Session:
         mid = e["y"] + e["h"] / 2
         return (mid - 40, mid + 40), e
 
-    # ---- 입력 ----
+    # ---- Input ----
     def sent(self):
         self.our_tick = k32.GetTickCount()
 
     def check_user(self):
-        """시험이 보낸 것보다 뒤에 입력이 있었으면(키·마우스·터치) 사용자가 돌아온 것으로 보고 멈춘다."""
+        """If there was input (key, mouse, touch) after what the test sent, take it that the user is back and stop."""
         if self.our_tick is not None and ((last_input_tick() - self.our_tick) & 0xFFFFFFFF) < 0x7FFFFFFF \
                 and ((last_input_tick() - self.our_tick) & 0xFFFFFFFF) > 150:
-            raise Abort("사용자 입력이 감지되어 중단(키보드 또는 마우스)")
+            raise Abort("stopped: user input detected (keyboard or mouse)")
         if self.last_pos is not None and cursor() != self.last_pos:
-            raise Abort("마우스가 움직였음(사용자가 돌아온 것으로 보고 중단)")
+            raise Abort("the mouse moved (stopped: the user appears to be back)")
 
     def guard_point(self, x, y):
         self.check_user()
         fg = u32.GetForegroundWindow()
         if window_pid(fg) != self.proc.pid:
-            # 사용자 입력 없이 다른 프로그램 창이 앞으로 나온 경우(알림 등): 사용자가 쉬는 중일 때만, 3번까지 앱 창의 빈 곳을 눌러 되찾는다.
+            # Another program's window came to the front without user input (a notification, for example): only while
+            # the user is idle, and at most 3 times, click an empty spot of the app window to take the foreground back.
             title = ctypes.create_unicode_buffer(256)
             cls = ctypes.create_unicode_buffer(128)
             u32.GetWindowTextW(fg, title, 256)
             u32.GetClassNameW(fg, cls, 128)
             self.focus_lost.append({"class": cls.value, "title": title.value[:60], "at": time.strftime("%H:%M:%S"),
                                     "step": len(self.steps), "probe_time": self.probe().get("time")})
-            self.check_user()  # 사용자 입력이 있었으면 여기서 멈춘다
+            self.check_user()  # stops here if there was user input
             if len(self.focus_lost) > 3:
-                raise Abort(f"맨 앞 창이 앱이 아님({cls.value} '{title.value[:40]}')")
+                raise Abort(f"the foreground window is not the app ({cls.value} '{title.value[:40]}')")
             time.sleep(1.0)
             self.check_user()
             self.activate()
             self.check_user()
         root = u32.GetAncestor(u32.WindowFromPoint(wt.POINT(int(x), int(y))), 2)
         if window_pid(root) != self.proc.pid:
-            raise Abort("누를 자리가 앱 창이 아님")
+            raise Abort("the point to click is not in an app window")
 
     def move(self, x, y):
         u32.SetCursorPos(int(x), int(y))
         time.sleep(0.03)
         i = INPUT()
         i.type = 0
-        i.u.mi = MOUSEINPUT(1, 0, 0, 0x0001, 0, 0)  # MOVE(상대 1px) → 창에 마우스 이동을 확실히 알린다
+        i.u.mi = MOUSEINPUT(1, 0, 0, 0x0001, 0, 0)  # MOVE (relative, 1px) → makes sure the window learns the mouse moved
         u32.SendInput(1, ctypes.byref(i), ctypes.sizeof(i))
         time.sleep(0.03)
         i.u.mi = MOUSEINPUT(-1, 0, 0, 0x0001, 0, 0)
@@ -267,7 +273,7 @@ class Session:
     def type_text(self, text):
         for ch in text:
             if window_pid(u32.GetForegroundWindow()) != self.proc.pid:
-                raise Abort("글자 입력 중 맨 앞 창이 바뀜")
+                raise Abort("the foreground window changed while typing")
             self.check_user()
             for up in (False, True):
                 i = INPUT()
@@ -280,25 +286,25 @@ class Session:
         time.sleep(0.2)
 
     def click_close_button(self):
-        """창 제목 표시줄의 닫기(X)를 실제로 누른다. 누르기 전에 그 점이 닫기 단추인지 창에 물어 확인한다."""
+        """Really clicks Close (X) in the window's title bar. First asks the window whether that point is the Close button."""
         r = wt.RECT()
         ctypes.windll.dwmapi.DwmGetWindowAttribute(self.hwnd, 9, ctypes.byref(r), ctypes.sizeof(r))
         scale = ctypes.windll.user32.GetDpiForWindow(self.hwnd) / 96
         x, y = r.right - int(22 * scale), r.top + int(14 * scale)
         hit = u32.SendMessageW(self.hwnd, 0x0084, 0, (y << 16) | (x & 0xFFFF))  # WM_NCHITTEST
         if hit != 20:  # HTCLOSE
-            raise Abort(f"닫기 단추 위치가 아님(hit {hit})")
+            raise Abort(f"not the position of the Close button (hit {hit})")
         self.click_xy(x, y, after=0.6)
 
     def activate(self):
-        """앱 창을 항상 위로 올리고, 누를 것이 없는 곳(남은 시간 숫자)을 실제로 눌러 활성화한다."""
+        """Puts the app window on top and activates it with a real click where nothing can be pressed (the time left)."""
         u32.SetWindowPos(self.hwnd, wt.HWND(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
         time.sleep(0.3)
         e = self.find("남은 시간", prefix=True)
         x, y = e["x"] + e["w"] / 2, e["y"] + e["h"] / 2
         root = u32.GetAncestor(u32.WindowFromPoint(wt.POINT(int(x), int(y))), 2)
         if window_pid(root) != self.proc.pid:
-            raise Abort("앱 창이 가려져 있어 누르지 않음")
+            raise Abort("the app window is covered, so not clicking")
         self.last_pos = None
         self.move(x, y)
         for flag in (0x0002, 0x0004):
@@ -310,7 +316,7 @@ class Session:
             time.sleep(0.04)
         time.sleep(0.4)
         if u32.GetForegroundWindow() != self.hwnd:
-            raise Abort("눌렀지만 앱 창이 맨 앞으로 오지 않음")
+            raise Abort("clicked, but the app window did not come to the foreground")
         self.last_pos = cursor()
 
     def shot(self, name):
@@ -327,14 +333,14 @@ class Session:
 
     def step(self, name, ok, **info):
         self.steps.append({"step": name, "ok": bool(ok), **info})
-        print(("통과 " if ok else "실패 ") + name, json.dumps(info, ensure_ascii=False)[:300], flush=True)
+        print(("PASS " if ok else "FAIL ") + name, json.dumps(info, ensure_ascii=False)[:300], flush=True)
         if not ok:
-            raise Abort("확인 실패: " + name)
+            raise Abort("check failed: " + name)
 
     def finish(self):
         try:
             if self.hwnd:
-                u32.SetWindowPos(self.hwnd, wt.HWND(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)  # 항상 위 해제
+                u32.SetWindowPos(self.hwnd, wt.HWND(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)  # release always-on-top
         except Exception:
             pass
         if self.proc and self.proc.poll() is None:
@@ -357,170 +363,177 @@ def scenario(s: Session):
     s.launch()
     s.activate()
     p = s.probe()
-    # ---- AC-01 ----
-    s.step("AC-01 처음 화면: 집중 준비 25:00, 할 일 없이 시작 가능", p["mode"] == "focus" and p["status"] == "ready" and p["time"] == "25:00"
+    # ---- First screen and start ----
+    s.step("First screen: Focus, ready, 25:00; can start without a task",
+           p["mode"] == "focus" and p["status"] == "ready" and p["time"] == "25:00"
            and "할 일 없음" in p["session_target"], time=p["time"])
     s.shot("ui-01-first")
     s.click("시작", "Button")
-    p = s.wait(lambda p: p["status"] == "running", 3, "시작")
-    s.step("AC-01 시작 한 번에 25분 집중 진행", p["mode"] == "focus" and p["remaining_ms"] > 24 * 60_000)
-    # ---- AC-03 일시정지·재개 ----
+    p = s.wait(lambda p: p["status"] == "running", 3, "start")
+    s.step("One click on Start runs a 25-minute focus session", p["mode"] == "focus" and p["remaining_ms"] > 24 * 60_000)
+    # ---- Pause and resume ----
     s.click("일시정지", "Button")
-    p1 = s.wait(lambda p: p["status"] == "paused", 3, "일시정지")
+    p1 = s.wait(lambda p: p["status"] == "paused", 3, "pause")
     time.sleep(1.5)
     p2 = s.probe()
-    s.step("AC-03 일시정지 동안 줄지 않음", p1["time"] == p2["time"], time=p2["time"])
+    s.step("The time does not go down while paused", p1["time"] == p2["time"], time=p2["time"])
     s.click("재개", "Button")
-    s.wait(lambda p: p["status"] == "running", 3, "재개")
-    # ---- P-03, D-16 ----
+    s.wait(lambda p: p["status"] == "running", 3, "resume")
+    # ---- Reset during a running focus session (P-03, D-16) ----
     s.click("초기화", "Button")
-    p = s.wait(lambda p: p["confirm"] != "", 3, "확인 질문")
-    s.step("결정(나) 진행 중 집중 초기화 → 창 아래 확인 문구, 타이머는 계속", p["status"] == "running"
+    p = s.wait(lambda p: p["confirm"] != "", 3, "confirmation prompt")
+    s.step("Reset during a running focus session → confirmation prompt at the bottom of the window, the timer keeps running",
+           p["status"] == "running"
            and p["confirm"] == "진행 중인 집중을 버릴까요? 이 세션은 기록되지 않습니다.", confirm=p["confirm"])
     s.shot("ui-02-confirm")
     s.click("계속하기", "Button")
-    p = s.wait(lambda p: p["confirm"] == "", 3, "계속하기")
-    s.step("계속하기 → 그대로 진행", p["status"] == "running")
+    p = s.wait(lambda p: p["confirm"] == "", 3, "keep going")
+    s.step("Keep going → the session runs on as it was", p["status"] == "running")
     s.click("초기화", "Button")
     s.wait(lambda p: p["confirm"] != "", 3)
     s.click("버리기", "Button")
-    p = s.wait(lambda p: p["status"] == "ready", 3, "버리기")
-    s.step("AC-04 버리기 → 준비, 기록 없음", p["time"] == "25:00" and s.db("SELECT COUNT(*) FROM focus_records")[0][0] == 0)
-    # ---- D-06 ----
+    p = s.wait(lambda p: p["status"] == "ready", 3, "discard")
+    s.step("Discard → ready, no record", p["time"] == "25:00" and s.db("SELECT COUNT(*) FROM focus_records")[0][0] == 0)
+    # ---- Length of this session only (D-06) ----
     minus = s.find("이번 세션 1분 줄이기", "Button")
     for _ in range(24):
         s.click_xy(minus["x"] + minus["w"] / 2, minus["y"] + minus["h"] / 2, after=0.08)
-    p = s.wait(lambda p: p["time"] == "01:00", 3, "1분으로 조정")
-    s.step("D-06 이번 세션만 1분으로(− 24번)", True, time=p["time"])
+    p = s.wait(lambda p: p["time"] == "01:00", 3, "set to 1 minute")
+    s.step("This session only: down to 1 minute (− 24 times) (D-06)", True, time=p["time"])
     s.shot("ui-03-length")
     s.click("기본으로", "Button")
-    s.wait(lambda p: p["time"] == "25:00", 3, "기본으로")
+    s.wait(lambda p: p["time"] == "25:00", 3, "use default")
     for _ in range(24):
         s.click_xy(minus["x"] + minus["w"] / 2, minus["y"] + minus["h"] / 2, after=0.08)
     s.wait(lambda p: p["time"] == "01:00", 3)
-    s.step("D-06 기본으로 → 25:00, 다시 1분", s.db("SELECT value FROM settings WHERE key='timer.focus_ms'") in ([], [("1500000",)]))
-    # ---- 4-3 할 일 추가 ----
+    s.step("Use default → 25:00, then 1 minute again (D-06)",
+           s.db("SELECT value FROM settings WHERE key='timer.focus_ms'") in ([], [("1500000",)]))
+    # ---- Adding tasks ----
     for title in ["보고서 쓰기", "메일 정리", "회의 준비"]:
         s.click("할 일 추가 (Enter)", "Edit")
         s.type_text(title)
         s.click("추가", "Button")
-        s.wait(lambda p, t=title: task(p, t) is not None, 3, "추가 " + title)
+        s.wait(lambda p, t=title: task(p, t) is not None, 3, "add " + title)
     p = s.probe()
-    s.step("할 일 3개 추가(한글 제목)", [t["title"] for t in p["tasks"]] == ["보고서 쓰기", "메일 정리", "회의 준비"])
-    # 선택(D-02)
+    s.step("Three tasks added (Korean titles)", [t["title"] for t in p["tasks"]] == ["보고서 쓰기", "메일 정리", "회의 준비"])
+    # Select (D-02)
     s.click("보고서 쓰기", "Text")
-    p = s.wait(lambda p: task(p, "보고서 쓰기")["selected"], 3, "선택")
-    s.step("할 일을 눌러 이번 세션 대상으로 선택", p["session_target"] == "이번 세션 → 보고서 쓰기")
-    # 순서 변경
+    p = s.wait(lambda p: task(p, "보고서 쓰기")["selected"], 3, "select")
+    s.step("Clicking a task picks it for this session", p["session_target"] == "이번 세션 → 보고서 쓰기")
+    # Reorder
     band, _ = s.row_band("보고서 쓰기")
     s.click("아래로", "Button", within=band)
-    p = s.wait(lambda p: [t["title"] for t in p["tasks"]][1] == "보고서 쓰기", 3, "아래로")
-    s.step("순서 변경: 아래로", [t["title"] for t in p["tasks"]] == ["메일 정리", "보고서 쓰기", "회의 준비"])
+    p = s.wait(lambda p: [t["title"] for t in p["tasks"]][1] == "보고서 쓰기", 3, "move down")
+    s.step("Reorder: move down", [t["title"] for t in p["tasks"]] == ["메일 정리", "보고서 쓰기", "회의 준비"])
     band, _ = s.row_band("보고서 쓰기")
     s.click("위로", "Button", within=band)
-    p = s.wait(lambda p: p["tasks"][0]["title"] == "보고서 쓰기", 3, "위로")
-    s.step("순서 변경: 위로", True)
-    # 수정: 제목·예상 세션 수
+    p = s.wait(lambda p: p["tasks"][0]["title"] == "보고서 쓰기", 3, "move up")
+    s.step("Reorder: move up", True)
+    # Edit: title and number of estimated sessions
     band, _ = s.row_band("보고서 쓰기")
     s.click("수정", "Button", within=band)
-    s.wait(lambda p: p["editing"], 3, "수정 시작")
-    s.type_text("보고서 초안")  # 수정 칸은 열릴 때 전체 선택 → 바꿔 쓰기
+    s.wait(lambda p: p["editing"], 3, "editing starts")
+    s.type_text("보고서 초안")  # the edit field opens with everything selected → typing replaces it
     s.click("예상 세션 늘리기", "Button")
     s.click("예상 세션 늘리기", "Button")
     s.shot("ui-04-edit")
     s.click("저장", "Button")
-    p = s.wait(lambda p: not p["editing"], 3, "저장")
+    p = s.wait(lambda p: not p["editing"], 3, "save")
     t = task(p, "보고서 초안")
-    s.step("수정: 제목 바꾸기 + 예상 세션 2", t is not None and t["progress"] == "0 / 2" and t["selected"], task=t)
-    # ---- 1분 집중: 진행 중에 창 닫기·다시 열기(AC-09) ----
+    s.step("Edit: new title + 2 estimated sessions", t is not None and t["progress"] == "0 / 2" and t["selected"], task=t)
+    # ---- 1-minute focus session: close and reopen the window while it runs ----
     s.click("시작", "Button")
     s.wait(lambda p: p["status"] == "running", 3)
     started = time.time()
     s.shot("ui-05-running")
     s.click_close_button()
-    p = s.wait(lambda p: p["notice"] != "", 3, "첫 닫기 안내")
-    s.step("P-12 처음 닫기: 창 안에 트레이 안내, 창은 그대로", p["visible"] and "트레이" in p["notice"])
+    p = s.wait(lambda p: p["notice"] != "", 3, "first-close notice")
+    s.step("First close: tray notice inside the window, the window stays (P-12)", p["visible"] and "트레이" in p["notice"])
     s.shot("ui-06-close-hint")
     s.click("트레이로 숨기기", "Button")
-    p = s.wait(lambda p: not p["visible"], 3, "숨김")
-    s.step("AC-09 창 닫기 → 트레이로 숨김, 프로세스와 타이머 계속", s.proc.poll() is None and p["status"] == "running")
+    p = s.wait(lambda p: not p["visible"], 3, "hidden")
+    s.step("Closing the window hides it to the tray; process and timer keep running", s.proc.poll() is None and p["status"] == "running")
     time.sleep(2)
     ms, rc = s.second()
-    p = s.wait(lambda p: p["visible"], 3, "다시 열기")
-    s.step("AC-09/P-13 두 번째 실행 → 기존 창이 다시 보임, 같은 상태", p["status"] == "running" and p["mode"] == "focus",
+    p = s.wait(lambda p: p["visible"], 3, "reopen")
+    s.step("Starting the app a second time shows the existing window again, same state (P-13)",
+           p["status"] == "running" and p["mode"] == "focus",
            second_instance_ms=ms, rc=rc, time=p["time"])
     s.activate()
     s.click_close_button()
-    p = s.wait(lambda p: not p["visible"], 3, "두 번째 닫기")
-    s.step("두 번째 닫기부터는 바로 숨김", p["notice"] == "" or "트레이" not in p["notice"])
-    # 숨긴 채 완료 → 트레이 아이콘 모양 바뀜(D-08)
+    p = s.wait(lambda p: not p["visible"], 3, "second close")
+    s.step("From the second close on, the window hides right away", p["notice"] == "" or "트레이" not in p["notice"])
+    # The session ends while hidden → the tray icon changes shape (D-08)
     rest = 62 - (time.time() - started)
     if rest > 0:
         time.sleep(rest)
-    p = s.wait(lambda p: p["mode"] == "short_break", 10, "숨긴 채 완료")
-    s.step("숨긴 채 완료: 짧은 휴식 준비, 트레이 아이콘 '완료' 모양(D-08)", p["status"] == "ready" and p["tray_done"], tray_tip=p["tray_tip"])
+    p = s.wait(lambda p: p["mode"] == "short_break", 10, "ended while hidden")
+    s.step("Ended while hidden: short break ready, tray icon in its 'finished' shape (D-08)",
+           p["status"] == "ready" and p["tray_done"], tray_tip=p["tray_tip"])
     s.second()
     p = s.wait(lambda p: p["visible"], 3)
     s.activate()
     p = s.probe()
     t = task(p, "보고서 초안")
-    s.step("AC-05 선택한 할 일에 1회·1분 기록, 창을 열면 아이콘 원래대로", t["progress"] == "1 / 2" and t["time"] == "1분" and not p["tray_done"],
+    s.step("The selected task gets 1 session and 1 minute; opening the window restores the icon",
+           t["progress"] == "1 / 2" and t["time"] == "1분" and not p["tray_done"],
            task=t, status_line=p.get("title"))
     s.shot("ui-07-completed")
-    # ---- 삭제와 실행 취소 ----
+    # ---- Delete and undo ----
     band, txt = s.row_band("메일 정리")
     s.hover(txt)
     s.click("삭제", "Button", within=band)
-    p = s.wait(lambda p: p["undo"] != "", 3, "삭제")
-    s.step("할 일 삭제 → 실행 취소 줄", task(p, "메일 정리") is None, undo=p["undo"])
+    p = s.wait(lambda p: p["undo"] != "", 3, "delete")
+    s.step("Delete a task → undo line", task(p, "메일 정리") is None, undo=p["undo"])
     s.shot("ui-08-undo")
     s.click("실행 취소", "Button")
-    p = s.wait(lambda p: task(p, "메일 정리") is not None, 3, "실행 취소")
-    s.step("실행 취소 → 되살아남", p["undo"] == "")
-    # ---- 완료 처리와 접기(AC-13) ----
+    p = s.wait(lambda p: task(p, "메일 정리") is not None, 3, "undo")
+    s.step("Undo → the task is back", p["undo"] == "")
+    # ---- Marking a task done and the folded list of completed tasks ----
     band, _ = s.row_band("회의 준비")
     s.click("완료", "CheckBox", within=band)
-    p = s.wait(lambda p: task(p, "회의 준비") is None, 3, "완료 처리")
-    s.step("AC-13 완료한 할 일은 목록에서 숨김", any(t["title"] == "회의 준비" for t in p["done_tasks"]) and not p["show_done"])
+    p = s.wait(lambda p: task(p, "회의 준비") is None, 3, "mark done")
+    s.step("A completed task is hidden from the list", any(t["title"] == "회의 준비" for t in p["done_tasks"]) and not p["show_done"])
     s.click("완료한 할 일", "Button", prefix=True)
-    p = s.wait(lambda p: p["show_done"], 3, "펼치기")
-    s.step("AC-13 펼쳐 보기", True)
+    p = s.wait(lambda p: p["show_done"], 3, "unfold")
+    s.step("The completed tasks can be unfolded", True)
     s.shot("ui-09-done-shown")
-    # ---- 기록 화면(AC-06, D-09) ----
+    # ---- History screen (D-09) ----
     s.click("기록", "Button", prefix=True)
     s.wait(lambda p: p["page"] == 1, 3)
     s.click("전체", "TabItem")
-    p = s.wait(lambda p: len(p["records"]) == 1, 3, "기록 전체")
-    s.step("기록 화면: 최근순, 할당된 기록 보임", p["records"][0]["task"] == "보고서 초안")
+    p = s.wait(lambda p: len(p["records"]) == 1, 3, "all records")
+    s.step("History screen: newest first, the assigned record is shown", p["records"][0]["task"] == "보고서 초안")
     s.click("변경", "Button")
     time.sleep(0.5)
     s.shot("ui-10-assign-popup")
     s.click("회의 준비 (완료)", "Button")
-    p = s.wait(lambda p: p["records"][0]["task"] == "회의 준비", 3, "할당 변경")
+    p = s.wait(lambda p: p["records"][0]["task"] == "회의 준비", 3, "change task")
     rows = s.db("SELECT t.title, COUNT(r.id) FROM tasks t LEFT JOIN focus_records r ON r.task_id = t.id AND r.deleted_at_utc IS NULL GROUP BY t.id ORDER BY t.title")
-    s.step("AC-06 사후 할당 변경 → 집계가 옮겨감", dict(rows).get("회의 준비") == 1 and dict(rows).get("보고서 초안") == 0, counts=rows)
+    s.step("Changing a record's task afterwards moves the totals",
+           dict(rows).get("회의 준비") == 1 and dict(rows).get("보고서 초안") == 0, counts=rows)
     s.click("변경", "Button")
     time.sleep(0.5)
     s.click("할당 해제", "Button")
-    p = s.wait(lambda p: p["unassigned"] == 1, 3, "할당 해제")
-    s.step("AC-06 할당 해제 → 미할당 1", p["records"][0]["task"] == "미할당")
+    p = s.wait(lambda p: p["unassigned"] == 1, 3, "unassign")
+    s.step("Unassign → 1 unassigned", p["records"][0]["task"] == "미할당")
     s.click("미할당만", "TabItem", prefix=True)
     p = s.wait(lambda p: len(p["records"]) == 1, 3)
     s.click("할당", "Button")
     time.sleep(0.5)
     s.click("보고서 초안", "Button")
-    p = s.wait(lambda p: p["unassigned"] == 0, 3, "미할당 → 할당")
-    s.step("AC-06 미할당 기록에 사후 할당", len(p["records"]) == 0)
+    p = s.wait(lambda p: p["unassigned"] == 0, 3, "unassigned → assigned")
+    s.step("An unassigned record can be assigned afterwards", len(p["records"]) == 0)
     s.click("전체", "TabItem")
     s.wait(lambda p: len(p["records"]) == 1, 3)
     s.shot("ui-11-records")
     s.click("기록 삭제", "Button")
-    p = s.wait(lambda p: len(p["records"]) == 0 and p["undo"] != "", 3, "기록 삭제")
-    s.step("D-09 기록 삭제 → 실행 취소 줄", True, undo=p["undo"])
+    p = s.wait(lambda p: len(p["records"]) == 0 and p["undo"] != "", 3, "delete record")
+    s.step("Delete a record → undo line (D-09)", True, undo=p["undo"])
     s.click("실행 취소", "Button")
-    p = s.wait(lambda p: len(p["records"]) == 1, 3, "기록 되살리기")
-    s.step("D-09 실행 취소 → 기록 되살아남", True)
-    # ---- 설정(AC-02, AC-08) ----
+    p = s.wait(lambda p: len(p["records"]) == 1, 3, "restore record")
+    s.step("Undo → the record is back (D-09)", True)
+    # ---- Settings ----
     s.click("설정", "Button")
     s.wait(lambda p: p["page"] == 2, 3)
     dec = s.find("집중 길이 줄이기", "Button")
@@ -530,37 +543,38 @@ def scenario(s: Session):
     s.click("집중이 끝나면 휴식을 자동으로 시작", "CheckBox")
     time.sleep(0.4)
     st = dict(s.db("SELECT key, value FROM settings"))
-    s.step("AC-02/08 설정: 집중 5분, 휴식 자동 시작 켬(저장됨)", st.get("timer.focus_ms") == "300000" and st.get("timer.auto_start_breaks") in ("1", "true"), settings=st)
+    s.step("Settings: focus 5 minutes, auto-start of breaks on (saved)",
+           st.get("timer.focus_ms") == "300000" and st.get("timer.auto_start_breaks") in ("1", "true"), settings=st)
     s.shot("ui-12-settings")
     s.click("할 일", "Button")
-    # ---- 순환 표시 ----
+    # ---- Cycle display ----
     p = s.probe()
-    s.step("순환 표시 1 / 4", p["cycle"] == "1 / 4")
+    s.step("Cycle display shows 1 / 4", p["cycle"] == "1 / 4")
     s.click("순환", "Button", prefix=True)
-    p = s.wait(lambda p: p["cycle"] == "0 / 4", 3, "순환 0")
-    s.step("순환 표시를 눌러 0으로(C3-(c))", True)
-    # ---- 모드 전환과 AC-02 ----
+    p = s.wait(lambda p: p["cycle"] == "0 / 4", 3, "cycle 0")
+    s.step("Clicking the cycle display sets it to 0", True)
+    # ---- Switching modes; the new focus length applies ----
     s.click("집중", "TabItem")
-    p = s.wait(lambda p: p["mode"] == "focus", 3, "집중으로")
-    s.step("AC-02 집중 5분으로 준비", p["time"] == "05:00" and p["confirm"] == "", time=p["time"])
-    # ---- AC-10: 진행 중 종료 → 재실행 ----
+    p = s.wait(lambda p: p["mode"] == "focus", 3, "to Focus")
+    s.step("Focus is ready at 5 minutes", p["time"] == "05:00" and p["confirm"] == "", time=p["time"])
+    # ---- Quit while running → start again ----
     s.click("시작", "Button")
     s.wait(lambda p: p["status"] == "running", 3)
     time.sleep(3)
-    s.second("--cmd", "quit")  # 트레이 메뉴 "종료"와 같은 동작
+    s.second("--cmd", "quit")  # the same action as "Quit" in the tray menu
     s.proc.wait(timeout=10)
     saved = s.db("SELECT status, remaining_ms FROM timer_state")[0]
     time.sleep(2)
     s.launch()
     p = s.probe()
-    s.step("AC-10 진행 중 종료 → 재실행 시 남은 시간 그대로 일시정지", saved[0] == "paused" and p["status"] == "paused"
+    s.step("Quit while running → on restart, paused with the same time left", saved[0] == "paused" and p["status"] == "paused"
            and abs(p["remaining_ms"] - saved[1]) < 50 and p["notice"] == "", saved=saved, time=p["time"])
     s.hwnd = s.find_main()
     s.activate()
     s.shot("ui-13-restored")
     s.click("재개", "Button")
     s.wait(lambda p: p["status"] == "running", 3)
-    s.step("재개", True)
+    s.step("Resume", True)
 
 
 def main():
@@ -572,7 +586,7 @@ def main():
     while idle_seconds() < IDLE_NEED:
         if time.time() - t0 > max_wait:
             r["result"] = "not_run"
-            r["reason"] = f"{int(max_wait)}초 동안 사용자가 PC를 계속 써서 시작하지 않음"
+            r["reason"] = f"{int(max_wait)} seconds passed with the user still using the PC, so the test was not started"
             Path(dest).write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
             print(r["reason"])
             return
@@ -585,8 +599,8 @@ def main():
     except Abort as e:
         r["result"] = "aborted"
         r["reason"] = str(e)
-        print("중단:", e)
-    except Exception as e:  # 시험 도구 오류
+        print("Aborted:", e)
+    except Exception as e:  # error in the test tool
         import traceback
         r["result"] = "error"
         r["reason"] = traceback.format_exc()

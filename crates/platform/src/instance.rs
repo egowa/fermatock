@@ -1,28 +1,31 @@
-//! 단일 실행(4-5, P-13): 두 번째 실행은 첫 실행에 명령 한 줄("show")을 넘기고 끝난다.
+//! Single instance (P-13): a second launch passes a one-line command ("show") to the first instance and exits.
 //!
-//! - 첫 실행인지: 이름 붙은 뮤텍스(`Local\…`, 로그인 세션 안에서만 보임).
-//! - 명령 전달: 이름 붙은 파이프(원격 연결 거부). 세션 번호를 이름에 넣어 다른 로그인 사용자와 섞이지 않는다.
-//! - 두 번째 실행이 "앞으로 나올 권리"를 첫 실행에 넘긴다(`AllowSetForegroundWindow`). 그래야 기존 창이 맨 앞에 온다.
+//! - Whether this is the first instance: a named mutex (`Local\...`, visible only inside the sign-in session).
+//! - Passing the command: a named pipe (remote connections are rejected). The session number is part of the name, so it does
+//!   not get mixed up with another signed-in user.
+//! - The second instance hands the "right to come to the foreground" to the first (`AllowSetForegroundWindow`). Only then
+//!   does the existing window come to the front.
 //!
-//! 이름은 저장 파일 경로에서 만든다([`instance_name`]). 같은 저장 파일을 두 프로세스가 동시에 쓰지 않게 하는 것이
-//! 목적이므로, 시험용으로 다른 파일을 쓰는 실행은 실제 앱과 서로 막지 않는다.
+//! The name is made from the path of the database file ([`instance_name`]). The purpose is to keep two processes from using
+//! the same database file at the same time, so a run that uses a different file for a test and the real app do not block each other.
 
 use std::path::Path;
 
-/// 저장 파일 경로 → 단일 실행 이름. 대소문자·구분자 차이는 같은 파일로 본다.
+/// Database file path → single-instance name. Differences in case and in separators count as the same file.
 pub fn instance_name(db_path: &Path) -> String {
     let norm = db_path.to_string_lossy().replace('/', "\\").to_lowercase();
-    // FNV-1a 64비트(실행할 때마다 같은 값이어야 하므로 표준 라이브러리의 무작위 해시를 쓰지 않는다)
+    // FNV-1a 64-bit (the value has to be the same on every run, so the standard library's randomized hash is not used)
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in norm.as_bytes() {
         h ^= *b as u64;
         h = h.wrapping_mul(0x0100_0000_01b3);
     }
-    // 앞 글자는 앱 이름이 바뀌어도 그대로 둔다. 옛 이름의 앱을 이 이름으로 찾아 끝내고 막는다(docs/14-rename.md).
+    // The leading text stays the same even though the app was renamed. The app under its old name is found by this name, closed
+    // and blocked (docs/rename.md).
     format!("Takt.{:016x}", h)
 }
 
-/// 첫 실행이 쥐고 있는 표식. 떨어뜨리면(프로세스가 끝나면) 다음 실행이 첫 실행이 된다.
+/// The marker that the first instance holds. When it is dropped (the process ends), the next launch becomes the first instance.
 pub struct InstanceGuard {
     #[allow(dead_code)]
     handle: isize,
@@ -34,17 +37,18 @@ impl Drop for InstanceGuard {
     }
 }
 
-/// 첫 실행이면 `Some`. 이미 같은 이름이 떠 있으면 `None`.
+/// `Some` if this is the first instance. `None` if the same name is already running.
 pub fn acquire_single_instance(name: &str) -> Option<InstanceGuard> {
     imp::acquire(name).map(|handle| InstanceGuard { handle })
 }
 
-/// 두 번째 실행이 첫 실행에 명령 한 줄을 넘긴다(최대 약 2초 기다림). 전달했으면 true.
+/// The second instance passes a one-line command to the first (waits up to about 2 seconds). True if it was delivered.
 pub fn send_to_first(name: &str, cmd: &str) -> bool {
     imp::send(name, cmd)
 }
 
-/// 떠 있는 앱에 "quit"을 보내고(진행 중이면 일시정지로 저장, AC-10) 끝날 때까지 기다린다. 끝났거나 처음부터 없으면 true.
+/// Sends "quit" to the running app (a running session is saved as paused) and waits until it exits. True if it exited or was
+/// not running in the first place.
 pub fn quit_and_wait(name: &str, limit: std::time::Duration) -> bool {
     if acquire_single_instance(name).is_some() {
         return true;
@@ -54,7 +58,8 @@ pub fn quit_and_wait(name: &str, limit: std::time::Duration) -> bool {
     while std::time::Instant::now() < end {
         std::thread::sleep(std::time::Duration::from_millis(100));
         if acquire_single_instance(name).is_some() {
-            // 표식은 프로세스가 끝나기 직전에 풀린다. 실행 파일 잠금까지 풀리게 조금 더 기다린다.
+            // The marker is released just before the process ends. Wait a little longer so that the lock on the executable is
+            // released too.
             std::thread::sleep(std::time::Duration::from_millis(500));
             return true;
         }
@@ -62,7 +67,7 @@ pub fn quit_and_wait(name: &str, limit: std::time::Duration) -> bool {
     false
 }
 
-/// 첫 실행이 명령을 기다린다. 받은 명령마다 `on_cmd`를 부른다(별도 스레드에서).
+/// The first instance waits for commands. Calls `on_cmd` for every command received (on a separate thread).
 pub fn serve_commands(name: &str, on_cmd: Box<dyn Fn(String) + Send>) -> Result<(), String> {
     imp::serve(name, on_cmd)
 }
@@ -153,7 +158,7 @@ mod imp {
                     CreateNamedPipeW(
                         path.as_ptr(),
                         0x0000_0001, // PIPE_ACCESS_INBOUND
-                        0x0000_0008, // PIPE_REJECT_REMOTE_CLIENTS (바이트 모드, 기다림)
+                        0x0000_0008, // PIPE_REJECT_REMOTE_CLIENTS (byte mode, blocking)
                         1,
                         0,
                         4096,
@@ -165,7 +170,8 @@ mod imp {
                     std::thread::sleep(std::time::Duration::from_millis(200));
                     continue;
                 }
-                // 기다리기 전에 이미 붙었거나(PIPE_CONNECTED), 명령을 쓰고 끊기까지 했을 수 있다(NO_DATA). 쓴 것은 남아 있으니 읽는다.
+                // The client may already have connected before the wait (PIPE_CONNECTED), or may even have written its command
+                // and disconnected (NO_DATA). What it wrote is still there, so read it.
                 let connected = unsafe { ConnectNamedPipe(h, std::ptr::null_mut()) } != 0
                     || matches!(unsafe { GetLastError() }, ERROR_PIPE_CONNECTED | ERROR_NO_DATA);
                 if connected {

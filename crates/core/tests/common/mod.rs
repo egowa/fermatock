@@ -1,11 +1,11 @@
-//! 테스트용 가상 시계와 도우미. 25분 세션도 즉시 진행한다.
+//! A virtual clock and helpers for tests. Even a 25-minute session passes instantly.
 #![allow(dead_code)]
 
 use takt_core::{Action, Effect, FocusRecord, Mode, Now, Rejected, Settings, Status, Timer};
 
 pub const MIN: i64 = 60_000;
 pub const HOUR: i64 = 60 * MIN;
-/// 2026-12-21 00:00 UTC 근처의 임의 시각.
+/// An arbitrary time near 2026-12-21 00:00 UTC.
 pub const WALL0: i64 = 1_798_243_200_000;
 
 pub fn mins(n: i64) -> i64 {
@@ -16,7 +16,7 @@ pub struct H {
     pub t: Timer,
     pub now: Now,
     seq: u64,
-    /// 지금까지 나온 모든 효과.
+    /// Every effect emitted so far.
     pub log: Vec<Effect>,
 }
 
@@ -29,20 +29,20 @@ impl H {
         H::new(Settings::default())
     }
 
-    /// 깨어 있는 시간이 흐른다(세 시계 모두 앞으로).
+    /// Awake time passes (all three clocks move forward).
     pub fn wait(&mut self, ms: i64) {
         self.now.mono_ms += ms;
         self.now.boot_ms += ms;
         self.now.wall_ms += ms;
     }
 
-    /// 절전: 절전 제외 시계(mono)는 멈추고 나머지는 흐른다.
+    /// Sleep: the clock that excludes sleep (mono) stops and the others keep running.
     pub fn sleep(&mut self, ms: i64) {
         self.now.boot_ms += ms;
         self.now.wall_ms += ms;
     }
 
-    /// 사용자가 시스템 시각을 바꿈(벽시계만 뛴다).
+    /// The user changes the system time (only the wall clock jumps).
     pub fn shift_wall(&mut self, ms: i64) {
         self.now.wall_ms += ms;
     }
@@ -59,7 +59,7 @@ impl H {
 
     pub fn act(&mut self, a: Action) -> Vec<Effect> {
         let dbg = format!("{:?}", a);
-        self.try_act(a).unwrap_or_else(|e| panic!("{} 거절됨: {:?}", dbg, e))
+        self.try_act(a).unwrap_or_else(|e| panic!("{} rejected: {:?}", dbg, e))
     }
 
     pub fn tick(&mut self) -> Vec<Effect> {
@@ -82,17 +82,17 @@ impl H {
         self.t.state.cycle_count
     }
 
-    /// 지금 세션을 끝까지 진행(깨어 있는 시간으로)하고 tick 한 번.
+    /// Runs the current session to the end (in awake time) and ticks once.
     pub fn run_to_end(&mut self) -> Vec<Effect> {
         let r = self.rem();
         self.wait(r);
         self.tick()
     }
 
-    /// 지금 모드를 시작해 끝까지(Ready여야 한다).
+    /// Starts the current mode and runs it to the end (it must be Ready).
     pub fn complete(&mut self, expect: Mode) -> Vec<Effect> {
-        assert_eq!(self.mode(), expect, "모드가 예상과 다름");
-        assert_eq!(self.status(), Status::Ready, "Ready에서 시작해야 함");
+        assert_eq!(self.mode(), expect, "the mode is not the expected one");
+        assert_eq!(self.status(), Status::Ready, "must start from Ready");
         self.act(Action::Start);
         self.run_to_end()
     }

@@ -1,6 +1,6 @@
 [package]
 name = "takt-store"
-description = "저장 계층: SQLite 파일 하나, 스키마 버전, 완료 트랜잭션, checkpoint, 백업, 손상 격리."
+description = "Storage: one SQLite file, schema versions, the completion transaction, checkpoints, backups, quarantine of a damaged file."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -1,13 +1,15 @@
-//! 플로팅 타이머 창(6-1)에 필요한 Win32 처리. 창 자체는 화면(Slint)이 만들고, 여기서는 핸들만 받는다.
+//! The Win32 handling that the floating timer window needs. The window itself is created by the UI (Slint); this module only
+//! receives its handle.
 //!
-//! 포커스를 뺏지 않게 하는 방법(04 문서 5절의 함정): winit은 창을 두 번째로 보일 때부터 `SW_SHOW`(활성화)를 쓰고,
-//! 창 상태가 바뀔 때마다 확장 스타일을 자기 값으로 다시 쓴다. 그래서 `WS_EX_NOACTIVATE`를 한 번 넣는 것으로는
-//! 부족하다. 창 프로시저 앞에 끼어들어 스타일이 바뀌는 순간(`WM_STYLECHANGING`)마다 되돌려 넣고, 보이거나
-//! 움직일 때(`WM_WINDOWPOSCHANGING`) 활성화를 빼고, 마우스로 눌러도(`WM_MOUSEACTIVATE`) 활성화하지 않는다.
+//! How it avoids taking keyboard focus (a pitfall of winit): from the second time a window is shown, winit uses `SW_SHOW`
+//! (which activates), and it rewrites the extended style with its own value whenever the window state changes. So setting
+//! `WS_EX_NOACTIVATE` once is not enough. This module hooks in front of the window procedure, puts the style back every
+//! time it is about to change (`WM_STYLECHANGING`), removes activation when the window is shown or moved
+//! (`WM_WINDOWPOSCHANGING`), and does not activate on a mouse click either (`WM_MOUSEACTIVATE`).
 //!
-//! 좌표는 모두 가상 화면의 물리 픽셀이다(이 프로그램은 모니터별 DPI를 안다).
+//! All coordinates are physical pixels of the virtual screen (this program is per-monitor DPI aware).
 
-/// 사각형(왼쪽, 위, 오른쪽, 아래).
+/// A rectangle (left, top, right, bottom).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Rect {
     pub left: i32,
@@ -31,27 +33,28 @@ impl Rect {
     }
 }
 
-/// 모니터 하나.
+/// One monitor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Monitor {
     pub bounds: Rect,
-    /// 작업 표시줄을 뺀 부분.
+    /// The part without the taskbar.
     pub work: Rect,
     pub dpi: u32,
     pub primary: bool,
 }
 
-/// 지금 연결된 모니터들.
+/// The monitors connected right now.
 pub fn monitors() -> Vec<Monitor> {
     win::monitors()
 }
 
-/// 창을 플로팅 타이머로 만든다: 활성화하지 않음, 작업 표시줄·Alt+Tab에 안 나옴, 둥근 모서리. 보이기 전에 한 번 부른다.
+/// Turns the window into a floating timer: never activated, absent from the taskbar and Alt+Tab, rounded corners. Call it once
+/// before the window is shown.
 pub fn make_floating(hwnd: isize) -> bool {
     win::make_floating(hwnd)
 }
 
-/// 창 테두리 색(Windows 11). 어두운 배경 위에서도 창 끝이 보이게.
+/// Window border color (Windows 11). Keeps the edge of the window visible on a dark background too.
 pub fn set_border_color(hwnd: isize, rgb: (u8, u8, u8)) -> bool {
     win::set_border_color(hwnd, rgb)
 }
@@ -60,17 +63,17 @@ pub fn window_rect(hwnd: isize) -> Option<Rect> {
     win::window_rect(hwnd)
 }
 
-/// 창을 옮긴다(크기·순서·활성 창은 그대로).
+/// Moves the window (size, Z-order and the active window stay as they are).
 pub fn move_window(hwnd: isize, x: i32, y: i32) -> bool {
     win::move_window(hwnd, x, y)
 }
 
-/// 창의 바깥 크기를 정한다(자리·순서·활성 창은 그대로).
+/// Sets the outer size of the window (position, Z-order and the active window stay as they are).
 pub fn resize_window(hwnd: isize, w: i32, h: i32) -> bool {
     win::resize_window(hwnd, w, h)
 }
 
-/// 창이 있는 모니터의 배율(DPI).
+/// The display scaling (DPI) of the monitor the window is on.
 pub fn window_dpi(hwnd: isize) -> u32 {
     win::window_dpi(hwnd)
 }
@@ -146,7 +149,7 @@ mod win {
     const SWP_NOZORDER: u32 = 0x0004;
     const SWP_NOACTIVATE: u32 = 0x0010;
 
-    /// 끼어들기 전의 창 프로시저. 플로팅 창은 프로세스에 하나뿐이다.
+    /// The window procedure from before the hook. There is only one floating window per process.
     static PREV: AtomicIsize = AtomicIsize::new(0);
 
     fn floating_style(ex: u32) -> u32 {
@@ -184,7 +187,7 @@ mod win {
             }
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, floating_style(ex) as isize);
-            // DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND. Windows 10에서는 실패하고 네모난 창 그대로다.
+            // DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND. On Windows 10 it fails and the window stays square.
             let round: u32 = 2;
             DwmSetWindowAttribute(hwnd, 33, &round as *const u32 as *const c_void, 4);
             GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_NOACTIVATE != 0

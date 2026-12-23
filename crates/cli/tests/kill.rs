@@ -1,6 +1,6 @@
-//! 3-4. 프로세스 강제 종료 자동 시험: 쓰기가 몰리는 중에 아무 때나 TerminateProcess로 죽이고,
-//! 매번 저장 파일을 점검한다(integrity_check, 세션 중복 없음, 카운터 = 기록 수).
-//! 횟수는 `TAKT_KILL_ROUNDS`(기본 60).
+//! Forced-termination test: while writes are piling up, kill the process at an arbitrary moment with
+//! TerminateProcess and check the database file every time (integrity_check, no duplicate session,
+//! counter = number of records). The number of rounds comes from `TAKT_KILL_ROUNDS` (60 by default).
 
 use std::path::PathBuf;
 
@@ -17,11 +17,11 @@ fn kill_during_writes_never_corrupts_or_duplicates() {
     let started = std::time::Instant::now();
     let mut last = String::new();
     while done < rounds {
-        // takt-cli의 kill_rounds와 같은 절차를 한 회씩 부른다(진행 상황을 보려고 쪼갬).
+        // One round of the same procedure as takt-cli's kill_rounds (split up so that progress is visible).
         let out = std::process::Command::new(&exe).args(["verify", "--db"]).arg(&db).output().unwrap();
         if done > 0 {
             let s = String::from_utf8_lossy(&out.stdout);
-            assert!(s.starts_with("verify ok"), "{}회차 뒤 점검 실패: {}", done, s);
+            assert!(s.starts_with("verify ok"), "check failed after round {}: {}", done, s);
             last = s.trim().to_string();
         }
         rng ^= rng << 13;
@@ -46,10 +46,10 @@ fn kill_during_writes_never_corrupts_or_duplicates() {
     }
     let out = std::process::Command::new(&exe).args(["verify", "--db"]).arg(&db).output().unwrap();
     let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    assert!(s.starts_with("verify ok"), "마지막 점검 실패: {}", s);
-    eprintln!("강제 종료 {}회, {:.1} s, 마지막 점검: {} (직전 {})", rounds, started.elapsed().as_secs_f64(), s, last);
+    assert!(s.starts_with("verify ok"), "last check failed: {}", s);
+    eprintln!("killed {} times, {:.1} s, last check: {} (previous {})", rounds, started.elapsed().as_secs_f64(), s, last);
     let records: i64 = s.split_whitespace().find_map(|kv| kv.strip_prefix("records=")).and_then(|v| v.parse().ok()).unwrap();
-    assert!(records > rounds as i64, "완료가 충분히 일어나야 시험이 의미 있다: {}", records);
+    assert!(records > rounds as i64, "the test means something only if enough sessions completed: {}", records);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -67,7 +67,7 @@ fn run_command_completes_a_short_session_from_stdin() {
         .stdout(std::process::Stdio::piped())
         .spawn()
         .unwrap();
-    // 입력이 끝나도 진행 중인 세션이 끝날 때까지 돈다.
+    // The process keeps running after input ends, until the running session is over.
     writeln!(child.stdin.take().unwrap(), "start").unwrap();
     let out = child.wait_with_output().unwrap();
     let s = String::from_utf8_lossy(&out.stdout);
