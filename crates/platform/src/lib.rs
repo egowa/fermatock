@@ -13,6 +13,7 @@
 //!
 //! - Floating timer window handling ([`floating`]), start with Windows at sign-in ([`autostart`]). Discord status ([`discord`]).
 //! - The one HTTPS request used by the update check ([`https`]).
+//! - Do not disturb during a focus session ([`dnd`]), the key that works everywhere ([`hotkey`]), the floating timer's menu ([`menu`]).
 //!
 //! Holds no state.
 //! Only the few Win32 functions that are needed are declared directly (no external crates).
@@ -23,9 +24,12 @@ use takt_core::{Action, Clock, Now};
 
 pub mod autostart;
 pub mod discord;
+pub mod dnd;
 pub mod floating;
+pub mod hotkey;
 pub mod https;
 pub mod instance;
+pub mod menu;
 pub mod sound;
 pub use instance::{acquire_single_instance, instance_name, quit_and_wait, send_to_first, serve_commands, InstanceGuard};
 
