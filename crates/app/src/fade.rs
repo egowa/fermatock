@@ -92,7 +92,7 @@ mod tests {
     }
 
     #[test]
-    fn 시작은_처음_색이고_끝은_정확히_마지막_색() {
+    fn starts_at_first_color_and_ends_exactly_at_last() {
         let (a, b, t0) = (p(Mode::Focus), p(Mode::ShortBreak), Instant::now());
         let mut f = Fade::new(a);
         assert!(!f.running());
@@ -106,7 +106,7 @@ mod tests {
     }
 
     #[test]
-    fn 도중에_다시_바꾸면_보이던_색에서_이어_간다() {
+    fn changing_again_midway_continues_from_shown_color() {
         let (a, b, c, t0) = (p(Mode::Focus), p(Mode::ShortBreak), p(Mode::LongBreak), Instant::now());
         let mut f = Fade::new(a);
         f.start(b, t0);
@@ -119,7 +119,7 @@ mod tests {
     }
 
     #[test]
-    fn 바로_바꾸면_섞지_않는다() {
+    fn instant_change_does_not_blend() {
         let t0 = Instant::now();
         let mut f = Fade::new(p(Mode::Focus));
         f.start(p(Mode::ShortBreak), t0);

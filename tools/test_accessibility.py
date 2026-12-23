@@ -4,7 +4,7 @@
 읽는 것과 같은 자료(UIA 이름·역할·사용 가능 여부)를 앱 창 하나에서만 읽는다. 시험용 임시 데이터 폴더를 쓰고,
 띄운 앱만 끝낸다.
 
-    py -3 tools/a11y.py <fermatock.exe> <결과.json>
+    py -3 tools/test_accessibility.py <fermatock.exe> <결과.json>
 """
 import json, os, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -41,7 +41,7 @@ def dump(exe, args, tab_to=None):
         sl.park(hwnd)
         time.sleep(1.5)
         if tab_to:
-            import keytest as kt
+            import test_keyboard as kt
             for _ in range(70):
                 kt.post_key(hwnd, "Tab")
                 time.sleep(0.2)

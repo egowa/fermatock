@@ -1,11 +1,11 @@
 """6단계 시험(실제 fermatock.exe): 플로팅 타이머(6-1), 명령어 팔레트(6-2), 색(6-3), 자동 실행 설정과 두 번째 실행(6-4).
 
-keytest.py와 같은 방법: 앱 자신의 창에만 메시지를 보내고(사용자의 마우스·키보드를 쓰지 않음), 임시 데이터 폴더를 쓰고,
+test_keyboard.py와 같은 방법: 앱 자신의 창에만 메시지를 보내고(사용자의 마우스·키보드를 쓰지 않음), 임시 데이터 폴더를 쓰고,
 띄운 앱만 끝낸다. 자동 실행은 진짜 Run 키가 아니라 시험용 키(TAKT_AUTOSTART_KEY)에 쓰고 끝나면 지운다.
 
 포커스 확인: 맨 앞 창(GetForegroundWindow)을 처음부터 끝까지 빠르게 지켜보며 플로팅 창이 한 번이라도 맨 앞이 되는지 본다.
 
-    py -3 tools/floattest.py <fermatock.exe> <결과.json>
+    py -3 tools/test_floating.py <fermatock.exe> <결과.json>
 """
 import ctypes, json, os, subprocess, sys, tempfile, threading, time, winreg
 from ctypes import wintypes as wt
@@ -13,7 +13,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import keytest as kt  # noqa: E402
+import test_keyboard as kt  # noqa: E402
 
 u32 = ctypes.windll.user32
 u32.GetForegroundWindow.restype = wt.HWND
@@ -200,7 +200,7 @@ def main():
             s = r.key("Tab", wait=0.05)
         s = r.key("Enter", wait=0.6)
         check("모드를 바꾸면 색도 바뀜", s["mode"] != "focus" and s["colors"]["page"] != page, f"{page} → {s['colors']['page']}")
-        from motion import grab
+        from test_motion import grab
         img = grab(h)
         px = img.getpixel((img.width // 2, 6))
         want = tuple(int(s["colors"]["page"][i:i + 2], 16) for i in (1, 3, 5))

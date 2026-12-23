@@ -1,9 +1,9 @@
 """움직임 확인: 실제 fermatock.exe의 창을 0.1~0.4초 동안 잇달아 찍어 움직임이 도는지 본다.
 
-keytest.py와 같은 방법(앱 창에만 키 메시지, 입력 장치 안 씀, 임시 데이터 폴더, 띄운 앱만 끝냄).
+test_keyboard.py와 같은 방법(앱 창에만 키 메시지, 입력 장치 안 씀, 임시 데이터 폴더, 띄운 앱만 끝냄).
 장면마다 찍은 그림을 한 줄로 이어 붙여 <출력 폴더>/motion-<장면>.png로 쓰고, 숫자로도 확인한다.
 
-    py -3 tools/motion.py <fermatock.exe> <출력 폴더> [<결과.json>]
+    py -3 tools/test_motion.py <fermatock.exe> <출력 폴더> [<결과.json>]
 """
 import ctypes, json, sys, time
 from ctypes import wintypes as wt
@@ -11,7 +11,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import keytest as kt  # noqa: E402
+import test_keyboard as kt  # noqa: E402
 
 u32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
 

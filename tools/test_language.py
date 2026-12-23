@@ -1,14 +1,14 @@
 """언어 바꾸기 시험: 시스템 언어로 시작하고, 설정에서 바꾸면 열린 창·안내·트레이 문구가 바로 바뀌고, 다시 켜도 남는지.
 키 메시지만 보내고(입력 장치 안 씀) 임시 데이터 폴더를 쓴다. 띄운 창만 끝낸다.
 
-    py -3 tools/langtest.py <fermatock.exe> <결과.json> <그림 폴더>
+    py -3 tools/test_language.py <fermatock.exe> <결과.json> <그림 폴더>
 """
 import json, os, sys, time, winreg
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from floattest import App  # noqa: E402
-from motion import grab  # noqa: E402
+from test_floating import App  # noqa: E402
+from test_motion import grab  # noqa: E402
 import winproc as sl  # noqa: E402
 
 os.environ.pop("TAKT_LANG", None)  # 실제처럼 시스템 언어로 시작한다

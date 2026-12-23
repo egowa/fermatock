@@ -1,7 +1,7 @@
 """앱 이름이 바뀔 때 기록이 이어지는지 실제 실행 파일로 본다(docs/14-rename.md). 각각 약 1분이고 함께 돌려도 된다.
 
-    py -3 tools/renametest.py <옛 이름의 실행 파일> <새 실행 파일> <결과.json>                                      # 앱
-    py -3 tools/renametest.py <옛 이름의 실행 파일> <새 실행 파일> <결과.json> <ISCC.exe> <옛 설치 스크립트.iss>    # 설치판
+    py -3 tools/test_rename.py <옛 이름의 실행 파일> <새 실행 파일> <결과.json>                                      # 앱
+    py -3 tools/test_rename.py <옛 이름의 실행 파일> <새 실행 파일> <결과.json> <ISCC.exe> <옛 설치 스크립트.iss>    # 설치판
 
 - 두 앱을 --data 없이 띄우되 APPDATA를 임시 폴더로 바꾼다. 사용자의 실제 데이터 폴더와 떠 있는 앱은 이름이 달라(단일 실행
   이름은 저장 파일 경로에서 나온다) 서로 만나지 않는다. 자동 실행은 시험용 레지스트리 키에만 쓴다.
@@ -14,8 +14,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import winproc as wp  # noqa: E402
-from installtest import SILENT, UNINST, reg, until  # noqa: E402
-from systest import instance_pipe  # noqa: E402
+from test_install import SILENT, UNINST, reg, until  # noqa: E402
+from test_system import instance_pipe  # noqa: E402
 
 OLD_ID = wp.env("APP_OLD_IDS").split(",")[0]
 KEY = rf"Software\TaktTest-rename-{os.getpid()}"

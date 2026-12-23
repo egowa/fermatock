@@ -9,7 +9,7 @@ use takt_core::{Action, Effect, Mode, Rejected, Settings, SettingsError, SoundCu
 // ---------- FR-T01 기본값, AC-01, AC-02 ----------
 
 #[test]
-fn fr_t01_defaults_25_5_15_interval_4_auto_off() {
+fn defaults_25_5_15_interval_4_auto_off() {
     let s = Settings::default();
     assert_eq!((s.focus_ms, s.short_break_ms, s.long_break_ms), (mins(25), mins(5), mins(15)));
     assert_eq!(s.long_break_interval, 4);
@@ -18,7 +18,7 @@ fn fr_t01_defaults_25_5_15_interval_4_auto_off() {
 }
 
 #[test]
-fn ac01_start_without_task_runs_25min_focus() {
+fn start_without_task_runs_25min_focus() {
     let mut h = H::default();
     assert_eq!((h.mode(), h.status(), h.rem()), (Mode::Focus, Status::Ready, mins(25)));
     assert!(h.t.state.session_id.is_none(), "Ready에는 세션 ID가 없다");
@@ -30,7 +30,7 @@ fn ac01_start_without_task_runs_25min_focus() {
 }
 
 #[test]
-fn ac02_focus_set_to_5min_new_session_is_5min() {
+fn focus_set_to_5min_new_session_is_5min() {
     let mut h = H::default();
     let s = Settings { focus_ms: mins(5), ..Settings::default() };
     h.act(Action::UpdateSettings(s));
@@ -44,7 +44,7 @@ fn ac02_focus_set_to_5min_new_session_is_5min() {
 // ---------- FR-T02 상태 기계 ----------
 
 #[test]
-fn fr_t02_ac03_pause_freezes_and_resume_continues_from_remaining() {
+fn pause_freezes_and_resume_continues_from_remaining() {
     let mut h = H::default();
     h.act(Action::Start);
     h.wait(mins(10));
@@ -61,7 +61,7 @@ fn fr_t02_ac03_pause_freezes_and_resume_continues_from_remaining() {
 }
 
 #[test]
-fn fr_t02_toggle_cycles_ready_running_paused() {
+fn toggle_cycles_ready_running_paused() {
     let mut h = H::default();
     h.act(Action::Toggle);
     assert_eq!(h.status(), Status::Running);
@@ -72,7 +72,7 @@ fn fr_t02_toggle_cycles_ready_running_paused() {
 }
 
 #[test]
-fn fr_t02_start_while_running_and_pause_while_ready_are_noops() {
+fn start_while_running_and_pause_while_ready_are_noops() {
     let mut h = H::default();
     assert!(h.act(Action::Pause).is_empty());
     assert!(h.act(Action::Resume).is_empty());
@@ -84,7 +84,7 @@ fn fr_t02_start_while_running_and_pause_while_ready_are_noops() {
 }
 
 #[test]
-fn fr_d03_pauses_then_complete_records_full_target_length() {
+fn pauses_then_complete_records_full_target_length() {
     // "25분 세션을 일시정지했다 다시 완료하면 1회, 25분. 정지한 시간은 포함하지 않는다."
     let mut h = H::default();
     h.act(Action::Start);
@@ -101,7 +101,7 @@ fn fr_d03_pauses_then_complete_records_full_target_length() {
 }
 
 #[test]
-fn fr_t02_ac04_reset_running_focus_discards_without_record() {
+fn reset_running_focus_discards_without_record() {
     // "25분 세션을 13분만 진행하고 Reset하면 0회, 0분"
     let mut h = H::default();
     h.act(Action::Start);
@@ -116,7 +116,7 @@ fn fr_t02_ac04_reset_running_focus_discards_without_record() {
 }
 
 #[test]
-fn fr_t02_reset_paused_focus_discards_without_record() {
+fn reset_paused_focus_discards_without_record() {
     let mut h = H::default();
     h.act(Action::Start);
     h.wait(mins(24));
@@ -130,7 +130,7 @@ fn fr_t02_reset_paused_focus_discards_without_record() {
 }
 
 #[test]
-fn fr_t02_mode_switch_discards_running_session() {
+fn mode_switch_discards_running_session() {
     let mut h = H::default();
     h.act(Action::Start);
     h.wait(mins(20));
@@ -142,7 +142,7 @@ fn fr_t02_mode_switch_discards_running_session() {
 }
 
 #[test]
-fn fr_t02_switch_to_same_mode_is_noop() {
+fn switch_to_same_mode_is_noop() {
     let mut h = H::default();
     h.act(Action::Start);
     h.wait(mins(3));
@@ -151,7 +151,7 @@ fn fr_t02_switch_to_same_mode_is_noop() {
 }
 
 #[test]
-fn fr_t02_completion_happens_exactly_once_per_session() {
+fn completion_happens_exactly_once_per_session() {
     let mut h = H::default();
     h.act(Action::Start);
     let id = h.t.state.session_id.clone().unwrap();
@@ -168,7 +168,7 @@ fn fr_t02_completion_happens_exactly_once_per_session() {
 }
 
 #[test]
-fn fr_t02_session_ids_are_unique_and_only_while_running_or_paused() {
+fn session_ids_are_unique_and_only_while_running_or_paused() {
     let mut h = H::default();
     let mut seen = std::collections::HashSet::new();
     for _ in 0..5 {
@@ -204,7 +204,7 @@ fn p01_completion_is_an_event_next_mode_is_ready() {
 // ---------- FR-T03 완료와 휴식 순환 ----------
 
 #[test]
-fn fr_t03_focus_sound_and_break_sound_are_distinct_and_breaks_make_no_record() {
+fn focus_sound_and_break_sound_are_distinct_and_breaks_make_no_record() {
     let mut h = H::default();
     let e1 = h.complete(Mode::Focus);
     assert!(has(&e1, |x| *x == Effect::Sound(SoundCue::FocusDone)));
@@ -215,7 +215,7 @@ fn fr_t03_focus_sound_and_break_sound_are_distinct_and_breaks_make_no_record() {
 }
 
 #[test]
-fn fr_t03_ac07_four_focus_completions_lead_to_long_break_ready_not_running() {
+fn four_focus_completions_lead_to_long_break_ready_not_running() {
     let mut h = H::default();
     for i in 0..4 {
         h.complete(Mode::Focus);
@@ -228,7 +228,7 @@ fn fr_t03_ac07_four_focus_completions_lead_to_long_break_ready_not_running() {
 }
 
 #[test]
-fn fr_t03_ac08_auto_start_breaks_only() {
+fn auto_start_breaks_only() {
     let mut h = H::new(settings(25, 5, 15, 4, true, false));
     let e = h.complete(Mode::Focus);
     assert!(has(&e, |x| matches!(x, Effect::Completed { auto_started: true, .. })));
@@ -238,7 +238,7 @@ fn fr_t03_ac08_auto_start_breaks_only() {
 }
 
 #[test]
-fn fr_t03_ac08_auto_start_focus_only() {
+fn auto_start_focus_only() {
     let mut h = H::new(settings(25, 5, 15, 4, false, true));
     h.complete(Mode::Focus);
     assert_eq!((h.mode(), h.status()), (Mode::ShortBreak, Status::Ready), "휴식 자동 시작은 OFF");
@@ -247,7 +247,7 @@ fn fr_t03_ac08_auto_start_focus_only() {
 }
 
 #[test]
-fn fr_t03_auto_start_long_break_uses_break_setting() {
+fn auto_start_long_break_uses_break_setting() {
     let mut h = H::new(settings(25, 5, 15, 1, true, false));
     h.complete(Mode::Focus);
     assert_eq!((h.mode(), h.status()), (Mode::LongBreak, Status::Running));
@@ -256,7 +256,7 @@ fn fr_t03_auto_start_long_break_uses_break_setting() {
 // ---------- FR-T04 정확한 시간 계측, AC-12 ----------
 
 #[test]
-fn fr_t04_remaining_does_not_depend_on_tick_count() {
+fn remaining_does_not_depend_on_tick_count() {
     // 10ms마다 깨어나는 경우와 한 번도 깨어나지 않는 경우가 같은 순간에 같은 기록을 남긴다.
     let mut a = H::default();
     let mut b = H::default();
@@ -278,7 +278,7 @@ fn fr_t04_remaining_does_not_depend_on_tick_count() {
 }
 
 #[test]
-fn ac12_late_wakeup_with_auto_start_does_not_accumulate_drift() {
+fn late_wakeup_with_auto_start_does_not_accumulate_drift() {
     // 25분 집중 → 5분 휴식 → 집중(자동). 31분 동안 한 번도 깨어나지 않았다가 깨어난다.
     let mut h = H::new(settings(25, 5, 15, 4, true, true));
     h.act(Action::Start);
@@ -296,7 +296,7 @@ fn ac12_late_wakeup_with_auto_start_does_not_accumulate_drift() {
 }
 
 #[test]
-fn fr_t04_wall_clock_change_does_not_affect_remaining() {
+fn wall_clock_change_does_not_affect_remaining() {
     let mut h = H::default();
     h.act(Action::Start);
     h.wait(mins(1));
@@ -311,7 +311,7 @@ fn fr_t04_wall_clock_change_does_not_affect_remaining() {
 }
 
 #[test]
-fn fr_t04_monotonic_clock_going_backwards_never_increases_remaining() {
+fn monotonic_clock_going_backwards_never_increases_remaining() {
     let mut h = H::default();
     h.act(Action::Start);
     h.wait(mins(2));
@@ -401,7 +401,7 @@ fn d04_suspend_while_ready_or_paused_changes_nothing_but_saves() {
 }
 
 #[test]
-fn fr_p02_ac10_explicit_quit_pauses_and_saves_remaining() {
+fn explicit_quit_pauses_and_saves_remaining() {
     let mut h = H::default();
     h.act(Action::Start);
     h.wait(mins(7));

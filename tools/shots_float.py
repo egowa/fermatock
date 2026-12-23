@@ -1,5 +1,5 @@
 """6단계 화면 그림: 플로팅 타이머, 명령어 팔레트, 색 설정을 라이트·다크로.
-자기 창만 찍는다(PrintWindow, motion.py의 grab). 임시 데이터 폴더, 띄운 앱만 끝낸다.
+자기 창만 찍는다(PrintWindow, test_motion.py의 grab). 임시 데이터 폴더, 띄운 앱만 끝낸다.
 
     py -3 tools/shots_float.py <fermatock.exe> <출력 폴더>
 """
@@ -8,9 +8,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import keytest as kt  # noqa: E402
-from floattest import App  # noqa: E402
-from motion import grab  # noqa: E402
+import test_keyboard as kt  # noqa: E402
+from test_floating import App  # noqa: E402
+from test_motion import grab  # noqa: E402
 
 KEY = r"Software\TaktTest-shots"  # 읽기만 한다(자동 실행 줄이 보이게). 켜지 않으므로 만들어지지 않는다.
 

@@ -5,8 +5,8 @@
    이 시간 동안 다른 시험(keytest, floattest, systest 등)을 함께 돌려 모든 기능을 쓰게 한다.
    (표에 오르기 전에 끝나는 아주 짧은 연결은 놓칠 수 있다. 그래서 1번과 함께 본다.)
 
-    py -3 tools/netcheck.py <fermatock.exe> <결과.json> <초>                  # 0이어야 한다. --data로 돌리는 시험은 새 버전을 묻지 않는다
-    py -3 tools/netcheck.py <fermatock.exe> <결과.json> <초> api.github.com   # 이 주소의 443번에만 접속해야 한다
+    py -3 tools/test_network.py <fermatock.exe> <결과.json> <초>                  # 0이어야 한다. --data로 돌리는 시험은 새 버전을 묻지 않는다
+    py -3 tools/test_network.py <fermatock.exe> <결과.json> <초> api.github.com   # 이 주소의 443번에만 접속해야 한다
 """
 import ctypes, json, socket, struct, sys, time
 from ctypes import wintypes as wt

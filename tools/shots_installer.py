@@ -1,7 +1,7 @@
 """설치·제거 화면 그림과 잘림 검사: 시험용 앱 ID·이름·폴더로 설치 파일을 만들어 언어마다 눌러 보고 지운다.
 보이지 않는 별도 데스크톱에서 돌므로 사용자의 화면·마우스·키보드를 쓰지 않는다. 단추는 설치 창에 메시지로만 누른다.
 
-    py -3 tools/installshots.py <ISCC.exe> <fermatock.exe> <그림 폴더> [방식=system,100] [언어=ko,en,ja,zh-CN,zh-TW]
+    py -3 tools/shots_installer.py <ISCC.exe> <fermatock.exe> <그림 폴더> [방식=system,100] [언어=ko,en,ja,zh-CN,zh-TW]
 
 방식(Windows 설정은 바꾸지 않는다)
 - system: 이 PC의 지금 배율 그대로.
@@ -213,7 +213,7 @@ def main():
     handle = u32.CreateDesktopW(desktop, None, None, 0, 0x10000000, None)
     if not handle or not u32.SetThreadDesktop(handle):
         sys.exit("별도 데스크톱을 만들지 못함")
-    from systest import instance_pipe
+    from test_system import instance_pipe
     mutex = "Local\\" + instance_pipe(tmp / "data" / "takt.db").split("\\")[-1].rsplit(".s", 1)[0]
     failed = []
     for mode in modes:

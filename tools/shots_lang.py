@@ -15,10 +15,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import keytest as kt  # noqa: E402
+import test_keyboard as kt  # noqa: E402
 import winproc as sl  # noqa: E402
-from floattest import App  # noqa: E402
-from motion import grab  # noqa: E402
+from test_floating import App  # noqa: E402
+from test_motion import grab  # noqa: E402
 
 DEMO = ["--demo", "--theme", "light"]
 # 이름: (인자, 키, 크기 배율(가로, 세로) 또는 None)

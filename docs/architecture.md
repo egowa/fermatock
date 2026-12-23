@@ -21,36 +21,36 @@ py -3 tools\release.py                       # 배포용: 같은 빌드에 PC �
 .\target\release\fermatock.exe                    # 실제 앱(데이터 %APPDATA%\<APP_ID>)
 .\target\release\fermatock.exe --data $env:TEMP\takt-try --demo   # 시험용 폴더 + 예시 할 일·기록
 .\target\release\fermatock.exe --cmd quit         # 떠 있는 앱 끝내기(트레이 메뉴 "종료"와 같음). show/hide/toggle/float/about도 됨
-py -3 tools\systest.py <fermatock.exe> tools\results\systest.json      # 창 메시지만 쓰는 시스템 시험(입력 장치 안 씀)
+py -3 tools\test_system.py <fermatock.exe> tools\results\systest.json      # 창 메시지만 쓰는 시스템 시험(입력 장치 안 씀)
 py -3 tools\perf.py <fermatock.exe> tools\results\perf.json 120        # 성능(기동·메모리·유휴 CPU)
-py -3 tools\uitest.py <fermatock.exe> tools\results\ui.json <그림 폴더>  # 마우스만 시험(실제 마우스를 쓴다. 입력이 30초 이상 없을 때만 시작)
-py -3 tools\keytest.py <fermatock.exe> tools\results\keytest.json   # 키보드만 시험: 화면마다 마우스 없이 일을 끝까지(앱 창에 키 메시지만, 입력 장치 안 씀)
+py -3 tools\test_mouse.py <fermatock.exe> tools\results\ui.json <그림 폴더>  # 마우스만 시험(실제 마우스를 쓴다. 입력이 30초 이상 없을 때만 시작)
+py -3 tools\test_keyboard.py <fermatock.exe> tools\results\keytest.json   # 키보드만 시험: 화면마다 마우스 없이 일을 끝까지(앱 창에 키 메시지만, 입력 장치 안 씀)
 py -3 tools\shots_keys.py <fermatock.exe> <그림 폴더>                  # 키보드 커서와 포커스가 보이는지(라이트·다크·세 모드 색)
-py -3 tools\a11y.py <fermatock.exe> tools\results\a11y.json         # 화면 낭독기가 읽는 이름·역할(UI Automation) 점검
-py -3 tools\shots5.py <fermatock.exe> <그림 폴더>                      # 5단계 화면 그림(라이트·다크·도움말·설정)
+py -3 tools\test_accessibility.py <fermatock.exe> tools\results\a11y.json         # 화면 낭독기가 읽는 이름·역할(UI Automation) 점검
+py -3 tools\shots_themes.py <fermatock.exe> <그림 폴더>                      # 5단계 화면 그림(라이트·다크·도움말·설정)
 py -3 tools\shots_modes.py <fermatock.exe> <그림 폴더>                 # 디자인 그림(라이트·다크 × 세 모드, 기록·설정·도움말)
 py -3 tools\shots_lang.py <fermatock.exe> <그림 폴더>                  # 언어별 화면 그림(가장 좁은 창, 섞인 글자. --scale로 배율)
-py -3 tools\langtest.py <fermatock.exe> <결과.json> <그림 폴더>        # 켜 둔 채로 언어 바꾸기, 다시 켜기(키 메시지만)
-py -3 tools\imetest.py <fermatock.exe> <결과.json> <그림 폴더>         # 한국어·일본어·중국어 입력기(실제 키보드, PC를 90초 안 쓸 때만 시작)
-py -3 tools\installshots.py <ISCC.exe> <fermatock.exe> <그림 폴더> [방식] [언어]   # 설치·제거 화면을 언어·배율마다 찍고 잘림·겹침을 검사한다(보이지 않는 데스크톱, 시험용 이름·폴더). setup.iss나 Inno Setup을 바꾸면 돌린다
-py -3 tools\motion.py <fermatock.exe> <그림 폴더> [결과.json]          # 움직임 확인(창을 잇달아 찍음, 키 메시지만)
-py -3 tools\colorsync.py <fermatock.exe> <결과.json>                  # 모드를 바꿀 때 본문과 제목 표시줄 색을 화면에 나온 장면마다 견준다
-py -3 tools\floattest.py <fermatock.exe> tools\results\floattest.json  # 6단계 시험(플로팅·팔레트·색·자동 실행, 시험용 레지스트리 키)
-py -3 tools\perf6.py <새 fermatock.exe> <옛 fermatock.exe> <결과.json> 60   # 플로팅 켬·끔 성능을 옛 실행 파일과 함께 비교
+py -3 tools\test_language.py <fermatock.exe> <결과.json> <그림 폴더>        # 켜 둔 채로 언어 바꾸기, 다시 켜기(키 메시지만)
+py -3 tools\test_ime.py <fermatock.exe> <결과.json> <그림 폴더>         # 한국어·일본어·중국어 입력기(실제 키보드, PC를 90초 안 쓸 때만 시작)
+py -3 tools\shots_installer.py <ISCC.exe> <fermatock.exe> <그림 폴더> [방식] [언어]   # 설치·제거 화면을 언어·배율마다 찍고 잘림·겹침을 검사한다(보이지 않는 데스크톱, 시험용 이름·폴더). setup.iss나 Inno Setup을 바꾸면 돌린다
+py -3 tools\test_motion.py <fermatock.exe> <그림 폴더> [결과.json]          # 움직임 확인(창을 잇달아 찍음, 키 메시지만)
+py -3 tools\test_color_sync.py <fermatock.exe> <결과.json>                  # 모드를 바꿀 때 본문과 제목 표시줄 색을 화면에 나온 장면마다 견준다
+py -3 tools\test_floating.py <fermatock.exe> tools\results\floattest.json  # 6단계 시험(플로팅·팔레트·색·자동 실행, 시험용 레지스트리 키)
+py -3 tools\perf_floating.py <새 fermatock.exe> <옛 fermatock.exe> <결과.json> 60   # 플로팅 켬·끔 성능을 옛 실행 파일과 함께 비교
 py -3 tools\shots_float.py <fermatock.exe> <그림 폴더>                 # 6단계 그림(플로팅·팔레트·색)
-py -3 tools\stage7test.py <fermatock.exe> <결과.json>                 # 7단계: 정보 화면, 설치용 인자, 강제 종료 복원
-py -3 tools\uimsg.py <fermatock.exe> <결과.json> <그림 폴더>           # 마우스만으로 한 바퀴(앱 창에 마우스 메시지만, 실제 마우스 안 씀)
-py -3 tools\netcheck.py <fermatock.exe> <결과.json> <초>              # 네트워크 접속이 0인지 관찰(다른 시험과 함께 돌린다). 끝에 주소를 주면 그곳에만 접속하는지
+py -3 tools\test_about_recovery.py <fermatock.exe> <결과.json>                 # 7단계: 정보 화면, 설치용 인자, 강제 종료 복원
+py -3 tools\test_mouse_messages.py <fermatock.exe> <결과.json> <그림 폴더>           # 마우스만으로 한 바퀴(앱 창에 마우스 메시지만, 실제 마우스 안 씀)
+py -3 tools\test_network.py <fermatock.exe> <결과.json> <초>              # 네트워크 접속이 0인지 관찰(다른 시험과 함께 돌린다). 끝에 주소를 주면 그곳에만 접속하는지
 cargo build --release -p takt-app --features update-test --target-dir target\update-test   # 새 버전 알림 시험용(배포 금지)
-py -3 tools\updatetest.py target\update-test\release\fermatock.exe <결과.json> [그림 폴더]   # 새 버전 알림(가짜 GitHub에만 묻는다)
-py -3 tools\perf7.py <fermatock.exe> <결과.json>                      # 캐시를 비운 첫 실행, 트레이에서 깨어나는 횟수
-py -3 tools\discordtest.py <fermatock.exe> <결과.json> 60              # Discord 상태 표시(가짜 Discord에만 보냄, 60은 성능을 잴 초)
+py -3 tools\test_update.py target\update-test\release\fermatock.exe <결과.json> [그림 폴더]   # 새 버전 알림(가짜 GitHub에만 묻는다)
+py -3 tools\perf_cold_start.py <fermatock.exe> <결과.json>                      # 캐시를 비운 첫 실행, 트레이에서 깨어나는 횟수
+py -3 tools\test_discord.py <fermatock.exe> <결과.json> 60              # Discord 상태 표시(가짜 Discord에만 보냄, 60은 성능을 잴 초)
 py -3 tools\soak.py start <fermatock.exe> <폴더> 8                    # 8시간 연속 실행(report·stop으로 보고 끝내기). 밤에는 tools\soak-night.cmd
 py -3 tools\licenses.py installer\licenses.txt                   # 크레이트를 바꾸면 라이선스 목록을 다시 만든다
 py -3 tools\set_name.py <새 이름> [--repo <주인/저장소>]         # 앱 이름(과 저장소 주소)을 한 번에 바꾼다
 ISCC.exe installer\setup.iss                                      # 설치 파일 → dist\<앱 이름>-Setup-<버전>.exe
-py -3 tools\installtest.py <ISCC.exe> <fermatock.exe> <결과.json>      # 설치·다시 설치·제거 시험(별도 앱 ID·폴더·데이터)
-py -3 tools\renametest.py <옛 이름의 실행 파일> <fermatock.exe> <결과.json> [<ISCC.exe> <옛 설치 스크립트>]   # 이름이 바뀔 때 기록·자동 실행·설치판 이어받기(가짜 APPDATA)
+py -3 tools\test_install.py <ISCC.exe> <fermatock.exe> <결과.json>      # 설치·다시 설치·제거 시험(별도 앱 ID·폴더·데이터)
+py -3 tools\test_rename.py <옛 이름의 실행 파일> <fermatock.exe> <결과.json> [<ISCC.exe> <옛 설치 스크립트>]   # 이름이 바뀔 때 기록·자동 실행·설치판 이어받기(가짜 APPDATA)
 ```
 
 - 빌드는 크레이트를 한 번 받아 두면 `--offline`으로도 된다. 외부 크레이트(직접): `rusqlite =0.44.0`, `slint =1.19.1`, `slint-build =1.19.1`, `winresource =0.1.34`. 소리·클릭음·제목 표시줄 색·레지스트리·새 버전 확인(WinHTTP)은 크레이트 없이 Win32 함수를 직접 선언해 쓴다.

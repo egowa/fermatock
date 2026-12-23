@@ -768,7 +768,7 @@ mod frame_tests {
     }
 
     #[test]
-    fn 합성이_끝났고_다음_합성_전에_다_그릴_수_있을_때만_그린다() {
+    fn paints_only_when_composition_is_done_and_there_is_time_before_the_next() {
         assert!(clear(16.7, 4.0, true, 7.0));
         assert!(!clear(16.7, 2.0, false, 7.0), "이번 합성이 아직 안 끝남");
         assert!(!clear(16.7, 12.0, true, 7.0), "다음 합성에 걸침");
@@ -776,7 +776,7 @@ mod frame_tests {
     }
 
     #[test]
-    fn 한_장_안에_못_그려도_화면마다_시작할_틈은_있다() {
+    fn every_frame_has_a_window_to_start_even_if_painting_takes_longer() {
         // 144 Hz(한 장 6.9 ms), 또는 PC가 바빠 그리는 데 12 ms
         assert!(clear(6.9, 2.0, true, 7.0));
         assert!(!clear(6.9, 5.0, true, 7.0));

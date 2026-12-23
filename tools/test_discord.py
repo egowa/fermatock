@@ -1,7 +1,7 @@
 """Discord 활동 상태 시험: 가짜 Discord(이름 붙은 파이프)에 fermatock.exe가 실제로 무엇을 보내는지 본다. 약 1분.
 진짜 Discord에는 아무것도 보내지 않는다(TAKT_DISCORD_PIPE로 다른 파이프 이름을 준다). 입력 장치와 창 메시지도 쓰지 않는다.
 
-    py -3 tools/discordtest.py <fermatock.exe> <결과.json> [성능을 잴 초, 0이면 재지 않음]
+    py -3 tools/test_discord.py <fermatock.exe> <결과.json> [성능을 잴 초, 0이면 재지 않음]
 """
 import ctypes, json, os, sqlite3, struct, subprocess, sys, tempfile, threading, time
 from ctypes import wintypes as wt

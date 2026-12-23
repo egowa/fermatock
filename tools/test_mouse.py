@@ -1,6 +1,6 @@
 """4단계 화면 시험: release 빌드를 마우스만으로 한 번 통과시킨다(AC-14). 실제 마우스 입력(SendInput)을 쓴다.
 
-    py -3 tools/uitest.py <fermatock.exe> <결과.json> <그림 폴더> [최대 대기초]
+    py -3 tools/test_mouse.py <fermatock.exe> <결과.json> <그림 폴더> [최대 대기초]
 
 안전 장치
 - 사용자가 PC를 쓰고 있지 않을 때만 시작한다(마지막 입력 후 IDLE_NEED초 이상). 아니면 기다리다 포기한다.

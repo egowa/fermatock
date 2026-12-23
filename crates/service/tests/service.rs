@@ -43,7 +43,7 @@ fn record_count(d: &TempDir) -> i64 {
 }
 
 #[test]
-fn ac01_first_open_is_focus_ready_25min_and_saved() {
+fn first_open_is_focus_ready_25min_and_saved() {
     let d = TempDir::new("first");
     let c = ManualClock::new(T0);
     let mut s = open(&d, &c);
@@ -110,7 +110,7 @@ fn completion_is_committed_before_sound_and_only_once() {
 }
 
 #[test]
-fn ac10_quit_then_reopen_restores_paused_with_same_remaining() {
+fn quit_then_reopen_restores_paused_with_same_remaining() {
     let d = TempDir::new("quit");
     let c = ManualClock::new(T0);
     let mut s = open(&d, &c);
@@ -130,7 +130,7 @@ fn ac10_quit_then_reopen_restores_paused_with_same_remaining() {
 }
 
 #[test]
-fn ac11_crash_restores_last_checkpoint_as_paused_and_persists_it() {
+fn crash_restores_last_checkpoint_as_paused_and_persists_it() {
     let d = TempDir::new("crash");
     let c = ManualClock::new(T0);
     let mut s = open(&d, &c);
@@ -252,8 +252,8 @@ fn d02_task_selection_rules_through_service() {
 }
 
 #[test]
-fn ac05_completion_with_selected_task_counts_for_that_task() {
-    let d = TempDir::new("ac05");
+fn completion_with_selected_task_counts_for_that_task() {
+    let d = TempDir::new("selected-task");
     let c = ManualClock::new(T0);
     let mut s = open(&d, &c);
     let a = s.store_mut().add_task("공부", Some(3), T0.wall_ms).unwrap();

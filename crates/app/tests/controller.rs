@@ -99,7 +99,7 @@ impl Drop for T {
 // ---------------- 4-2 타이머 ----------------
 
 #[test]
-fn ac01_start_without_task_runs_25min_focus() {
+fn start_without_task_runs_25min_focus() {
     let mut t = T::new();
     let v = t.c.view();
     assert_eq!((v.mode, v.status, v.time.as_str(), v.primary.as_str()), (Mode::Focus, Status::Ready, "25:00", "시작"));
@@ -116,7 +116,7 @@ fn ac01_start_without_task_runs_25min_focus() {
 }
 
 #[test]
-fn ac02_focus_setting_5min_applies_to_new_session_not_running_one() {
+fn focus_setting_5min_applies_to_new_session_not_running_one() {
     let mut t = T::new();
     t.cmd(Cmd::Page(Page::Settings));
     t.cmd(Cmd::SettingLength { mode: Mode::Focus, delta_min: -20 });
@@ -172,7 +172,7 @@ fn d06_adjust_only_this_session_then_back_to_default() {
 }
 
 #[test]
-fn ac07_four_focus_sessions_lead_to_long_break_ready_not_running() {
+fn four_focus_sessions_lead_to_long_break_ready_not_running() {
     let mut t = T::new();
     for i in 1..=4 {
         if i > 1 {
@@ -194,7 +194,7 @@ fn ac07_four_focus_sessions_lead_to_long_break_ready_not_running() {
 }
 
 #[test]
-fn ac08_auto_start_settings_apply_separately() {
+fn auto_start_settings_apply_separately() {
     let mut t = T::new();
     t.cmd(Cmd::SettingAutoBreaks(true));
     t.complete_focus();
@@ -298,7 +298,7 @@ fn p03_confirm_for_old_session_does_not_discard_new_one() {
 // ---------------- 4-3 할 일 ----------------
 
 #[test]
-fn ac05_selected_task_gets_one_count_and_exact_time() {
+fn selected_task_gets_one_count_and_exact_time() {
     let mut t = T::new();
     let id = t.add("보고서 초안");
     t.cmd(Cmd::ClickTask(id));
@@ -338,7 +338,7 @@ fn d02_click_toggles_selection_and_done_or_deleted_task_is_released() {
 }
 
 #[test]
-fn ac13_done_tasks_are_hidden_by_default_and_can_be_shown() {
+fn done_tasks_are_hidden_by_default_and_can_be_shown() {
     let mut t = T::new();
     let a = t.add("가");
     t.add("나");
@@ -483,7 +483,7 @@ fn move_task_within_visible_list_skipping_done() {
 // ---------------- 4-4 기록 ----------------
 
 #[test]
-fn ac06_post_assignment_change_and_unassign_keep_totals_consistent() {
+fn post_assignment_change_and_unassign_keep_totals_consistent() {
     let mut t = T::new();
     let a = t.add("가");
     let b = t.add("나");
@@ -582,7 +582,7 @@ fn p12_first_close_shows_hint_once_then_hides_even_after_restart() {
 }
 
 #[test]
-fn ac10_explicit_quit_saves_paused_and_restores_same_remaining() {
+fn explicit_quit_saves_paused_and_restores_same_remaining() {
     let mut t = T::new();
     t.cmd(Cmd::Toggle);
     t.pass(5 * MIN);
@@ -759,7 +759,7 @@ fn no_offer_without_backup_and_dismiss_withdraws_offer() {
 // ---------------- 6-1 플로팅 타이머 ----------------
 
 #[test]
-fn fr_u03_float_defaults_off_and_toggle_is_remembered() {
+fn float_defaults_off_and_toggle_is_remembered() {
     let mut t = T::new();
     let p = t.c.prefs().clone();
     assert!(!p.float_on && !p.float_auto, "기본은 꺼짐(PRD: 선택적)");
@@ -776,7 +776,7 @@ fn fr_u03_float_defaults_off_and_toggle_is_remembered() {
 }
 
 #[test]
-fn fr_u03_float_auto_shows_while_main_is_away() {
+fn float_auto_shows_while_main_is_away() {
     let mut t = T::new();
     t.cmd(Cmd::SetFloatAuto(true));
     assert!(!t.c.float_visible(), "메인 창이 있는 동안에는 뜨지 않는다");
@@ -812,7 +812,7 @@ fn fr_u03_float_auto_shows_while_main_is_away() {
 }
 
 #[test]
-fn fr_u03_float_does_not_touch_the_session_and_place_is_saved() {
+fn float_does_not_touch_the_session_and_place_is_saved() {
     use takt_app::float::FloatPlace;
     use takt_platform::floating::Rect;
     let mut t = T::new();
@@ -840,7 +840,7 @@ impl T {
 }
 
 #[test]
-fn ac21_palette_start_stop_reset_use_the_same_rules() {
+fn palette_start_stop_reset_use_the_same_rules() {
     let mut t = T::new();
     assert_eq!(t.run(":start"), "");
     assert!(!t.c.palette_open(), "되면 닫힌다");
@@ -867,7 +867,7 @@ fn ac21_palette_start_stop_reset_use_the_same_rules() {
 }
 
 #[test]
-fn ac22_palette_timer_sets_one_focus_only() {
+fn palette_timer_sets_one_focus_only() {
     let mut t = T::new();
     // 준비 상태: 지금 세션에 바로
     assert_eq!(t.run(":timer 5"), "");
@@ -903,7 +903,7 @@ fn ac22_palette_timer_sets_one_focus_only() {
 }
 
 #[test]
-fn ac21_palette_add_settings_quit() {
+fn palette_add_settings_quit() {
     let mut t = T::new();
     t.cmd(Cmd::Page(Page::Settings));
     assert_eq!(t.run(":add 보고서 초안"), "");

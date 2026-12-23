@@ -4,7 +4,7 @@
 배포판에는 다른 서버로 돌리는 길이 없으므로, 시험용으로 따로 빌드한 실행 파일을 쓴다:
 
     cargo build --release -p takt-app --features update-test --target-dir target\\update-test
-    py -3 tools/updatetest.py target\\update-test\\release\\fermatock.exe <결과.json> [그림 폴더]
+    py -3 tools/test_update.py target\\update-test\\release\\fermatock.exe <결과.json> [그림 폴더]
 
 그림 폴더를 주면 알림이 뜬 화면을 찍는다.
 """
@@ -14,8 +14,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import floattest as ft  # noqa: E402
-import netcheck  # noqa: E402
+import test_floating as ft  # noqa: E402
+import test_network as netcheck  # noqa: E402
 
 CFG = (HERE.parent / ".cargo/config.toml").read_text(encoding="utf-8")
 REPO, NAME = (re.search(rf'^{k} = "([^"]+)"', CFG, re.M)[1] for k in ("APP_REPO", "APP_NAME"))
@@ -183,7 +183,7 @@ def main():
     # 2) 화면: 집중 중 도착 → 끝난 뒤 보임 → 열기 → 건너뛰기 → 지금 확인
     def shot(a, name):
         if shots:
-            from motion import grab
+            from test_motion import grab
             shots.mkdir(parents=True, exist_ok=True)
             time.sleep(0.7)
             grab(a.hwnd).save(shots / f"{name}.png")

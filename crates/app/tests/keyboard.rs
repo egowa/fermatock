@@ -248,7 +248,7 @@ fn p10_two_key_sequences_need_both_keys_within_one_second() {
 // ---------------- AC-15: 키보드만으로 주요 흐름 ----------------
 
 #[test]
-fn ac15_standard_keys_only_flow() {
+fn standard_keys_only_flow() {
     let mut t = T::new(); // 기본이 표준 키다
     // 시작 · 정지
     assert_eq!(t.key("Space"), KeyOutcome::Handled);
@@ -311,7 +311,7 @@ fn ac15_standard_keys_only_flow() {
 }
 
 #[test]
-fn ac15_vim_keys_flow() {
+fn vim_keys_flow() {
     let mut t = T::vim();
     t.key("Space");
     assert_eq!(t.c.view().status, Status::Running);
@@ -399,7 +399,7 @@ fn p08_vim_keys_work_while_hangul_input_is_on() {
 }
 
 #[test]
-fn ac16_typing_context_is_not_routed_and_escape_rules() {
+fn typing_context_is_not_routed_and_escape_rules() {
     // 입력 칸 안의 글자는 화면이 controller로 넘기지 않는다(main.slint: typing이면 Esc만). 여기서는 Esc 규칙을 본다.
     let mut t = T::vim();
     let id = t.add("원래");
@@ -545,7 +545,7 @@ fn d05_vim_is_off_in_new_files_and_unchanged_in_existing_ones() {
 }
 
 #[test]
-fn ac17_theme_choice_and_state_is_kept() {
+fn theme_choice_and_state_is_kept() {
     assert!(ThemePref::Dark.is_dark(false));
     assert!(!ThemePref::Light.is_dark(true));
     assert!(ThemePref::System.is_dark(true));
@@ -586,7 +586,7 @@ fn quick(t: &mut T) {
 }
 
 #[test]
-fn ac18_each_completion_plays_its_sound_once() {
+fn each_completion_plays_its_sound_once() {
     let mut t = T::new();
     quick(&mut t);
     t.c.handle(Cmd::SetVoice { cue: SoundCue::FocusDone, voice: Voice::Wood });
@@ -608,7 +608,7 @@ fn ac18_each_completion_plays_its_sound_once() {
 }
 
 #[test]
-fn ac18_no_sound_when_off_or_volume_zero_and_one_per_catch_up() {
+fn no_sound_when_off_or_volume_zero_and_one_per_catch_up() {
     let mut t = T::new();
     quick(&mut t);
     t.c.handle(Cmd::SetSoundOn(false));
@@ -637,7 +637,7 @@ fn ac18_no_sound_when_off_or_volume_zero_and_one_per_catch_up() {
 }
 
 #[test]
-fn ac18_preview_plays_chosen_voice_even_when_off() {
+fn preview_plays_chosen_voice_even_when_off() {
     let mut t = T::new();
     t.c.handle(Cmd::SetSoundOn(false));
     t.c.handle(Cmd::PreviewSound(SoundCue::BreakDone));
@@ -711,7 +711,7 @@ fn click_off_or_volume_zero_is_silent_but_button_still_works() {
 // ---------------- 6단계 ----------------
 
 #[test]
-fn stage6_float_and_palette_keys() {
+fn float_and_palette_keys() {
     let mut t = T::vim();
     for k in ["Ctrl+Shift+F", "f"] {
         let before = t.c.float_visible();

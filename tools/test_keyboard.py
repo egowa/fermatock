@@ -6,8 +6,8 @@
 (Windows가 수식키 상태를 실제 입력에서만 읽는다). 조합 키는 자동 테스트(tests/keyboard.rs)가 같은 표로 확인한다.
 상태는 앱이 쓰는 probe 파일(TAKT_PROBE)로 읽는다. 시험용 임시 데이터 폴더를 쓰고, 띄운 앱만 끝낸다.
 
-    py -3 tools/keytest.py <fermatock.exe> <결과.json>
-    py -3 tools/hidden.py tools/keytest.py <fermatock.exe> <결과.json>    # 창을 화면에 내놓지 않고
+    py -3 tools/test_keyboard.py <fermatock.exe> <결과.json>
+    py -3 tools/hidden.py tools/test_keyboard.py <fermatock.exe> <결과.json>    # 창을 화면에 내놓지 않고
 """
 import ctypes, json, os, subprocess, sys, tempfile, time
 from ctypes import wintypes as wt

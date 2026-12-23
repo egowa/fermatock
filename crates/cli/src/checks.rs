@@ -1,4 +1,4 @@
-//! `ac`: 수용 기준 AC-03, 04, 07, 08, 10, 11, 12를 화면 없이 초 단위 짧은 세션으로 확인한다(3-6).
+//! `check`: 타이머 규칙을 화면 없이 초 단위 짧은 세션으로 확인한다(3-6).
 //!
 //! 자기 자신(`takt-cli run`)을 자식 프로세스로 띄워 표준 입력으로 명령을 보내고, 출력 줄을 읽어 판정한다.
 //! 실제 시계·실제 SQLite 파일·실제 프로세스 종료를 쓴다. 절전·Windows 종료 통지는 실제와 같은 창 메시지
@@ -189,21 +189,21 @@ impl Ctx {
 type Check = fn(&Ctx) -> Result<String, String>;
 
 const ALL: &[(&str, &str, Check)] = &[
-    ("AC-03", "여러 번 일시정지·재개: 일시정지 동안 시간이 줄지 않음", ac03),
-    ("AC-04", "미완료 집중을 초기화: 진행 기록 없음", ac04),
-    ("AC-07", "집중 4회 완료: 긴 휴식 준비, 자동 시작 OFF면 진행 아님", ac07),
-    ("AC-08", "자동 시작 설정 각각: 해당 휴식·집중에만 적용", ac08),
-    ("AC-10", "진행 중 명시적 종료 후 재실행: 남은 시간을 유지한 일시정지 세션", ac10),
-    ("AC-11a", "강제 종료 후 재실행: Paused 복원, 다운타임 불인정, 잃는 양 ≤ checkpoint 주기", ac11a),
-    ("AC-11b", "쓰기 도중 강제 종료 반복: 파일 정상, 완료 중복 없음, 카운터 = 기록 수", ac11b),
-    ("AC-11c", "절전 통지(가상, 창 메시지 경로): 즉시 일시정지·저장, 복귀 후에도 일시정지, 절전 시간 불인정", ac11c),
-    ("AC-11d", "Windows 종료 통지(가상, 창 메시지 경로): 종료 질문엔 계속, 종료 확정 때 정확한 남은 시간으로 저장", ac11d),
-    ("AC-12", "UI 지연(루프 정지) 중 완료: 오차 누적 없음, 중복 기록 없음", ac12),
+    ("pause-resume", "여러 번 일시정지·재개: 일시정지 동안 시간이 줄지 않음", pause_resume),
+    ("reset", "미완료 집중을 초기화: 진행 기록 없음", reset_unfinished),
+    ("long-break", "집중 4회 완료: 긴 휴식 준비, 자동 시작 OFF면 진행 아님", long_break_after_four),
+    ("auto-start", "자동 시작 설정 각각: 해당 휴식·집중에만 적용", auto_start_each),
+    ("quit", "진행 중 명시적 종료 후 재실행: 남은 시간을 유지한 일시정지 세션", quit_and_restart),
+    ("kill", "강제 종료 후 재실행: Paused 복원, 다운타임 불인정, 잃는 양 ≤ checkpoint 주기", kill_and_restart),
+    ("kill-during-writes", "쓰기 도중 강제 종료 반복: 파일 정상, 완료 중복 없음, 카운터 = 기록 수", kill_during_writes),
+    ("sleep", "절전 통지(가상, 창 메시지 경로): 즉시 일시정지·저장, 복귀 후에도 일시정지, 절전 시간 불인정", sleep_notification),
+    ("shutdown", "Windows 종료 통지(가상, 창 메시지 경로): 종료 질문엔 계속, 종료 확정 때 정확한 남은 시간으로 저장", shutdown_notification),
+    ("stall", "UI 지연(루프 정지) 중 완료: 오차 누적 없음, 중복 기록 없음", stalled_loop),
 ];
 
 pub fn main(a: &Args) -> Result<i32, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let dir = std::env::temp_dir().join(format!("takt-ac-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("takt-check-{}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let ctx = Ctx { exe, dir: dir.clone(), kill_rounds: a.num("--kill-rounds")?.unwrap_or(30) };
     let only = a.value("--only");
@@ -228,15 +228,15 @@ pub fn main(a: &Args) -> Result<i32, String> {
         rows.push(format!("| {} | {} | {} | {} | {:.1} s |", id, mark, what, detail.replace('|', "/"), secs));
     }
     let total = started.elapsed().as_secs_f64();
-    out(&format!("ac done: {} 항목, 실패 {}, {:.1} s", rows.len(), failed, total));
+    out(&format!("check done: {} 항목, 실패 {}, {:.1} s", rows.len(), failed, total));
     if let Some(path) = a.value("--out") {
         let mut md = String::new();
         md.push_str(&format!(
-            "<!-- takt-cli ac 결과. 만든 때(UTC ms): {} / 걸린 시간 {:.1} s -->\n",
+            "<!-- takt-cli check 결과. 만든 때(UTC ms): {} / 걸린 시간 {:.1} s -->\n",
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis(),
             total
         ));
-        md.push_str("| AC | 결과 | 시나리오 | 확인한 값 | 시간 |\n|---|---|---|---|---:|\n");
+        md.push_str("| 점검 | 결과 | 시나리오 | 확인한 값 | 시간 |\n|---|---|---|---|---:|\n");
         for r in &rows {
             md.push_str(r);
             md.push('\n');
@@ -253,9 +253,9 @@ pub fn main(a: &Args) -> Result<i32, String> {
 
 // ---------------- 시나리오 ----------------
 
-fn ac03(c: &Ctx) -> Result<String, String> {
-    let db = c.db("ac03");
-    let mut p = Proc::spawn(&c.exe, "ac03", &db, &["--focus-sec", "3"])?;
+fn pause_resume(c: &Ctx) -> Result<String, String> {
+    let db = c.db("pause-resume");
+    let mut p = Proc::spawn(&c.exe, "pause-resume", &db, &["--focus-sec", "3"])?;
     p.cmd("start")?;
     sleep(500);
     p.cmd("pause")?;
@@ -286,9 +286,9 @@ fn ac03(c: &Ctx) -> Result<String, String> {
     ))
 }
 
-fn ac04(c: &Ctx) -> Result<String, String> {
-    let db = c.db("ac04");
-    let mut p = Proc::spawn(&c.exe, "ac04", &db, &["--focus-sec", "3"])?;
+fn reset_unfinished(c: &Ctx) -> Result<String, String> {
+    let db = c.db("reset");
+    let mut p = Proc::spawn(&c.exe, "reset", &db, &["--focus-sec", "3"])?;
     p.cmd("start")?;
     sleep(1_000);
     let first = p.cmd("reset")?;
@@ -308,9 +308,9 @@ fn ac04(c: &Ctx) -> Result<String, String> {
     Ok("1초 진행 후 reset → 확인 질문(confirm-needed), reset -y → Ready 3000 ms. 3초 더 기다려도 기록 0건(파일도 0건)".into())
 }
 
-fn ac07(c: &Ctx) -> Result<String, String> {
-    let db = c.db("ac07");
-    let mut p = Proc::spawn(&c.exe, "ac07", &db, &["--focus-sec", "1", "--short-sec", "1", "--long-sec", "1", "--interval", "4"])?;
+fn long_break_after_four(c: &Ctx) -> Result<String, String> {
+    let db = c.db("long-break");
+    let mut p = Proc::spawn(&c.exe, "long-break", &db, &["--focus-sec", "1", "--short-sec", "1", "--long-sec", "1", "--interval", "4"])?;
     let mut cycles = Vec::new();
     for i in 0..4 {
         let since = p.mark();
@@ -340,10 +340,10 @@ fn ac07(c: &Ctx) -> Result<String, String> {
     Ok(format!("카운터 {:?}, 4회째 뒤 long_break·ready(1.5초 뒤에도 ready). 긴 휴식 완료 뒤 focus·ready·카운터 0", cycles))
 }
 
-fn ac08(c: &Ctx) -> Result<String, String> {
+fn auto_start_each(c: &Ctx) -> Result<String, String> {
     // (가) 휴식만 자동
-    let db = c.db("ac08a");
-    let mut p = Proc::spawn(&c.exe, "ac08a", &db, &["--focus-sec", "1", "--short-sec", "1", "--auto-break", "on", "--auto-focus", "off"])?;
+    let db = c.db("auto-start-breaks");
+    let mut p = Proc::spawn(&c.exe, "auto-start-breaks", &db, &["--focus-sec", "1", "--short-sec", "1", "--auto-break", "on", "--auto-focus", "off"])?;
     let since = p.mark();
     p.cmd("start")?;
     p.wait_for(since, |l| l.starts_with("event completed finished=focus next=short_break auto=true"), 4_000)?;
@@ -355,8 +355,8 @@ fn ac08(c: &Ctx) -> Result<String, String> {
     ensure(s["mode"] == "focus" && s["status"] == "ready", format!("집중이 자동 시작되면 안 됨 {:?}", s))?;
     p.quit()?;
     // (나) 집중만 자동
-    let db = c.db("ac08b");
-    let mut p = Proc::spawn(&c.exe, "ac08b", &db, &["--focus-sec", "1", "--short-sec", "1", "--auto-break", "off", "--auto-focus", "on"])?;
+    let db = c.db("auto-start-focus");
+    let mut p = Proc::spawn(&c.exe, "auto-start-focus", &db, &["--focus-sec", "1", "--short-sec", "1", "--auto-break", "off", "--auto-focus", "on"])?;
     let since = p.mark();
     p.cmd("start")?;
     p.wait_for(since, |l| l.starts_with("event completed finished=focus next=short_break auto=false"), 4_000)?;
@@ -372,9 +372,9 @@ fn ac08(c: &Ctx) -> Result<String, String> {
     Ok("휴식만 ON: 집중 완료 → 휴식 running, 휴식 완료 → 집중 ready(0.8초 뒤에도). 집중만 ON: 집중 완료 → 휴식 ready(0.8초 뒤에도), 휴식 완료 → 집중 running".into())
 }
 
-fn ac10(c: &Ctx) -> Result<String, String> {
-    let db = c.db("ac10");
-    let mut p = Proc::spawn(&c.exe, "ac10", &db, &["--focus-sec", "6"])?;
+fn quit_and_restart(c: &Ctx) -> Result<String, String> {
+    let db = c.db("quit");
+    let mut p = Proc::spawn(&c.exe, "quit", &db, &["--focus-sec", "6"])?;
     p.cmd("start")?;
     sleep(1_500);
     let lines = p.cmd("quit")?;
@@ -383,7 +383,7 @@ fn ac10(c: &Ctx) -> Result<String, String> {
     let rem_quit = num(&at_quit, "remaining_ms");
     p.wait_exit(5_000)?;
     sleep(2_000); // 꺼져 있는 시간
-    let mut p = Proc::spawn(&c.exe, "ac10-2", &db, &[])?;
+    let mut p = Proc::spawn(&c.exe, "quit-2", &db, &[])?;
     let open = p.log.iter().find(|l| l.starts_with("open ")).cloned().unwrap_or_default();
     ensure(open.contains("recovered=false"), "정상 종료였으므로 비정상 복원 표시 없음")?;
     let s = p.state()?;
@@ -404,9 +404,9 @@ fn ac10(c: &Ctx) -> Result<String, String> {
     ))
 }
 
-fn ac11a(c: &Ctx) -> Result<String, String> {
-    let db = c.db("ac11a");
-    let mut p = Proc::spawn(&c.exe, "ac11a", &db, &["--focus-sec", "20", "--checkpoint-ms", "1000"])?;
+fn kill_and_restart(c: &Ctx) -> Result<String, String> {
+    let db = c.db("kill");
+    let mut p = Proc::spawn(&c.exe, "kill", &db, &["--focus-sec", "20", "--checkpoint-ms", "1000"])?;
     let st = p.cmd("start")?;
     let start = st.iter().rev().find(|l| l.starts_with("state ")).map(|l| kv(l)).ok_or("start state 없음")?;
     sleep(3_400);
@@ -415,7 +415,7 @@ fn ac11a(c: &Ctx) -> Result<String, String> {
     p.kill(); // TerminateProcess: 저장할 틈이 없다
     let actual_left = 20_000 - ran;
     sleep(1_500); // 다운타임
-    let mut p = Proc::spawn(&c.exe, "ac11a-2", &db, &[])?;
+    let mut p = Proc::spawn(&c.exe, "kill-2", &db, &[])?;
     let open = p.log.iter().find(|l| l.starts_with("open ")).cloned().unwrap_or_default();
     ensure(open.contains("recovered=true"), format!("비정상 종료 복원 표시 없음: {}", open))?;
     let s = p.state()?;
@@ -432,16 +432,16 @@ fn ac11a(c: &Ctx) -> Result<String, String> {
     ))
 }
 
-fn ac11b(c: &Ctx) -> Result<String, String> {
-    let db = c.db("ac11b");
+fn kill_during_writes(c: &Ctx) -> Result<String, String> {
+    let db = c.db("kill-during-writes");
     let (records, last) = stress::kill_rounds(&c.exe, &db, c.kill_rounds, 0x5EED_1234)?;
     ensure(records > 0, "완료가 한 번도 일어나지 않음")?;
     Ok(format!("{}회 강제 종료(40~400 ms 무작위), 매회 점검 통과. 마지막: {}", c.kill_rounds, last))
 }
 
-fn ac11c(c: &Ctx) -> Result<String, String> {
-    let db = c.db("ac11c");
-    let mut p = Proc::spawn(&c.exe, "ac11c", &db, &["--focus-sec", "20"])?;
+fn sleep_notification(c: &Ctx) -> Result<String, String> {
+    let db = c.db("sleep");
+    let mut p = Proc::spawn(&c.exe, "sleep", &db, &["--focus-sec", "20"])?;
     p.cmd("start")?;
     sleep(1_000);
     let since = p.mark();
@@ -473,9 +473,9 @@ fn ac11c(c: &Ctx) -> Result<String, String> {
     ))
 }
 
-fn ac11d(c: &Ctx) -> Result<String, String> {
-    let db = c.db("ac11d");
-    let mut p = Proc::spawn(&c.exe, "ac11d", &db, &["--focus-sec", "20", "--checkpoint-ms", "30000"])?;
+fn shutdown_notification(c: &Ctx) -> Result<String, String> {
+    let db = c.db("shutdown");
+    let mut p = Proc::spawn(&c.exe, "shutdown", &db, &["--focus-sec", "20", "--checkpoint-ms", "30000"])?;
     p.cmd("start")?;
     sleep(1_200);
     let since = p.mark();
@@ -491,7 +491,7 @@ fn ac11d(c: &Ctx) -> Result<String, String> {
     ensure(s["status"] == "paused", "종료 확정 때 일시정지로 저장")?;
     p.wait_for(since, |l| l == "bye", 3_000)?;
     p.wait_exit(5_000)?;
-    let mut p = Proc::spawn(&c.exe, "ac11d-2", &db, &[])?;
+    let mut p = Proc::spawn(&c.exe, "shutdown-2", &db, &[])?;
     let open = p.log.iter().find(|l| l.starts_with("open ")).cloned().unwrap_or_default();
     ensure(open.contains("recovered=false"), "통지를 받아 저장했으므로 비정상 복원 아님")?;
     let s2 = p.state()?;
@@ -505,9 +505,9 @@ fn ac11d(c: &Ctx) -> Result<String, String> {
     ))
 }
 
-fn ac12(c: &Ctx) -> Result<String, String> {
-    let db = c.db("ac12");
-    let mut p = Proc::spawn(&c.exe, "ac12", &db, &["--focus-sec", "2", "--short-sec", "2", "--auto-break", "on", "--auto-focus", "on"])?;
+fn stalled_loop(c: &Ctx) -> Result<String, String> {
+    let db = c.db("stall");
+    let mut p = Proc::spawn(&c.exe, "stall", &db, &["--focus-sec", "2", "--short-sec", "2", "--auto-break", "on", "--auto-focus", "on"])?;
     let st = p.cmd("start")?;
     let start = st.iter().rev().find(|l| l.starts_with("state ")).map(|l| kv(l)).ok_or("start state 없음")?;
     let (m0, w0) = (num(&start, "mono"), num(&start, "wall"));

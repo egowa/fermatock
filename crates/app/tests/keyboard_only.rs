@@ -1,5 +1,5 @@
 //! 키보드만으로 쓰기: 화면마다 "마우스 없이 이 일을 끝낼 수 있다"를 controller와 keymap으로 본다(Slint 없이, 가상 시계와 임시 저장 파일).
-//! 규칙은 docs/15-keyboard-only.md. 실제 창에서의 포커스와 입력 칸은 tools/keytest.py가 본다.
+//! 규칙은 docs/15-keyboard-only.md. 실제 창에서의 포커스와 입력 칸은 tools/test_keyboard.py가 본다.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};

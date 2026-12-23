@@ -1,17 +1,17 @@
-"""AC-14: uitest.py의 "마우스만으로 한 바퀴" 시나리오를 실제 마우스 없이 돌린다(7단계).
+"""AC-14: test_mouse.py의 "마우스만으로 한 바퀴" 시나리오를 실제 마우스 없이 돌린다(7단계).
 
 앱 자신의 창에만 마우스 메시지(WM_MOUSEMOVE, WM_LBUTTONDOWN/UP)와 닫기(WM_CLOSE)를 넣는다. 사용자의 커서·키보드·맨 앞 창을
 건드리지 않으므로 사용자가 PC를 쓰는 중에도 끝까지 돌릴 수 있다. 할 일 제목만 글자 메시지로 넣는다.
 실제 손으로 누를 때와 다른 점(창 활성화, 커서 모양)은 이 시험이 보지 않는다.
 
-    py -3 tools/uimsg.py <fermatock.exe> <결과.json> <그림 폴더>
+    py -3 tools/test_mouse_messages.py <fermatock.exe> <결과.json> <그림 폴더>
 """
 import json, sys, time
 from ctypes import wintypes as wt
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import uitest as ut  # noqa: E402
+import test_mouse as ut  # noqa: E402
 
 u32, sl = ut.u32, ut.sl
 

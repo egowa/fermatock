@@ -1,18 +1,18 @@
 """7단계 실제 앱 시험: 앱 정보 화면과 포커스, 설치·제거 프로그램이 부르는 인자, 추가 단추 색, 강제 종료 뒤 복원.
-keytest.py·floattest.py와 같은 방법(앱 창에만 메시지, 임시 데이터 폴더, 시험용 레지스트리 키, 띄운 앱만 끝냄).
+test_keyboard.py·test_floating.py와 같은 방법(앱 창에만 메시지, 임시 데이터 폴더, 시험용 레지스트리 키, 띄운 앱만 끝냄).
 
-    py -3 tools/stage7test.py <fermatock.exe> <결과.json>
+    py -3 tools/test_about_recovery.py <fermatock.exe> <결과.json>
 """
 import json, os, sqlite3, subprocess, sys, time, winreg
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from floattest import App, delete_tree  # noqa: E402
-from motion import grab  # noqa: E402
-import uitest as ut  # noqa: E402
+from test_floating import App, delete_tree  # noqa: E402
+from test_motion import grab  # noqa: E402
+import test_mouse as ut  # noqa: E402
 from winproc import APP_ID, APP_NAME  # noqa: E402
 
-KEY = r"Software\TaktTest-stage7"
+KEY = r"Software\TaktTest-about"
 
 
 def main():

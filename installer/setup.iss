@@ -1,6 +1,6 @@
 ; 설치 프로그램(7단계, 7-1). Inno Setup 6.
 ;   ISCC.exe installer\setup.iss                    -> dist\<앱 이름>-Setup-<버전>.exe
-;   시험용: tools\installtest.py 가 /D로 별도 앱 ID·이름·폴더·데이터 폴더를 준다(사용자의 실제 설치·데이터와 섞이지 않게).
+;   시험용: tools\test_install.py 가 /D로 별도 앱 ID·이름·폴더·데이터 폴더를 준다(사용자의 실제 설치·데이터와 섞이지 않게).
 ;
 ; 원칙: 사용자 단위(관리자 권한 없음), 할 일·기록(%APPDATA% 아래 폴더)은 만들지도 지우지도 않는다.
 ; 떠 있는 앱 끝내기와 자동 실행 정리는 앱의 실행 파일이 직접 한다(--quit-wait, --take-autostart, --forget-autostart).

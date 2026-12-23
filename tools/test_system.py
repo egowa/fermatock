@@ -3,7 +3,7 @@
 마우스·키보드 입력은 보내지 않는다. 메시지는 앱 자신의 창(메인 창, 트레이 창, 숨은 통지 창)과
 앱의 명령 파이프에만 보낸다. 다른 프로그램 창은 건드리지 않는다. 임시 데이터 폴더를 쓴다.
 
-    py -3 tools/systest.py <fermatock.exe> [결과 JSON]
+    py -3 tools/test_system.py <fermatock.exe> [결과 JSON]
 """
 import ctypes, json, os, sqlite3, subprocess, sys, tempfile, time
 from ctypes import wintypes as wt

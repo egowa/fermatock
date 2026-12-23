@@ -64,9 +64,9 @@ Discord는 연결에 답하면서 로그인한 계정의 이름 등을 돌려준
 - `crates/platform/tests/discord.rs`: 가짜 Discord로 연결, 늦게 켜짐, 도중에 꺼짐, 답 없음, 읽지 않음, ID 거절, 몰아 보내기 제한, 끊어 온 답, PING, 끄기와 종료.
 - `crates/app/tests/presence.rs`: 타이머 상태별 내용, 절전, PC 시각 변경, 할 일 이름이 섞이지 않음, 기본 꺼짐.
 - `crates/app/tests/language.rs`: 언어마다의 글자와 길이, 언어를 바꾸면 바로 바뀌는지.
-- `tools/discordtest.py`: 실제 `takt.exe`와 가짜 Discord. 성능도 잰다.
+- `tools/test_discord.py`: 실제 `takt.exe`와 가짜 Discord. 성능도 잰다.
 
-2026-12-22 결과(영어 화면과 합친 뒤): 전체 테스트 229개, `discordtest.py` 19개 통과. `discordtest.py`와 키보드·창·설치용 시험을 함께 돌리며 `netcheck.py`로 100초 지켜보는 동안 네트워크 DLL 0, 소켓 0. 기능을 넣으며 실행 파일은 약 54 KB 커졌다(합치기 전에 잰 값).
+2026-12-22 결과(영어 화면과 합친 뒤): 전체 테스트 229개, `test_discord.py` 19개 통과. `test_discord.py`와 키보드·창·설치용 시험을 함께 돌리며 `test_network.py`로 100초 지켜보는 동안 네트워크 DLL 0, 소켓 0. 기능을 넣으며 실행 파일은 약 54 KB 커졌다(합치기 전에 잰 값).
 
 합치기 전 빌드로, 타이머가 진행 중일 때 60초 동안 함께 잰 값(코어 1개 대비):
 

@@ -69,14 +69,14 @@ Connection: Close
 ## 6. 시험
 
 - `cargo test`: 묻는 때, 하루 한 번, 시각이 틀린 PC, 집중 중 도착, 건너뛰기, 지금 확인, 끄기, 번호와 답 가리기, 넘기기 제한(`crates/app/tests/update.rs`, `src/update.rs`). 요청의 내용, 쿠키와 로그인 안 함, 긴·끝없는·느린·깨진 답, 아무도 받지 않음(`https.rs`).
-- `tools/updatetest.py`: 실제 실행 파일을 이 PC 안의 가짜 GitHub에 붙인다. 답 19가지, 화면 흐름, 끄기, 믿을 수 없는 인증서.
-- `tools/netcheck.py`: 끄면 접속 0과 네트워크 DLL 0, 켜면 정한 주소 하나.
+- `tools/test_update.py`: 실제 실행 파일을 이 PC 안의 가짜 GitHub에 붙인다. 답 19가지, 화면 흐름, 끄기, 믿을 수 없는 인증서.
+- `tools/test_network.py`: 끄면 접속 0과 네트워크 DLL 0, 켜면 정한 주소 하나.
 
 가짜 서버로 돌리는 길(`TAKT_UPDATE_URL`)은 `update-test` 기능을 켜고 빌드한 실행 파일에만 있다. `tools/release.py`가 만든 배포용 실행 파일에 이 글자가 없는지 검사한다. `--data`를 준 실행은 묻지 않으므로(설정도 보이지 않는다) 다른 시험은 GitHub에 접속하지 않는다. 배포용 실행 파일로 실제 접속을 보려면 `--data` 없이 `APPDATA`를 빈 폴더로 바꿔 띄운다.
 
 2026-12-22 결과:
 
-- 전체 테스트 251개, `updatetest.py` 32개, 인수 시험(`takt-cli ac`) 10항목 통과.
+- 전체 테스트 251개, `test_update.py` 32개, 인수 시험(`takt-cli ac`) 10항목 통과.
 - 배포용 실행 파일로 진짜 GitHub에 한 번 물었다(비공개 저장소라 404). 접속한 곳은 `api.github.com`의 주소 하나(443번)였고 화면에는 아무것도 보이지 않았다. 확인을 끈 실행은 같은 222초 동안 소켓 0, 네트워크 DLL 0.
 - 공개된 다른 저장소로 넘기기를 확인했다. 이름이 바뀐 저장소의 `releases/latest`는 301로 `https://api.github.com/repositories/<번호>/releases/latest`를 준다.
 

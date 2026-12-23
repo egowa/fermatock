@@ -396,7 +396,7 @@ fn tasks_order_done_hidden_and_korean_titles() {
 }
 
 #[test]
-fn ac06_unassigned_record_assign_change_unassign_totals_match() {
+fn unassigned_record_assign_change_unassign_totals_match() {
     let d = TempDir::new("assign");
     let mut s = open(&d.db());
     let a = s.add_task("A", None, NOW).unwrap();

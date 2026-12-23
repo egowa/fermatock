@@ -1,5 +1,5 @@
 """화면 그림: 모드 색 창을 라이트·다크 × 세 모드, 기록·설정·키 도움말, 키보드 커서, 진행 중.
-자기 창만 찍는다(PrintWindow, motion.py의 grab). 임시 데이터 폴더, 띄운 앱만 끝낸다.
+자기 창만 찍는다(PrintWindow, test_motion.py의 grab). 임시 데이터 폴더, 띄운 앱만 끝낸다.
 
     py -3 tools/shots_modes.py <fermatock.exe> <출력 폴더>
 """
@@ -8,8 +8,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import keytest as kt  # noqa: E402
-from motion import grab  # noqa: E402
+import test_keyboard as kt  # noqa: E402
+from test_motion import grab  # noqa: E402
 
 
 def shot(exe, out, name, args, keys=(), wait=1.0):

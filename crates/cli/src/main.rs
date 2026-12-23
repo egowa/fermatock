@@ -7,14 +7,14 @@
 //! takt-cli status --db <파일>
 //! takt-cli stress --db <파일> [--session-ms N]          (강제 종료 시험용: 쉬지 않고 완료를 반복)
 //! takt-cli verify --db <파일>                           (강제 종료 뒤 저장 파일 점검)
-//! takt-cli ac     [--only AC-10] [--out <파일.md>] [--keep] [--kill-rounds N]
+//! takt-cli check  [--only kill] [--out <파일.md>] [--keep] [--kill-rounds N]
 //! takt-cli sounds --out <폴더> [--volume 0~100] [--play]  (알림음 후보와 단추 클릭음을 WAV로 쓴다. 앱과 같은 합성 코드)
 //! ```
 //!
 //! `run`은 표준 입력에서 명령을 한 줄씩 받는다(`help`로 목록). 출력은 한 줄에 하나씩, 기계가 읽기 쉬운
-//! `이름 키=값 ...` 꼴이다. `ac`는 자기 자신을 자식 프로세스로 띄워 수용 기준을 확인한다.
+//! `이름 키=값 ...` 꼴이다. `check`는 자기 자신을 자식 프로세스로 띄워 수용 기준을 확인한다.
 
-mod ac;
+mod checks;
 mod run;
 mod stress;
 
@@ -51,7 +51,7 @@ impl Args {
 }
 
 fn usage() -> &'static str {
-    "사용법: takt-cli <run|status|stress|verify|ac|sounds> [옵션]   (자세한 것은 src/main.rs 머리말)"
+    "사용법: takt-cli <run|status|stress|verify|check|sounds> [옵션]   (자세한 것은 src/main.rs 머리말)"
 }
 
 /// 알림음 후보(음색 × 집중 완료·휴식 완료)를 WAV 파일로 쓴다. 들어 보고 기본값을 고르는 데 쓴다.
@@ -96,7 +96,7 @@ fn main() {
         "status" => run::status(&args),
         "stress" => stress::main(&args),
         "verify" => stress::verify_cmd(&args),
-        "ac" => ac::main(&args),
+        "check" => checks::main(&args),
         "sounds" => sounds(&args),
         _ => Err(usage().to_string()),
     };

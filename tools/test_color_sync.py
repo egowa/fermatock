@@ -7,7 +7,7 @@ PrintWindow는 두 곳을 따로 그려 줄 수 있어 이 확인에는 맞지 �
 - 저장하는 그림은 앱 창 자리뿐이다. 시험용 임시 데이터 폴더를 쓰고, 띄운 앱만 끝낸다.
 - 차이는 CIE76 색차(ΔE)로 적는다. 나란히 놓인 두 색은 약 2.3부터 구별된다고 본다.
 
-    py -3 tools/colorsync.py <fermatock.exe> <결과.json> [--n 20] [--load] [--again] [--float] [--theme dark] [--shots <폴더>]
+    py -3 tools/test_color_sync.py <fermatock.exe> <결과.json> [--n 20] [--load] [--again] [--float] [--theme dark] [--shots <폴더>]
 """
 import argparse, ctypes, json, multiprocessing as mp, sys, threading, time
 from ctypes import POINTER, byref, c_int, c_long, c_longlong, c_uint, c_void_p, wintypes as wt
@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import keytest as kt  # noqa: E402
+import test_keyboard as kt  # noqa: E402
 
 u32 = ctypes.windll.user32
 SEEN = 2.3  # 이보다 큰 색차가 난 장면을 "어긋난 장면"으로 센다

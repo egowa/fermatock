@@ -1,7 +1,7 @@
 """키보드만으로 쓰기 그림(docs/15-keyboard-only.md): 커서와 포커스가 어디 있는지 보이는지를 라이트·다크와 세 모드 색에서 찍는다.
 
 기록 줄의 커서, 붙일 할 일 고르기, 확인 질문의 두 단추, 설정 줄의 커서(숫자·켜고 끄기·색 견본·색 값), 키 도움말.
-임시 데이터 폴더로 띄우고 앱 창에만 키 메시지를 넣는다(keytest.py와 같은 방법). 자기 창만 찍는다.
+임시 데이터 폴더로 띄우고 앱 창에만 키 메시지를 넣는다(test_keyboard.py와 같은 방법). 자기 창만 찍는다.
 
     py -3 tools/shots_keys.py <fermatock.exe> <출력 폴더>
     py -3 tools/hidden.py tools/shots_keys.py <fermatock.exe> <출력 폴더>    # 창을 화면에 내놓지 않고
@@ -11,8 +11,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import keytest as kt  # noqa: E402
-from shots5 import crop_frame  # noqa: E402
+import test_keyboard as kt  # noqa: E402
+from shots_themes import crop_frame  # noqa: E402
 
 sl = kt.sl
 

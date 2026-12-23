@@ -3,7 +3,7 @@
 - 별도 앱 ID, 앱 이름 "<앱 이름> 시험", 별도 설치 폴더(%LOCALAPPDATA%\\Programs\\<앱 이름>-installtest), 임시 데이터 폴더, 시험용 자동 실행 키.
 - 끝나면 이 시험이 만든 것만 지운다(임시 폴더, 시험용 레지스트리 키). 관리자 권한은 쓰지 않는다.
 
-    py -3 tools/installtest.py <ISCC.exe> <fermatock.exe> <결과.json>
+    py -3 tools/test_install.py <ISCC.exe> <fermatock.exe> <결과.json>
 """
 import ctypes, hashlib, json, os, shutil, sqlite3, subprocess, sys, tempfile, time, uuid, winreg
 from pathlib import Path
@@ -129,7 +129,7 @@ def main():
 
         # 끝나지 않는 앱: 단일 실행 표식만 쥐고 명령에 답하지 않는 것(이 스크립트)을 앞에 두고 설치해 본다
         sys.path.insert(0, str(APP / "tools"))
-        from systest import instance_pipe
+        from test_system import instance_pipe
         name = instance_pipe(data / "takt.db").split("\\")[-1].rsplit(".s", 1)[0]
         h = ctypes.windll.kernel32.CreateMutexW(None, False, f"Local\\{name}")
         code, s = setup("stuck")

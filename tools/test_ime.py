@@ -1,18 +1,18 @@
 """입력기 시험: 실제 입력기(한국어, 일본어, 중국어 병음)로 할 일을 쓰고, 조합 중인 글자가 사라지거나 두 번 들어가지 않는지,
 조합 중에 누른 글자·Enter·Esc가 Vim 키나 단추로 새지 않는지 본다. 이 PC에 등록된 입력기만 쓰고 새로 설치하지 않는다.
-실제 키보드를 쓰므로 안전장치는 mousetest.py와 같다(사용자가 90초 이상 쓰지 않을 때만 시작, 입력이 감지되면 멈춤,
+실제 키보드를 쓰므로 안전장치는 real_input.py와 같다(사용자가 90초 이상 쓰지 않을 때만 시작, 입력이 감지되면 멈춤,
 맨 앞 창이 자기 창일 때만 누름). 임시 데이터 폴더를 쓰고, 언어마다 25초쯤 걸린다. 끝나면 입력기를 원래 것으로 돌린다.
 
-    py -3 tools/imetest.py <fermatock.exe> <결과.json> <그림 폴더> [최대 대기 초=600] [ko|en|ja|zh-CN ...]
+    py -3 tools/test_ime.py <fermatock.exe> <결과.json> <그림 폴더> [최대 대기 초=600] [ko|en|ja|zh-CN ...]
 """
 import ctypes, json, os, sys, tempfile, time, tkinter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import mousetest as mt  # noqa: E402
-from motion import grab  # noqa: E402
-from systest import Running  # noqa: E402
+import real_input as mt  # noqa: E402
+from test_motion import grab  # noqa: E402
+from test_system import Running  # noqa: E402
 
 KO, JA, ZH = 0x0412, 0x0411, 0x0804
 # 화면 언어: 화면의 글자들, 입력기(언어, 입력 방식), (칠 글자, 조합이 끝난 모양), Enter로 확정하는 입력기인지

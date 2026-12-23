@@ -1,5 +1,5 @@
 //! 새 버전 알림: 언제 묻는지, 무엇을 언제 보이는지, 끄면 정말 묻지 않는지. 네트워크는 쓰지 않는다
-//! (요청은 platform의 https, 실제 실행 파일은 tools/updatetest.py가 본다).
+//! (요청은 platform의 https, 실제 실행 파일은 tools/test_update.py가 본다).
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
