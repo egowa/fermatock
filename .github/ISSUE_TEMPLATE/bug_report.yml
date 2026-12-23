@@ -1,0 +1,60 @@
+name: Bug report
+description: Something does not work the way it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug. You can write in English, Korean, Japanese or Chinese.
+        Please do not include anything private, such as the names of your tasks.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Settings
+        2. ...
+    validations:
+      required: false
+  - type: input
+    id: app-version
+    attributes:
+      label: Fermatock version
+      description: Shown in Settings → About.
+      placeholder: 0.2.0
+    validations:
+      required: true
+  - type: input
+    id: windows-version
+    attributes:
+      label: Windows version
+      description: Press Win+R, type winver and press Enter.
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Interface language
+      options:
+        - English
+        - 한국어
+        - 日本語
+        - 简体中文
+        - 繁體中文
+    validations:
+      required: false
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Display scaling, number of monitors, input method, or a screenshot, if they could matter.
+    validations:
+      required: false

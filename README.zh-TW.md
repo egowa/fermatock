@@ -84,7 +84,7 @@ cargo build --release
 
 產生的檔案是 `target\release\fermatock.exe`。要製作安裝程式，請安裝 [Inno Setup 6](https://jrsoftware.org/isinfo.php)，然後執行 `ISCC.exe installer\setup.iss`。
 
-應用程式以 Rust 撰寫，介面使用 [Slint](https://slint.dev/) 製作。程式碼註解和 `docs/` 中的設計文件是韓文。
+應用程式以 Rust 撰寫，介面使用 [Slint](https://slint.dev/) 製作。建置、測試和翻譯的方法請見 [CONTRIBUTING.md](CONTRIBUTING.md)，程式碼結構請見 [docs/architecture.md](docs/architecture.md)（英文）。
 
 ## 授權
 

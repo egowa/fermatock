@@ -84,7 +84,7 @@ cargo build --release
 
 결과는 `target\release\fermatock.exe`입니다. 설치 파일은 [Inno Setup 6](https://jrsoftware.org/isinfo.php)을 설치하고 `ISCC.exe installer\setup.iss`를 실행하면 만들어집니다.
 
-Rust와 [Slint](https://slint.dev/)로 만들었습니다. 개발 문서: [앱 코드와 시험 도구](docs/architecture.md) · [기획](docs/PRD.md) · [결정 목록](docs/decisions.md).
+Rust와 [Slint](https://slint.dev/)로 만들었습니다. 빌드, 시험, 번역 방법은 [CONTRIBUTING.md](CONTRIBUTING.md)에, 코드 구조는 [docs/architecture.md](docs/architecture.md)에 있습니다(영어).
 
 ## 라이선스
 

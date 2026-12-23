@@ -1,0 +1,32 @@
+name: Suggestion or translation
+description: An idea for the app, or a correction to a translation
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        You can write in English, Korean, Japanese or Chinese.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is this about?
+      options:
+        - A new feature or a change to how the app works
+        - A translation (wording, a missing string, a new language)
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like?
+      description: For a translation, please give the current text, the text you suggest, and where it appears.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What problem does it solve?
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: false

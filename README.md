@@ -84,7 +84,7 @@ cargo build --release
 
 The result is `target\release\fermatock.exe`. To make the installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run `ISCC.exe installer\setup.iss`.
 
-The app is written in Rust, and the interface is made with [Slint](https://slint.dev/). Code comments and the design notes in `docs/` are in Korean.
+The app is written in Rust, and the interface is made with [Slint](https://slint.dev/). [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build, test and translate it, and [docs/architecture.md](docs/architecture.md) how the code is organized.
 
 ## License
 
