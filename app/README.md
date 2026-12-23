@@ -1,6 +1,6 @@
 # 앱 코드 (Rust 작업공간)
 
-Windows용 집중 타이머의 코드다. 설계와 검증 기록: [코어](../docs/05-stage3-core.md) · [화면](../docs/06-stage4-ui.md) · [키보드·소리·테마](../docs/07-stage5-keyboard-sound-theme.md) · [디자인](../docs/08-visual-design.md) · [플로팅·명령어·색·자동 실행](../docs/09-stage6-float-palette-color-autostart.md) · [설치·최종 검증](../docs/10-stage7-install-verify.md) · [언어와 이름](../docs/11-languages.md) · [Discord 상태 표시](../docs/12-discord-presence.md) · [새 버전 알림](../docs/13-update-notice.md) · [이름 바꾸기와 이어받기](../docs/14-rename.md). 결정 번호(D-xx, P-xx)는 [결정 목록](../docs/decisions.md)에 있다.
+Windows용 집중 타이머의 코드다. 설계와 검증 기록: [코어](../docs/05-stage3-core.md) · [화면](../docs/06-stage4-ui.md) · [키보드·소리·테마](../docs/07-stage5-keyboard-sound-theme.md) · [디자인](../docs/08-visual-design.md) · [플로팅·명령어·색·자동 실행](../docs/09-stage6-float-palette-color-autostart.md) · [설치·최종 검증](../docs/10-stage7-install-verify.md) · [언어와 이름](../docs/11-languages.md) · [Discord 상태 표시](../docs/12-discord-presence.md) · [새 버전 알림](../docs/13-update-notice.md) · [이름 바꾸기와 이어받기](../docs/14-rename.md) · [키보드만으로 쓰기](../docs/15-keyboard-only.md). 결정 번호(D-xx, P-xx)는 [결정 목록](../docs/decisions.md)에 있다.
 
 | 크레이트 | 내용 |
 |---|---|
@@ -24,7 +24,8 @@ py -3 tools\release.py                       # 배포용: 같은 빌드에 PC �
 py -3 tools\systest.py <fermatock.exe> tools\results\systest.json      # 창 메시지만 쓰는 시스템 시험(입력 장치 안 씀)
 py -3 tools\perf.py <fermatock.exe> tools\results\perf.json 120        # 성능(기동·메모리·유휴 CPU)
 py -3 tools\uitest.py <fermatock.exe> tools\results\ui.json <그림 폴더>  # 마우스만 시험(실제 마우스를 쓴다. 입력이 30초 이상 없을 때만 시작)
-py -3 tools\keytest.py <fermatock.exe> tools\results\keytest.json   # 키보드만 시험(앱 창에 키 메시지만, 입력 장치 안 씀)
+py -3 tools\keytest.py <fermatock.exe> tools\results\keytest.json   # 키보드만 시험: 화면마다 마우스 없이 일을 끝까지(앱 창에 키 메시지만, 입력 장치 안 씀)
+py -3 tools\shots_keys.py <fermatock.exe> <그림 폴더>                  # 키보드 커서와 포커스가 보이는지(라이트·다크·세 모드 색)
 py -3 tools\a11y.py <fermatock.exe> tools\results\a11y.json         # 화면 낭독기가 읽는 이름·역할(UI Automation) 점검
 py -3 tools\shots5.py <fermatock.exe> <그림 폴더>                      # 5단계 화면 그림(라이트·다크·도움말·설정)
 py -3 tools\shots_modes.py <fermatock.exe> <그림 폴더>                 # 디자인 그림(라이트·다크 × 세 모드, 기록·설정·도움말)

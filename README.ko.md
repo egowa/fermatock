@@ -48,10 +48,16 @@ Get-FileHash "$HOME\Downloads\Fermatock-Setup-*.exe"
 |---|---|---|
 | 시작 · 일시정지 · 재개 | <kbd>Space</kbd> | <kbd>Space</kbd> |
 | 초기화 | <kbd>Ctrl</kbd>+<kbd>R</kbd> | <kbd>r</kbd> |
+| 모드: 집중 / 짧은 휴식 / 긴 휴식 | <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> | <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> |
+| 영역 옮기기: 할 일 · 미할당 · 전체 기록 | <kbd>←</kbd> / <kbd>→</kbd> | <kbd>h</kbd> / <kbd>l</kbd> |
+| 항목 옮기기 | <kbd>↑</kbd> / <kbd>↓</kbd> | <kbd>k</kbd> / <kbd>j</kbd> |
+| 고른 항목 실행 · 열기 | <kbd>Enter</kbd> | <kbd>Enter</kbd> |
 | 할 일 추가 | <kbd>Ctrl</kbd>+<kbd>N</kbd> | <kbd>o</kbd> |
 | 플로팅 타이머 켜기 · 끄기 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | <kbd>f</kbd> |
 | 명령어 입력(`:timer 5` 등) | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> | <kbd>:</kbd> |
 | 모든 키 보기 | <kbd>F1</kbd> | <kbd>?</kbd> |
+
+마우스 없이 모든 화면을 쓸 수 있습니다. 좌우 키로 영역을, 위아래 키로 항목을 옮깁니다. 기록 화면에서 <kbd>Enter</kbd>를 누르면 그 기록을 붙일 할 일을 고르고, 설정에서는 위아래로 항목을 옮기고 좌우로 값을 바꿉니다. 확인 질문은 좌우 키나 <kbd>Tab</kbd>으로 단추를 고르고 <kbd>Enter</kbd>를 누르거나, <kbd>Y</kbd>(버리기)와 <kbd>N</kbd>·<kbd>Esc</kbd>(계속하기)로 답합니다.
 
 Vim 키는 처음에는 꺼져 있고 설정에서 켤 수 있습니다. 표준 키는 언제나 됩니다.
 

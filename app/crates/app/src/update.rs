@@ -131,6 +131,16 @@ impl Updates {
         *self = Updates { known: self.known, opened_mono: self.opened_mono, first_delay: self.first_delay, busy: self.busy, ..fresh };
     }
 
+    /// 이 실행이 물을 수 있는지.
+    pub fn known(&self) -> bool {
+        self.known
+    }
+
+    /// 지금 알리고 있는 새 버전([`Updates::view`]가 정한다).
+    pub fn shown(&self) -> Option<Release> {
+        self.shown
+    }
+
     /// 이 실행에서 물을 수 있게 한다.
     pub fn enable(&mut self, first_delay: i64) {
         self.known = true;

@@ -31,8 +31,8 @@ def main():
     Path(out).mkdir(parents=True, exist_ok=True)
     for th in ("light", "dark"):
         shot(exe, out, f"{th}-focus", ["--demo", "--theme", th])
-        shot(exe, out, f"{th}-short", ["--demo", "--theme", th], keys=("l",))
-        shot(exe, out, f"{th}-long", ["--demo", "--theme", th], keys=("l", "l"))
+        shot(exe, out, f"{th}-short", ["--demo", "--theme", th], keys=("2",))
+        shot(exe, out, f"{th}-long", ["--demo", "--theme", th], keys=("3",))
         shot(exe, out, f"{th}-records", ["--demo", "--theme", th, "--page", "1"])
         shot(exe, out, f"{th}-settings", ["--demo", "--theme", th, "--page", "2"])
         shot(exe, out, f"{th}-help", ["--demo", "--theme", th, "--help-screen"])

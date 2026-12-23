@@ -48,10 +48,16 @@ Get-FileHash "$HOME\Downloads\Fermatock-Setup-*.exe"
 |---|---|---|
 | 開始 · 暫停 · 繼續 | <kbd>Space</kbd> | <kbd>Space</kbd> |
 | 重設 | <kbd>Ctrl</kbd>+<kbd>R</kbd> | <kbd>r</kbd> |
+| 模式：專注 / 短休息 / 長休息 | <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> | <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> |
+| 切換區域：任務 · 未指定 · 全部紀錄 | <kbd>←</kbd> / <kbd>→</kbd> | <kbd>h</kbd> / <kbd>l</kbd> |
+| 選擇項目 | <kbd>↑</kbd> / <kbd>↓</kbd> | <kbd>k</kbd> / <kbd>j</kbd> |
+| 執行 · 開啟所選項目 | <kbd>Enter</kbd> | <kbd>Enter</kbd> |
 | 新增任務 | <kbd>Ctrl</kbd>+<kbd>N</kbd> | <kbd>o</kbd> |
 | 開啟 / 關閉浮動計時器 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | <kbd>f</kbd> |
 | 輸入指令（`:timer 5` 等） | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> | <kbd>:</kbd> |
 | 查看所有按鍵 | <kbd>F1</kbd> | <kbd>?</kbd> |
+
+所有畫面都可以不用滑鼠操作。左右鍵切換區域，上下鍵選擇項目。在紀錄畫面按 <kbd>Enter</kbd>，可以選擇要指定的任務。在設定中，上下鍵選擇項目，左右鍵調整數值。回答確認提問時，用左右鍵或 <kbd>Tab</kbd> 選擇按鈕後按 <kbd>Enter</kbd>，也可以按 <kbd>Y</kbd>（放棄）或 <kbd>N</kbd>、<kbd>Esc</kbd>（繼續專注）。
 
 Vim 按鍵預設關閉，可以在設定中開啟。標準鍵隨時都能使用。
 

@@ -264,7 +264,7 @@ def main():
         trials, first, hidden = [], None, 0
         before = None
         for i in range(a.n + 1):
-            go, back = ("l", "h") if i % 2 else ("h", "l")
+            go, back = ("2", "1") if i % 2 else ("1", "2")   # 집중 ↔ 짧은 휴식
             rows, pics = switch(scr, r.hwnd, [go, back, go] if a.again else [go], points, keep=bool(a.shots) and i == 1)
             if i and before and rows and covered(rows, before):
                 hidden += 1

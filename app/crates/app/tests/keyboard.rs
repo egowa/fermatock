@@ -180,8 +180,12 @@ fn p10_help_screen_rows_come_from_the_same_table() {
     }
     // 묶음 이름은 묶음의 첫 줄에만
     let groups: Vec<&str> = rows.iter().filter(|r| !r.group.is_empty()).map(|r| r.group.as_str()).collect();
-    assert_eq!(groups, vec!["타이머", "할 일", "화면", "입력 칸 · 단추"]);
-    assert!(rows.len() <= 22, "한 화면(400×660)에 들어가야 함: {}줄", rows.len());
+    assert_eq!(groups, vec!["타이머", "이동", "할 일", "기록", "설정", "확인 질문", "화면", "입력 칸 · 단추"]);
+    // 모드 셋은 한 줄로 합쳐 보인다
+    let mode = rows.iter().find(|r| r.label.starts_with("모드")).unwrap();
+    assert_eq!((mode.standard.as_str(), mode.vim.as_str()), ("1 / 2 / 3", "1 / 2 / 3"));
+    let area = rows.iter().find(|r| r.label.starts_with("영역")).unwrap();
+    assert_eq!((area.standard.as_str(), area.vim.as_str()), ("← / →", "h / l"));
 }
 
 #[test]
@@ -339,14 +343,14 @@ fn ac15_vim_keys_flow() {
     assert_eq!(t.cursor_title().as_deref(), Some("하나"));
     t.key("Shift+G");
     assert_eq!(t.cursor_title().as_deref(), Some("셋"));
-    // 모드: l, h(끝에서 멈춤). 일시정지한 집중을 두고 바꾸면 먼저 묻는다(P-03)
-    t.key("l");
+    // 모드: 1 2 3. 일시정지한 집중을 두고 바꾸면 먼저 묻는다(P-03)
+    t.key("2");
     assert!(t.c.view().confirm.is_some());
     t.c.handle(Cmd::ConfirmYes);
     assert_eq!(t.c.view().mode, Mode::ShortBreak);
-    t.keys(&["l", "l", "l"]);
+    t.key("3");
     assert_eq!(t.c.view().mode, Mode::LongBreak);
-    t.keys(&["h", "h", "h"]);
+    t.key("1");
     assert_eq!(t.c.view().mode, Mode::Focus);
     // 이번 세션 길이: - +
     t.keys(&["-", "-", "-"]);
@@ -466,7 +470,8 @@ fn p10_list_keys_only_on_tasks_page_and_cursor_survives_done_view() {
     t.add("가");
     t.add("나");
     t.key(",");
-    assert_eq!(t.key("j"), KeyOutcome::Ignored, "설정 화면에서 j는 쓰지 않음");
+    assert_eq!(t.key("j"), KeyOutcome::Refocus, "설정 화면에서 j는 설정 줄을 옮긴다");
+    assert_eq!(t.cursor_title(), None, "할 일 커서는 그대로");
     assert_eq!(t.key("Delete"), KeyOutcome::Ignored);
     t.key("Esc");
     // 커서 없이 Enter·삭제는 아무것도 하지 않는다

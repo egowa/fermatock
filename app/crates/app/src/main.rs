@@ -43,7 +43,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use takt_app::colors::{self, Rgb, Target};
-use takt_app::controller::{RecordView, TaskRow, TimerView, View};
+use takt_app::controller::{RecordView, SettingRow, TaskRow, TimerView, View};
 use takt_app::float::{self, FloatPlace};
 use takt_app::import;
 use takt_app::keymap::KeyInput;
@@ -58,7 +58,7 @@ use takt_platform::autostart::Autostart;
 use takt_platform::discord::Presence;
 use takt_platform::floating;
 use takt_platform::https::Site;
-use takt_platform::sound::{ClickKey, Voice};
+use takt_platform::sound::ClickKey;
 use takt_platform::SystemClock;
 use takt_service::{Event, Options};
 
@@ -75,6 +75,7 @@ struct App {
     /// 할 일 목록 모델. 줄을 그 자리에서 고쳐 줄 요소(와 그 포커스)를 살려 둔다.
     tasks_model: Rc<VecModel<TaskItem>>,
     done_model: Rc<VecModel<TaskItem>>,
+    records_model: Rc<VecModel<RecordItem>>,
     /// 실행 인자로 정한 테마(그림용, 저장하지 않음).
     theme_override: Option<ThemePref>,
     /// 실행 인자로 정한 언어(그림용, 저장하지 않음).
@@ -130,9 +131,9 @@ fn physical_letter(code: &slint::winit_030::winit::keyboard::PhysicalKey) -> Opt
 /// 모델을 새 줄들에 맞춘다. 같은 자리의 줄은 그 자리에서 고친다(줄 요소를 다시 만들지 않음).
 /// 줄 하나가 들어오거나 빠진 것이면 그 자리에 넣고 빼서, 새 줄만 새로 만들어지고(나타나는 움직임) 다른 줄 요소와
 /// 그 포커스는 그대로 둔다.
-fn sync_model(m: &VecModel<TaskItem>, rows: Vec<TaskItem>) {
-    let cur: Vec<i32> = m.iter().map(|r| r.id).collect();
-    let new: Vec<i32> = rows.iter().map(|r| r.id).collect();
+fn sync_model<T: Clone + PartialEq + 'static>(m: &VecModel<T>, rows: Vec<T>, id: impl Fn(&T) -> i32) {
+    let cur: Vec<i32> = m.iter().map(|r| id(&r)).collect();
+    let new: Vec<i32> = rows.iter().map(&id).collect();
     let first_diff = |a: &[i32], b: &[i32]| a.iter().zip(b).position(|(x, y)| x != y).unwrap_or(a.len().min(b.len()));
     if new.len() == cur.len() + 1 {
         let k = first_diff(&cur, &new);
@@ -158,6 +159,38 @@ fn sync_model(m: &VecModel<TaskItem>, rows: Vec<TaskItem>) {
             m.push(r);
         }
     }
+}
+
+/// probe의 `keys`: 키보드 커서가 선 자리들(기록, 고르는 목록, 설정, 확인 질문)과 키로 바꾼 설정 값 둘.
+fn keys_json(v: &View) -> String {
+    format!(
+        "{{\"focus_min\":{},\"auto_breaks\":{},\"record_cursor\":{},\"done_cursor\":{},\"unassigned_only\":{},\"assign\":{},\"setting\":{},\"confirm_discard\":{}}}",
+        v.settings.focus_ms / 60_000,
+        v.settings.auto_start_breaks,
+        v.records.iter().find(|r| r.cursor).map(|r| r.id).unwrap_or(-1),
+        v.done_toggle_cursor,
+        v.unassigned_only,
+        match &v.assign {
+            Some(a) => format!(
+                "{{\"record\":{},\"pick\":{},\"rows\":{}}}",
+                a.record,
+                a.rows.iter().position(|r| r.picked).map_or(-1, |i| i as i64),
+                json_list(a.rows.iter().map(|r| json_str(&r.title)))
+            ),
+            None => "null".into(),
+        },
+        match v.setting {
+            Some(st) => format!(
+                "{{\"row\":\"{:?}\",\"button\":{},\"target\":{},\"preset\":{}}}",
+                st.row,
+                st.button,
+                Target::ALL.iter().position(|t| *t == st.color_target).unwrap_or(0),
+                st.preset
+            ),
+            None => "null".into(),
+        },
+        v.confirm_discard,
+    )
 }
 
 /// 목록에서 줄 하나만 빠졌으면 그 자리와 줄.
@@ -189,11 +222,41 @@ fn set_strings(st: Str, l: Lang) {
     st.set_lang(l.index() as i32);
 }
 
-fn voice_step(v: Voice, delta: i32) -> Voice {
-    let all = Voice::ALL;
-    let i = all.iter().position(|x| *x == v).unwrap_or(0) as i32;
-    let n = all.len() as i32;
-    all[((i + delta).rem_euclid(n)) as usize]
+/// 설정 화면의 줄: controller의 이름 ↔ 화면의 이름. 한쪽에만 줄을 더하면 여기서 빌드가 멈춘다.
+fn srow(r: SettingRow) -> SRow {
+    match r {
+        SettingRow::UpdateFound => SRow::UpdateFound,
+        SettingRow::FocusLen => SRow::FocusLen,
+        SettingRow::ShortLen => SRow::ShortLen,
+        SettingRow::LongLen => SRow::LongLen,
+        SettingRow::Interval => SRow::Interval,
+        SettingRow::AutoBreaks => SRow::AutoBreaks,
+        SettingRow::AutoFocus => SRow::AutoFocus,
+        SettingRow::Theme => SRow::Theme,
+        SettingRow::Lang => SRow::Lang,
+        SettingRow::Vim => SRow::Vim,
+        SettingRow::CloseQuits => SRow::CloseQuits,
+        SettingRow::Float => SRow::Floating,
+        SettingRow::FloatAuto => SRow::FloatingAuto,
+        SettingRow::Autostart => SRow::Autostart,
+        SettingRow::Discord => SRow::Discord,
+        SettingRow::SoundOn => SRow::SoundOn,
+        SettingRow::Volume => SRow::Volume,
+        SettingRow::FocusVoice => SRow::FocusVoice,
+        SettingRow::BreakVoice => SRow::BreakVoice,
+        SettingRow::Click => SRow::Click,
+        SettingRow::ColorTarget => SRow::ColorTarget,
+        SettingRow::ColorPreset => SRow::ColorPreset,
+        SettingRow::ColorValue => SRow::ColorValue,
+        SettingRow::ColorReset => SRow::ColorReset,
+        SettingRow::UpdateCheck => SRow::UpdateCheck,
+        SettingRow::UpdateNow => SRow::UpdateNow,
+        SettingRow::About => SRow::About,
+    }
+}
+
+fn setting_row(r: SRow) -> SettingRow {
+    SettingRow::ALL.into_iter().find(|x| srow(*x) == r).unwrap_or_default()
 }
 
 fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
@@ -269,6 +332,7 @@ fn record_item(r: &RecordView) -> RecordItem {
         length: r.length.as_str().into(),
         task_title: r.task_title.as_str().into(),
         assigned: r.task_id.is_some(),
+        cursor: r.cursor,
     }
 }
 
@@ -497,6 +561,8 @@ impl App {
         let prefs_before = self.ctl.prefs().clone();
         let palette_before = self.ctl.palette_open();
         let page_before = self.ctl.page();
+        // 기록 화면에서 마우스로 한 일(할 일 고르기 열고 닫기, 할당, 삭제)은 줄을 없애거나 키를 받을 자리를 바꾼다.
+        let on_records = matches!(cmd, Cmd::AssignOpen(_) | Cmd::AssignChoose(_) | Cmd::AssignClose | Cmd::DeleteRecord(_) | Cmd::RecordFilter { .. });
         let is_begin_edit = if let Cmd::BeginEdit(id) = cmd { Some(id) } else { None };
         let is_update = matches!(cmd, Cmd::SetUpdateCheck(_) | Cmd::CheckUpdate | Cmd::RestoreBackup);
         let is_toggle = cmd == Cmd::Toggle || cmd == Cmd::Press(ClickKey::Start);
@@ -523,7 +589,7 @@ impl App {
             self.apply_theme();
         }
         // 화면이 바뀌면 포커스도 그 화면으로: 가려진 단추에 남으면 다음 키(Esc 등)가 사라진다(마우스로 설정을 연 경우 등, 7단계에서 고침).
-        if (palette_before && !self.ctl.palette_open()) || self.ctl.page() != page_before {
+        if (palette_before && !self.ctl.palette_open()) || self.ctl.page() != page_before || on_records {
             self.main.invoke_focus_normal();
         }
         if self.ctl.take_quit() {
@@ -587,9 +653,18 @@ impl App {
     fn key(&mut self, text: &str, ctrl: bool, alt: bool, shift: bool) -> bool {
         let input = KeyInput { text: text.to_string(), ctrl, alt, shift, physical: PHYS.with(|p| p.get()) };
         let help_before = self.ctl.help_open();
+        let prefs_before = self.ctl.prefs().clone();
+        let on_settings = self.ctl.page() == Page::Settings;
         let (outcome, events) = self.ctl.key(&input);
         if outcome == KeyOutcome::Ignored {
             return false;
+        }
+        // 설정을 키로 바꿨으면 마우스로 바꿨을 때와 같은 뒷일을 한다(언어, 테마, 새 버전 확인).
+        if self.ctl.prefs().lang != prefs_before.lang {
+            self.apply_lang();
+        }
+        if on_settings {
+            self.drive_update();
         }
         // 키(Space, Ctrl+R, r)로 시작·초기화를 눌렀으면 그 단추를 잠깐 눌린 모양으로.
         if let Some(k) = self.ctl.take_pressed() {
@@ -605,12 +680,17 @@ impl App {
             KeyOutcome::FocusAdd => self.main.invoke_focus_add(),
             KeyOutcome::FocusEdit => self.begin_edit_ui(),
             KeyOutcome::FocusPalette => self.main.invoke_focus_palette(),
-            KeyOutcome::Handled | KeyOutcome::Ignored => {
-                // 도움말을 열고 닫을 때는 포커스를 그 화면으로(가려진 단추에 포커스가 남으면 다음 키가 사라진다)
-                if self.ctl.help_open() != help_before {
-                    self.main.invoke_focus_normal();
-                }
-            }
+            KeyOutcome::FocusColor => self.main.invoke_focus_color(),
+            KeyOutcome::OpenRelease => Timer::single_shot(Duration::ZERO, open_release),
+            KeyOutcome::Scroll(lines) => self.main.invoke_scroll_by(lines),
+            KeyOutcome::Handled | KeyOutcome::Ignored => {}
+        }
+        // 도움말을 열고 닫을 때는 포커스를 그 화면으로(가려진 단추에 포커스가 남으면 다음 키가 사라진다)
+        if self.ctl.help_open() != help_before {
+            self.main.invoke_focus_normal();
+        }
+        if self.ctl.prefs() != &prefs_before {
+            self.apply_theme();
         }
         true
     }
@@ -766,22 +846,39 @@ impl App {
                     });
                 }
             }
-            sync_model(&self.tasks_model, rows);
+            sync_model(&self.tasks_model, rows, |r| r.id);
         }
         if old.map(|o| &o.done_tasks) != Some(&v.done_tasks) {
-            sync_model(&self.done_model, v.done_tasks.iter().map(task_item).collect());
+            sync_model(&self.done_model, v.done_tasks.iter().map(task_item).collect(), |r| r.id);
         }
-        let has_cursor = v.tasks.iter().chain(v.show_done.then_some(&v.done_tasks).into_iter().flatten()).any(|t| t.cursor);
+        let has_cursor = v.done_toggle_cursor || v.tasks.iter().chain(v.show_done.then_some(&v.done_tasks).into_iter().flatten()).any(|t| t.cursor);
         ui.set_has_cursor(has_cursor);
+        ui.set_done_cursor(v.done_toggle_cursor);
         ui.set_show_done(v.show_done);
         ui.set_editing(v.editing.is_some());
         ui.set_edit_estimate(text::estimate(v.editing.as_ref().and_then(|e| e.2)).into());
         ui.set_page(page_index(v.page));
         if old.map(|o| &o.records) != Some(&v.records) {
-            ui.set_records(model(v.records.iter().map(record_item).collect()));
+            // 줄 요소를 살려 둔다: 붙이거나 지운 뒤에도 커서 줄의 포커스가 남는다(할 일 목록과 같다).
+            sync_model(&self.records_model, v.records.iter().map(record_item).collect(), |r| r.id);
         }
+        ui.set_record_has_cursor(v.records.iter().any(|r| r.cursor));
         ui.set_unassigned_only(v.unassigned_only);
         ui.set_unassigned_count(v.unassigned_count as i32);
+        ui.set_assign_open(v.assign.is_some());
+        if old.map(|o| &o.assign) != Some(&v.assign) {
+            let a = v.assign.clone().unwrap_or_default();
+            ui.set_assign_title(s(&a.title));
+            ui.set_assign_pick(a.rows.iter().position(|r| r.picked).unwrap_or(0) as i32);
+            ui.set_assign_rows(model(a.rows.iter().map(|r| AssignItem { title: s(&r.title), picked: r.picked, unassign: r.unassign }).collect()));
+        }
+        if let Some(st) = v.setting {
+            ui.set_s_row(srow(st.row));
+            ui.set_s_button(st.button as i32);
+            ui.set_color_target(Target::ALL.iter().position(|t| *t == st.color_target).unwrap_or(0) as i32);
+            ui.set_preset_pick(st.preset as i32);
+        }
+        ui.set_confirm_discard(v.confirm_discard);
         if old.map(|o| &o.choices) != Some(&v.choices) {
             ui.set_choices(model(v.choices.iter().map(|c| ChoiceItem { id: c.task_id as i32, title: c.title.as_str().into() }).collect()));
         }
@@ -862,7 +959,7 @@ impl App {
     /// 빠지는 줄을 다 보여 준 뒤 실제 목록에 맞춘다(그 줄 요소를 뺀다).
     fn settle_tasks(&self) {
         if let Some(v) = &self.last {
-            sync_model(&self.tasks_model, v.tasks.iter().map(task_item).collect());
+            sync_model(&self.tasks_model, v.tasks.iter().map(task_item).collect(), |r| r.id);
         }
     }
 
@@ -934,7 +1031,7 @@ impl App {
         };
         let t = self.last_timer.as_ref();
         let json = format!(
-            "{{\"pid\":{},\"startup_ms\":{:.1},\"mode\":\"{}\",\"status\":\"{}\",\"remaining_ms\":{},\"time\":{},\"page\":{},\"visible\":{},\"tasks\":{},\"done_tasks\":{},\"show_done\":{},\"records\":{},\"unassigned\":{},\"confirm\":{},\"undo\":{},\"notice\":{},\"title\":{},\"tray_tip\":{},\"tray_done\":{},\"editing\":{},\"session_target\":{},\"cycle\":{},\"quitting\":{},\"cursor\":{},\"help\":{},\"dark\":{},\"theme\":\"{}\",\"vim\":{},\"close\":\"{}\",\"sound_on\":{},\"volume\":{},\"focus_voice\":\"{}\",\"break_voice\":\"{}\",\"sounds_played\":{},\"last_sound\":{},\"clicks_played\":{},\"last_click\":{},\"click_on\":{},\"focus\":{},\"typing\":{},\"float\":{},\"palette\":{},\"colors\":{},\"autostart\":{},\"note\":{},\"discord\":{},\"update\":{},\"add_text\":{},\"edit_text\":{},\"preedit\":{}}}",
+            "{{\"pid\":{},\"startup_ms\":{:.1},\"mode\":\"{}\",\"status\":\"{}\",\"remaining_ms\":{},\"time\":{},\"page\":{},\"visible\":{},\"tasks\":{},\"done_tasks\":{},\"show_done\":{},\"records\":{},\"unassigned\":{},\"confirm\":{},\"undo\":{},\"notice\":{},\"title\":{},\"tray_tip\":{},\"tray_done\":{},\"editing\":{},\"session_target\":{},\"cycle\":{},\"quitting\":{},\"cursor\":{},\"help\":{},\"dark\":{},\"theme\":\"{}\",\"vim\":{},\"close\":\"{}\",\"sound_on\":{},\"volume\":{},\"focus_voice\":\"{}\",\"break_voice\":\"{}\",\"sounds_played\":{},\"last_sound\":{},\"clicks_played\":{},\"last_click\":{},\"click_on\":{},\"focus\":{},\"typing\":{},\"float\":{},\"palette\":{},\"colors\":{},\"autostart\":{},\"note\":{},\"discord\":{},\"update\":{},\"add_text\":{},\"edit_text\":{},\"preedit\":{},\"keys\":{}}}",
             std::process::id(),
             self.startup_ms,
             v.mode.as_str(),
@@ -1017,6 +1114,8 @@ impl App {
             json_str(&self.main.get_add_text()),
             json_str(&self.main.get_edit_text()),
             json_str(&self.main.get_preedit()),
+            // 키보드 시험용: 커서가 선 자리들
+            keys_json(v),
         );
         let tmp = path.with_extension("tmp");
         if std::fs::write(&tmp, json).is_ok() {
@@ -1087,6 +1186,18 @@ fn window_cmd(c: &str) {
         "quit" => a.quit(),
         _ => {}
     });
+}
+
+/// 알리고 있는 새 버전의 릴리스 페이지를 연다(설정의 단추, 그 줄에서 Enter).
+fn open_release() {
+    // 브라우저를 부르는 동안에는 앱 상태를 빌리지 않는다.
+    let Some(Some(r)) = with_app(|a| a.last.as_ref()?.update?.found) else { return };
+    if let Err(e) = update::open_page(&r) {
+        with_app(|a| {
+            a.ctl.push_notice(text::open_failed(&e.to_string()));
+            a.refresh(true);
+        });
+    }
 }
 
 fn arg(args: &[String], name: &str) -> Option<String> {
@@ -1294,6 +1405,8 @@ fn main() -> Result<(), slint::PlatformError> {
     let done_model = Rc::new(VecModel::<TaskItem>::default());
     main.global::<Ui>().set_tasks(ModelRc::from(tasks_model.clone()));
     main.global::<Ui>().set_done_tasks(ModelRc::from(done_model.clone()));
+    let records_model = Rc::new(VecModel::<RecordItem>::default());
+    main.global::<Ui>().set_records(ModelRc::from(records_model.clone()));
     if args.iter().any(|a| a == "--cursor") {
         main.global::<Theme>().set_focus_visible(true);
     }
@@ -1340,7 +1453,16 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.on_open_guide(move || open(guides[lang::current().index()].as_ref().or(guides[Lang::En.index()].as_ref())));
     ui.on_open_licenses(move || open(licenses.as_ref()));
     ui.on_record_filter(|u| do_cmd(Cmd::RecordFilter { unassigned_only: u }));
-    ui.on_assign_record(|rec, task| do_cmd(Cmd::AssignRecord { record: rec as i64, task: if task < 0 { None } else { Some(task as i64) } }));
+    ui.on_open_assign(|rec| do_cmd(Cmd::AssignOpen(rec as i64)));
+    ui.on_assign_choose(|i| do_cmd(Cmd::AssignChoose(i.max(0) as usize)));
+    ui.on_assign_close(|| do_cmd(Cmd::AssignClose));
+    ui.on_set_record_cursor(|id| do_cmd(Cmd::SetRecordCursor(id as i64)));
+    ui.on_set_setting_row(|r| do_cmd(Cmd::SettingCursor(setting_row(r))));
+    ui.on_set_color_target(|t| {
+        if let Some(t) = Target::from_index(t) {
+            do_cmd(Cmd::ColorTarget(t));
+        }
+    });
     ui.on_delete_record(|id| do_cmd(Cmd::DeleteRecord(id as i64)));
     ui.on_setting_length(|m, d| do_cmd(Cmd::SettingLength { mode: mode_of(m), delta_min: d as i64 }));
     ui.on_setting_interval(|d| do_cmd(Cmd::SettingInterval(d as i64)));
@@ -1370,13 +1492,7 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.on_set_close_quits(|on| do_cmd(Cmd::SetCloseAction(if on { CloseAction::Quit } else { CloseAction::Tray })));
     ui.on_set_sound_on(|on| do_cmd(Cmd::SetSoundOn(on)));
     ui.on_volume_by(|d| do_cmd(Cmd::Volume(d as i64)));
-    ui.on_voice_by(|cue, d| {
-        with_app(|a| {
-            let cue = if cue == 0 { SoundCue::FocusDone } else { SoundCue::BreakDone };
-            let voice = voice_step(a.ctl.prefs().voice(cue), d);
-            a.cmd(Cmd::SetVoice { cue, voice });
-        });
-    });
+    ui.on_voice_by(|cue, d| do_cmd(Cmd::VoiceBy { cue: if cue == 0 { SoundCue::FocusDone } else { SoundCue::BreakDone }, delta: d }));
     ui.on_preview(|cue| do_cmd(Cmd::PreviewSound(if cue == 0 { SoundCue::FocusDone } else { SoundCue::BreakDone })));
     // 6단계
     ui.set_presets(model(preset_items()));
@@ -1385,6 +1501,7 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.on_set_autostart(|on| do_cmd(Cmd::SetAutostart(on)));
     let discord = presence::config(arg(&args, "--data").is_some(), |k| std::env::var(k).ok()).map(Presence::new);
     ui.set_discord_known(discord.is_some());
+    ctl.set_discord_known(discord.is_some());
     ui.on_set_discord(|on| do_cmd(Cmd::SetDiscord(on)));
     let update_site = update::site(arg(&args, "--data").is_some());
     ui.set_update_known(update_site.is_some());
@@ -1394,16 +1511,7 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.on_set_update_check(|on| do_cmd(Cmd::SetUpdateCheck(on)));
     ui.on_check_update(|| do_cmd(Cmd::CheckUpdate));
     ui.on_skip_update(|| do_cmd(Cmd::SkipUpdate));
-    ui.on_open_release(|| {
-        // 브라우저를 부르는 동안에는 앱 상태를 빌리지 않는다(위 `open`과 같다).
-        let Some(Some(r)) = with_app(|a| a.last.as_ref()?.update?.found) else { return };
-        if let Err(e) = update::open_page(&r) {
-            with_app(|a| {
-                a.ctl.push_notice(text::open_failed(&e.to_string()));
-                a.refresh(true);
-            });
-        }
-    });
+    ui.on_open_release(open_release);
     ui.on_set_palette(|on| do_cmd(Cmd::Palette(on)));
     ui.on_palette_edit(|t| do_cmd(Cmd::PaletteEdit(t.to_string())));
     ui.on_palette_move(|d| do_cmd(Cmd::PaletteMove(d as i64)));
@@ -1550,6 +1658,7 @@ fn main() -> Result<(), slint::PlatformError> {
             quitting: false,
             tasks_model,
             done_model,
+            records_model,
             theme_override,
             lang_override,
             applied_lang: None,

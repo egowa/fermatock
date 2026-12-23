@@ -42,9 +42,9 @@ def main():
             h = s["float"]["hwnd"]
             for i, m in enumerate(("focus", "short", "long")):
                 if i:
-                    r.key("l", wait=0.6)
+                    r.key(str(i + 1), wait=0.6)   # 2 짧은 휴식, 3 긴 휴식
                 save(h, f"{th}-float-{m}")
-            r.key("h", "h", wait=0.6)
+            r.key("1", wait=0.6)
             save(r.hwnd, f"{th}-main-float-on")
             # 팔레트
             r.key(":", wait=0.4)
@@ -65,10 +65,9 @@ def main():
             tab_to(r, "모든 색을")   # 포커스를 따라 아래까지 스크롤된다
             time.sleep(0.5)
             save(r.hwnd, f"{th}-settings-color")
-            tab_to(r, "색 견본: 파랑")
-            r.key("Enter", wait=0.3)
-            tab_to(r, "색 값 적용")
-            time.sleep(0.4)
+            tab_to(r, "색 견본")          # 견본 줄: 좌우로 고르고 Enter(파랑은 셋째)
+            r.key("→", "→", "Enter", wait=0.3)
+            r.key("↓", wait=0.4)
             save(r.hwnd, f"{th}-settings-blue")
             r.key("Esc", wait=0.6)
             save(r.hwnd, f"{th}-main-blue")

@@ -17,10 +17,42 @@ export global FocusTrack {
     out property <length> y;
     out property <length> h;
     out property <int> tick;
+    // 그 요소가 든 목록(0 없음, 1 할 일, 2 기록, 3 설정). 그 목록만 따라 민다.
+    out property <int> list;
+    // 커서 줄에 포커스를 주려 했는데 그 줄이 아직 만들어지지 않았다(화면을 막 바꿨을 때). 줄이 생기면 스스로 가져간다.
+    // 그 사이에 다른 곳이 포커스를 받으면 거둔다.
+    in-out property <bool> want-row;
     public function at(top: length, height: length) {
+        root.at-in(0, top, height);
+    }
+    public function at-in(list: int, top: length, height: length) {
+        root.want-row = false;
+        root.list = list;
         root.y = top;
         root.h = height;
         root.tick += 1;
+    }
+}
+
+// 키보드 포커스(커서)가 화면 밖의 줄로 가면 그 줄이 보이게 따라 미는 목록. 위아래로 조금 여유를 둔다.
+export component FollowFlick inherits Flickable {
+    // FocusTrack.list와 같을 때만 따라간다.
+    in property <int> list;
+    in property <bool> follow: true;
+    in property <length> margin: 24px;
+    property <int> tick: FocusTrack.tick;
+    changed tick => {
+        if (root.follow && FocusTrack.list == root.list) {
+            if (FocusTrack.y < self.absolute-position.y + root.margin) {
+                self.content-y = min(0px, self.content-y + (self.absolute-position.y + root.margin - FocusTrack.y));
+            } else if (FocusTrack.y + FocusTrack.h > self.absolute-position.y + self.height - root.margin) {
+                self.content-y = max(min(0px, self.height - self.content-height), self.content-y - (FocusTrack.y + FocusTrack.h - self.absolute-position.y - self.height + root.margin));
+            }
+        }
+    }
+    // 키로 한 번에 넘기기(키 도움말, 앱 정보). 줄 수가 크면 맨 끝까지 간다.
+    public function scroll-by(lines: int) {
+        self.content-y = max(min(0px, self.height - self.content-height), min(0px, self.content-y - lines * 48px));
     }
 }
 
@@ -49,8 +81,11 @@ export component Btn inherits Rectangle {
     in property <bool> transient: false;
     // 모드 색 바탕 위(kind 2만): 흰 글자, 흰 테두리
     in property <bool> on-page: false;
+    // 포커스가 없어도 테두리를 보인다(줄에 단추가 여럿일 때 키로 고른 단추).
+    in property <bool> ring: false;
     out property <bool> has-focus: fs.has-focus;
     callback clicked();
+    callback focused();
     public function take-focus() { fs.focus(); }
 
     min-width: max(label.preferred-width + 20px, 32px);
@@ -74,7 +109,12 @@ export component Btn inherits Rectangle {
     fs := FocusScope {
         enabled: root.focusable;
         focus-on-click: false;
-        focus-gained => { FocusTrack.at(root.absolute-position.y, root.height); FocusTrack.transient = root.transient; FocusTrack.name = root.tip != "" ? root.tip : root.text; }
+        focus-gained => {
+            FocusTrack.at(root.absolute-position.y, root.height);
+            FocusTrack.transient = root.transient;
+            FocusTrack.name = root.tip != "" ? root.tip : root.text;
+            root.focused();
+        }
         key-pressed(e) => {
             if ((e.text == " " || e.text == Key.Return) && !e.modifiers.control && !e.modifiers.alt) {
                 if (root.enabled) {
@@ -97,7 +137,7 @@ export component Btn inherits Rectangle {
         mouse-cursor: root.enabled ? pointer : default;
         clicked => { root.clicked(); }
     }
-    FocusRing { show: fs.has-focus && Theme.focus-visible; on-page: root.on-page; width: root.width + 6px; height: root.height + 6px; }
+    FocusRing { show: (fs.has-focus || root.ring) && Theme.focus-visible; on-page: root.on-page; width: root.width + 6px; height: root.height + 6px; }
 }
 
 // 입체 단추(열쇠): 아래에 짙은 "턱"이 있어 튀어나와 보이고, 누르는 동안 턱 높이만큼 내려간다.
@@ -264,11 +304,13 @@ export component Stepper inherits HorizontalLayout {
     in property <length> value-width: 56px;
     // 모드 색 바탕 위면 값 글자를 흰색으로
     in property <bool> on-page: false;
+    // false면 Tab으로 오지 않는다(설정 줄: 줄이 포커스를 받고 좌우 키로 바꾼다).
+    in property <bool> focusable: true;
     callback dec();
     callback inc();
     spacing: 4px;
     alignment: end;
-    Btn { width: 30px; text: root.dec-text; tip: root.dec-tip; enabled: root.can-dec; clicked => { root.dec(); } }
+    Btn { width: 30px; text: root.dec-text; tip: root.dec-tip; enabled: root.can-dec; focusable: root.focusable; clicked => { root.dec(); } }
     Text {
         min-width: root.value-width;
         text: root.value;
@@ -279,7 +321,7 @@ export component Stepper inherits HorizontalLayout {
         accessible-role: text;
         accessible-label: root.label + " " + root.value;
     }
-    Btn { width: 30px; text: root.inc-text; tip: root.inc-tip; enabled: root.can-inc; clicked => { root.inc(); } }
+    Btn { width: 30px; text: root.inc-text; tip: root.inc-tip; enabled: root.can-inc; focusable: root.focusable; clicked => { root.inc(); } }
 }
 
 // 모드 탭 한 칸. 고른 칸은 밑줄 + 굵은 글자(색만으로 구분하지 않음).
@@ -289,6 +331,7 @@ export component Tab inherits Rectangle {
     in property <bool> active;
     in property <string> tip;
     in property <bool> pill: false;
+    in property <bool> focusable: true;
     callback clicked();
     public function take-focus() { fs.focus(); }
     height: root.pill ? 30px : 32px;
@@ -305,6 +348,7 @@ export component Tab inherits Rectangle {
     accessible-action-default => { root.clicked(); }
     forward-focus: fs;
     fs := FocusScope {
+        enabled: root.focusable;
         focus-on-click: false;
         focus-gained => { FocusTrack.at(root.absolute-position.y, root.height); FocusTrack.transient = false; FocusTrack.name = root.tip != "" ? root.tip : root.text; }
         key-pressed(e) => {

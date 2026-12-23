@@ -3,7 +3,8 @@
 //! - 타이머 규칙은 takt-service(core)가 정한다. 여기서는 화면에만 있는 상태를 다룬다:
 //!   확인 질문(P-03), 실행 취소 한 칸, 완료 항목 접기, 기록 화면 필터, 안내 문구, 첫 닫기 안내,
 //!   키보드 커서(01 문서 3.2절), 키 도움말, 화면 설정(테마·Vim·닫기·알림음·색), 울릴 소리,
-//!   플로팅 타이머를 보일지(6-1), 명령어 팔레트(6-2).
+//!   플로팅 타이머를 보일지(6-1), 명령어 팔레트(6-2), 기록 화면의 커서와 할 일 고르기, 설정 화면의 커서,
+//!   확인 질문에서 고른 단추(docs/15-keyboard-only.md).
 //! - 키는 [`crate::keymap`]이 동작으로 바꾸고, [`Controller::key`]가 그 동작을 마우스와 같은 [`Cmd`]로 보낸다(NFR-03).
 //! - 화면을 Tauri로 바꾸더라도 이 모듈은 그대로 쓴다(D-11의 조건).
 
@@ -69,6 +70,13 @@ pub enum Cmd {
     RecordFilter { unassigned_only: bool },
     AssignRecord { record: i64, task: Option<i64> },
     DeleteRecord(i64),
+    /// 기록 하나를 붙일 할 일을 고르는 목록 열기(마우스의 "할당" 단추, 키의 Enter).
+    AssignOpen(i64),
+    /// 열린 목록의 한 줄을 골라 붙인다(마우스).
+    AssignChoose(usize),
+    AssignClose,
+    /// 키보드 커서를 기록 하나에 둔다.
+    SetRecordCursor(i64),
     // 설정(AC-02, AC-08에 필요한 최소)
     SettingLength { mode: Mode, delta_min: i64 },
     SettingInterval(i64),
@@ -97,6 +105,8 @@ pub enum Cmd {
     /// 음량을 한 칸(10%) 올리거나 내린다.
     Volume(i64),
     SetVoice { cue: SoundCue, voice: Voice },
+    /// 음색을 한 칸씩(끝에서 처음으로 돈다).
+    VoiceBy { cue: SoundCue, delta: i32 },
     /// 미리 듣기: 고른 음색을 지금 음량으로 한 번(소리를 꺼 두었어도).
     PreviewSound(SoundCue),
     /// 시작·초기화 단추 클릭음 켜고 끄기(기본 켜짐).
@@ -121,6 +131,10 @@ pub enum Cmd {
     /// 적은 색 값(`#2f6b5b`).
     SetColorText { target: Target, text: String },
     ResetColors,
+    /// 설정 화면에서 색을 바꿀 대상 고르기.
+    ColorTarget(Target),
+    /// 설정 화면의 키보드 커서를 한 줄에 둔다(그 줄이 Tab으로 포커스를 받았을 때).
+    SettingCursor(SettingRow),
     /// 로그인할 때 자동 실행(레지스트리, 6-4).
     SetAutostart(bool),
     /// Discord에 타이머 상태 보이기.
@@ -148,6 +162,99 @@ pub enum KeyOutcome {
     FocusEdit,
     /// 명령어 팔레트의 입력 칸으로.
     FocusPalette,
+    /// 설정의 색 값 칸으로.
+    FocusColor,
+    /// 새 버전의 릴리스 페이지를 연다(브라우저를 부르는 일은 화면이 한다).
+    OpenRelease,
+    /// 긴 화면(키 도움말, 앱 정보)을 위아래로 민다. 줄 수, 크면 맨 끝까지.
+    Scroll(i32),
+}
+
+/// 설정 화면의 한 줄(키보드 커서가 서는 자리). 화면에 보이는 순서대로다.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum SettingRow {
+    /// 새 버전 알림(있을 때만): 릴리스 페이지 열기, 건너뛰기.
+    UpdateFound,
+    #[default]
+    FocusLen,
+    ShortLen,
+    LongLen,
+    Interval,
+    AutoBreaks,
+    AutoFocus,
+    Theme,
+    Lang,
+    Vim,
+    CloseQuits,
+    Float,
+    FloatAuto,
+    Autostart,
+    Discord,
+    SoundOn,
+    Volume,
+    FocusVoice,
+    BreakVoice,
+    Click,
+    ColorTarget,
+    ColorPreset,
+    /// 색 값 칸, 이 색만 기본으로.
+    ColorValue,
+    ColorReset,
+    UpdateCheck,
+    UpdateNow,
+    About,
+}
+
+impl SettingRow {
+    pub const ALL: [SettingRow; 27] = [
+        SettingRow::UpdateFound,
+        SettingRow::FocusLen,
+        SettingRow::ShortLen,
+        SettingRow::LongLen,
+        SettingRow::Interval,
+        SettingRow::AutoBreaks,
+        SettingRow::AutoFocus,
+        SettingRow::Theme,
+        SettingRow::Lang,
+        SettingRow::Vim,
+        SettingRow::CloseQuits,
+        SettingRow::Float,
+        SettingRow::FloatAuto,
+        SettingRow::Autostart,
+        SettingRow::Discord,
+        SettingRow::SoundOn,
+        SettingRow::Volume,
+        SettingRow::FocusVoice,
+        SettingRow::BreakVoice,
+        SettingRow::Click,
+        SettingRow::ColorTarget,
+        SettingRow::ColorPreset,
+        SettingRow::ColorValue,
+        SettingRow::ColorReset,
+        SettingRow::UpdateCheck,
+        SettingRow::UpdateNow,
+        SettingRow::About,
+    ];
+
+    /// 한 줄에 단추가 여럿이면 그 수(좌우로 단추를 옮기고 Enter로 누른다). 값이 있는 줄은 1.
+    fn buttons(self) -> usize {
+        match self {
+            SettingRow::UpdateFound | SettingRow::ColorValue => 2,
+            _ => 1,
+        }
+    }
+}
+
+/// 설정 화면의 키보드 커서.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct SettingView {
+    pub row: SettingRow,
+    /// 단추가 여럿인 줄에서 고른 단추.
+    pub button: usize,
+    /// 색을 바꿀 대상.
+    pub color_target: Target,
+    /// 색 견본 줄에서 고른 견본.
+    pub preset: usize,
 }
 
 /// 단추 클릭음 하나.
@@ -216,7 +323,36 @@ struct PendingConfirm {
     action: Action,
     /// 물을 때의 세션. 그 사이 세션이 끝났거나 바뀌었으면 버리지 않는다.
     session_id: Option<String>,
+    /// 키로 고른 단추가 "버리기"인지. 물을 때는 안전한 쪽("계속하기")이다.
+    discard: bool,
 }
+
+/// 기록 하나를 붙일 할 일을 고르는 중.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Assign {
+    record: i64,
+    pick: usize,
+}
+
+/// 할 일 고르기 목록의 한 줄.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct AssignRow {
+    pub title: String,
+    pub picked: bool,
+    /// "할당 해제" 줄.
+    pub unassign: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct AssignView {
+    pub record: i64,
+    /// 어느 기록인지("오늘 14:00 · 25분").
+    pub title: String,
+    pub rows: Vec<AssignRow>,
+}
+
+/// 할 일 목록에서 "완료한 할 일 보기" 단추의 커서 자리(할 일 id는 1부터다).
+pub const DONE_TOGGLE: i64 = -1;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum UndoKind {
@@ -259,6 +395,8 @@ pub struct RecordView {
     pub length: String,
     pub task_id: Option<i64>,
     pub task_title: String,
+    /// 키보드 커서가 이 줄에 있다.
+    pub cursor: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -290,7 +428,15 @@ pub struct View {
     pub unassigned_only: bool,
     pub unassigned_count: usize,
     pub choices: Vec<Choice>,
+    /// 기록을 붙일 할 일을 고르는 중이면 그 목록.
+    pub assign: Option<AssignView>,
+    /// 키보드 커서가 "완료한 할 일 보기" 단추에 있다.
+    pub done_toggle_cursor: bool,
+    /// 설정 화면의 키보드 커서(설정 화면일 때만).
+    pub setting: Option<SettingView>,
     pub confirm: Option<String>,
+    /// 확인 질문에서 키로 고른 단추가 "버리기"인지.
+    pub confirm_discard: bool,
     pub undo: Option<String>,
     pub notice: Option<String>,
     /// 되살리기 버튼 글자("백업(2026-12-20)에서 되살리기"). 손상 격리 뒤 백업이 있을 때만.
@@ -362,6 +508,14 @@ pub struct Controller<C: Clock + Clone> {
     quit_requested: bool,
     autostart: Option<Autostart>,
     updates: Updates,
+    /// 기록 화면의 키보드 커서(기록 id).
+    record_cursor: Option<i64>,
+    assign: Option<Assign>,
+    /// 마지막으로 기록을 붙인 할 일. 다음에 고를 때 그 줄에서 시작한다(같은 할 일에 잇달아 붙이기 쉽게).
+    last_assigned: Option<i64>,
+    setting: SettingView,
+    /// Discord 설정을 이 실행에서 다룰 수 있는지(화면이 알려 준다).
+    discord_known: bool,
 }
 
 impl<C: Clock + Clone> Controller<C> {
@@ -397,6 +551,11 @@ impl<C: Clock + Clone> Controller<C> {
             quit_requested: false,
             autostart: None,
             updates,
+            record_cursor: None,
+            assign: None,
+            last_assigned: None,
+            setting: SettingView::default(),
+            discord_known: false,
         };
         c.prefs = Prefs::load(c.svc.store());
         c.apply_lang();
@@ -486,6 +645,8 @@ impl<C: Clock + Clone> Controller<C> {
             self.updates.reload(self.svc.store(), self.clock.now());
             self.apply_lang();
             self.cursor = None;
+            self.record_cursor = None;
+            self.assign = None;
             let date = backup_date(&backup).unwrap_or_default();
             self.notices.insert(0, Notice::Restored(date, kept.clone()));
         }
@@ -502,6 +663,11 @@ impl<C: Clock + Clone> Controller<C> {
     /// 자동 실행 항목을 정한다(실행 파일이 시작할 때 한 번). 정하지 않으면 설정이 보이지 않는다.
     pub fn set_autostart_entry(&mut self, entry: Option<Autostart>) {
         self.autostart = entry;
+    }
+
+    /// Discord 설정을 다룰 수 있다고 알린다(실행 파일이 시작할 때 한 번). 부르지 않으면 설정의 그 줄에 커서가 서지 않는다.
+    pub fn set_discord_known(&mut self, known: bool) {
+        self.discord_known = known;
     }
 
     /// 새 버전을 물을 수 있게 한다(실행 파일이 시작할 때 한 번). 부르지 않으면 설정이 보이지 않고 묻지도 않는다.
@@ -643,7 +809,7 @@ impl<C: Clock + Clone> Controller<C> {
         if self.svc.needs_confirmation(&action) {
             // 확인을 기다리는 동안 타이머는 계속 간다(01 문서 1.7절).
             let session_id = self.svc.snapshot().session_id;
-            self.confirm = Some(PendingConfirm { action, session_id });
+            self.confirm = Some(PendingConfirm { action, session_id, discard: false });
             return Ok(());
         }
         self.confirm = None;
@@ -769,7 +935,11 @@ impl<C: Clock + Clone> Controller<C> {
                         }
                         Ok(())
                     }
-                    UndoKind::Record { id } => self.svc.store_mut().restore_record(id).map_err(|e| e.to_string()),
+                    UndoKind::Record { id } => {
+                        self.svc.store_mut().restore_record(id).map_err(|e| e.to_string())?;
+                        self.keep_record_cursor();
+                        Ok(())
+                    }
                 }
             }
             Cmd::MoveTask { id, up } => {
@@ -808,19 +978,65 @@ impl<C: Clock + Clone> Controller<C> {
             Cmd::Page(p) => {
                 self.page = p;
                 self.edit = None;
+                self.assign = None;
                 self.updates.forget_answer();
+                if p == Page::Records {
+                    self.keep_record_cursor();
+                }
                 Ok(())
             }
             Cmd::RecordFilter { unassigned_only } => {
                 self.unassigned_only = unassigned_only;
+                self.assign = None;
+                self.keep_record_cursor();
                 Ok(())
             }
-            Cmd::AssignRecord { record, task } => self.svc.store_mut().assign_record(record, task).map_err(|e| e.to_string()),
+            Cmd::AssignRecord { record, task } => {
+                let before = self.record_rows();
+                self.assign = None;
+                self.svc.store_mut().assign_record(record, task).map_err(|e| e.to_string())?;
+                if task.is_some() {
+                    self.last_assigned = task;
+                }
+                self.record_cursor_after_leave(record, &before);
+                Ok(())
+            }
             Cmd::DeleteRecord(id) => {
+                let before = self.record_rows();
+                self.assign = None;
                 self.finalize_undo();
                 let wall = self.svc.now().wall_ms;
                 self.svc.store_mut().delete_record(id, wall).map_err(|e| e.to_string())?;
                 self.set_undo(UndoKind::Record { id });
+                self.record_cursor_after_leave(id, &before);
+                Ok(())
+            }
+            Cmd::AssignOpen(record) => {
+                if !self.record_rows().contains(&record) {
+                    return Ok(());
+                }
+                self.record_cursor = Some(record);
+                let choices = self.assign_choices(record);
+                let assigned = self.record_task(record);
+                // 지금 붙어 있는 할 일, 없으면 마지막으로 붙인 할 일에서 시작한다.
+                let pick = [assigned, self.last_assigned].iter().flatten().find_map(|t| choices.iter().position(|c| *c == Some(*t))).unwrap_or(0);
+                self.assign = Some(Assign { record, pick });
+                Ok(())
+            }
+            Cmd::AssignChoose(i) => {
+                // 고를 것이 없으면(할 일이 하나도 없음) 닫기만 한다.
+                let Some(a) = self.assign.take() else { return Ok(()) };
+                match self.assign_choices(a.record).get(i).copied() {
+                    Some(task) => self.apply(Cmd::AssignRecord { record: a.record, task }, events),
+                    None => Ok(()),
+                }
+            }
+            Cmd::AssignClose => {
+                self.assign = None;
+                Ok(())
+            }
+            Cmd::SetRecordCursor(id) => {
+                self.record_cursor = Some(id);
                 Ok(())
             }
             Cmd::SettingLength { mode, delta_min } => {
@@ -926,6 +1142,12 @@ impl<C: Clock + Clone> Controller<C> {
                 self.sound = Some(SoundRequest { voice, cue, volume: self.prefs.volume });
                 Ok(())
             }
+            Cmd::VoiceBy { cue, delta } => {
+                let all = Voice::ALL;
+                let i = all.iter().position(|v| *v == self.prefs.voice(cue)).unwrap_or(0) as i32;
+                let voice = all[(i + delta).rem_euclid(all.len() as i32) as usize];
+                self.apply(Cmd::SetVoice { cue, voice }, events)
+            }
             Cmd::PreviewSound(cue) => {
                 self.sound = Some(SoundRequest { voice: self.prefs.voice(cue), cue, volume: self.prefs.volume });
                 Ok(())
@@ -993,6 +1215,17 @@ impl<C: Clock + Clone> Controller<C> {
                 self.set_prefs(|p| p.colors.set(target, Some(c)))
             }
             Cmd::ResetColors => self.set_prefs(|p| p.colors = Default::default()),
+            Cmd::ColorTarget(t) => {
+                self.setting.color_target = t;
+                Ok(())
+            }
+            Cmd::SettingCursor(row) => {
+                if self.setting.row != row {
+                    self.setting.row = row;
+                    self.setting.button = 0;
+                }
+                Ok(())
+            }
             Cmd::SetDiscord(on) => self.set_prefs(|p| p.discord_on = on),
             Cmd::SetUpdateCheck(on) => {
                 self.set_prefs(|p| p.update_on = on)?;
@@ -1103,10 +1336,14 @@ impl<C: Clock + Clone> Controller<C> {
         self.pressed.take()
     }
 
-    /// 키보드 커서가 갈 수 있는 할 일(보이는 순서): 완료 안 한 것, 펼쳐 두었으면 완료한 것도.
+    /// 키보드 커서가 갈 수 있는 자리(보이는 순서): 완료 안 한 할 일, 완료한 할 일이 있으면 그것을 펼치는 단추
+    /// ([`DONE_TOGGLE`]), 펼쳐 두었으면 완료한 할 일.
     fn cursor_rows(&self) -> Vec<(i64, bool)> {
         let all = self.svc.store().list_tasks(true).unwrap_or_default();
         let mut rows: Vec<(i64, bool)> = all.iter().filter(|t| !t.done).map(|t| (t.id, false)).collect();
+        if all.iter().any(|t| t.done) {
+            rows.push((DONE_TOGGLE, false));
+        }
         if self.show_done {
             rows.extend(all.iter().filter(|t| t.done).map(|t| (t.id, true)));
         }
@@ -1137,13 +1374,115 @@ impl<C: Clock + Clone> Controller<C> {
         }
         let rows = self.cursor_rows();
         let i = rows_before.iter().position(|(r, _)| *r == id).unwrap_or(0);
-        let next = rows_before[i + 1..].iter().chain(rows_before[..i].iter().rev()).find(|(r, _)| rows.iter().any(|(x, _)| x == r));
+        // 다음 할 일로 간다. 단추 자리로는 가지 않는다(지운 뒤 이어서 지우거나 고를 수 있게).
+        let next = rows_before[i + 1..]
+            .iter()
+            .chain(rows_before[..i].iter().rev())
+            .filter(|(r, _)| *r != DONE_TOGGLE)
+            .find(|(r, _)| rows.iter().any(|(x, _)| x == r));
         self.cursor = next.map(|(r, _)| *r).or(self.cursor().filter(|c| *c != id));
+    }
+
+    /// 지금 기록 화면에 보이는 기록들(보이는 순서).
+    fn record_rows(&self) -> Vec<i64> {
+        self.svc.store().list_records(self.unassigned_only, RECORD_LIMIT).unwrap_or_default().iter().map(|r| r.id).collect()
+    }
+
+    /// 기록 화면의 커서(없거나 목록에서 빠진 기록이면 없음).
+    pub fn record_cursor(&self) -> Option<i64> {
+        let id = self.record_cursor?;
+        self.record_rows().contains(&id).then_some(id)
+    }
+
+    /// 기록 화면에는 늘 커서가 있다(기록이 하나라도 있으면): 화면에 들어서자마자 Enter로 할 일을 붙일 수 있게.
+    /// 전에 있던 줄이 남아 있으면 그 줄, 아니면 첫 줄. 테두리는 키보드를 쓴 뒤에만 보인다.
+    fn keep_record_cursor(&mut self) {
+        if self.record_cursor().is_none() {
+            self.record_cursor = self.record_rows().first().copied();
+        }
+    }
+
+    /// 기록에 지금 붙어 있는 할 일.
+    fn record_task(&self, record: i64) -> Option<i64> {
+        self.svc.store().list_records(false, RECORD_LIMIT).unwrap_or_default().iter().find(|r| r.id == record).and_then(|r| r.task_id)
+    }
+
+    /// 기록에 붙일 수 있는 것(보이는 순서): 완료 안 한 할 일, 완료한 할 일, 이미 붙어 있으면 맨 끝에 할당 해제(`None`).
+    fn assign_choices(&self, record: i64) -> Vec<Option<i64>> {
+        let all = self.svc.store().list_tasks(true).unwrap_or_default();
+        let mut v: Vec<Option<i64>> = all.iter().filter(|t| !t.done).chain(all.iter().filter(|t| t.done)).map(|t| Some(t.id)).collect();
+        if self.record_task(record).is_some() {
+            v.push(None);
+        }
+        v
+    }
+
+    /// 커서 줄이 목록에서 빠질 때(할당·삭제) 커서를 다음 줄로, 없으면 앞 줄로.
+    fn record_cursor_after_leave(&mut self, id: i64, rows_before: &[i64]) {
+        if self.record_cursor != Some(id) {
+            return;
+        }
+        let rows = self.record_rows();
+        if rows.contains(&id) {
+            return;
+        }
+        let i = rows_before.iter().position(|r| *r == id).unwrap_or(0);
+        self.record_cursor = rows_before[i + 1..].iter().chain(rows_before[..i].iter().rev()).find(|r| rows.contains(r)).copied();
+    }
+
+    /// 지금 있는 영역: 0 할 일, 1 미할당 기록, 2 전체 기록. 설정·정보 화면은 영역이 아니다.
+    fn area(&self) -> Option<usize> {
+        match (self.page, self.unassigned_only) {
+            (Page::Tasks, _) => Some(0),
+            (Page::Records, true) => Some(1),
+            (Page::Records, false) => Some(2),
+            _ => None,
+        }
+    }
+
+    /// 키로 영역을 옮긴다.
+    fn go_area(&mut self, area: usize) -> Vec<Event> {
+        let mut ev = self.handle(Cmd::Page(if area == 0 { Page::Tasks } else { Page::Records }));
+        if area > 0 {
+            ev.extend(self.handle(Cmd::RecordFilter { unassigned_only: area == 1 }));
+        }
+        ev
+    }
+
+    /// 설정 화면에서 지금 커서가 설 수 있는 줄(보이는 순서). 이 실행에서 다룰 수 없는 설정은 화면에도 없다.
+    fn setting_rows(&self) -> Vec<SettingRow> {
+        SettingRow::ALL
+            .into_iter()
+            .filter(|r| match r {
+                SettingRow::UpdateFound => self.updates.shown().is_some(),
+                SettingRow::Autostart => self.autostart.is_some(),
+                SettingRow::Discord => self.discord_known,
+                SettingRow::UpdateCheck | SettingRow::UpdateNow => self.updates.known(),
+                _ => true,
+            })
+            .collect()
+    }
+
+    /// 설정 화면의 커서. 그 줄이 사라졌으면(새 버전 알림을 건너뜀 등) 그 뒤의 첫 줄.
+    pub fn setting(&self) -> SettingView {
+        let rows = self.setting_rows();
+        let mut v = self.setting;
+        if !rows.contains(&v.row) {
+            let at = SettingRow::ALL.iter().position(|r| *r == v.row).unwrap_or(0);
+            v.row = SettingRow::ALL[at..].iter().find(|r| rows.contains(r)).or(rows.last()).copied().unwrap_or_default();
+            v.button = 0;
+        }
+        v
     }
 
     /// Normal 상태의 키 하나(입력 칸 밖). 화면은 `outcome`에 따라 포커스를 옮긴다.
     pub fn key(&mut self, input: &KeyInput) -> (KeyOutcome, Vec<Event>) {
         let Some(chord) = keymap::chord(input) else { return (KeyOutcome::Ignored, Vec::new()) };
+        // 확인 질문이 보이는 동안에는 그 단추들의 키만 듣는다(도움말이 가리고 있으면 도움말의 키).
+        if self.confirm.is_some() && !self.help && self.palette.is_none() {
+            self.keys.clear();
+            return self.confirm_key(&chord);
+        }
         let now = self.svc.now().mono_ms;
         match self.keys.press(&chord, self.prefs.vim, now) {
             Press::Unhandled => (KeyOutcome::Ignored, Vec::new()),
@@ -1152,15 +1491,41 @@ impl<C: Clock + Clone> Controller<C> {
         }
     }
 
+    /// 확인 질문의 키: 좌우·Tab으로 단추를 옮기고 Enter·Space로 누른다. y는 버리기, n과 Esc는 계속하기.
+    /// 그 밖의 키는 아무 일도 하지 않는다(질문에 답하기 전에 다른 동작이 끼어들지 않게).
+    fn confirm_key(&mut self, chord: &str) -> (KeyOutcome, Vec<Event>) {
+        use KeyOutcome::*;
+        let discard = self.confirm.as_ref().is_some_and(|c| c.discard);
+        match chord {
+            "←" | "→" | "Tab" | "Shift+Tab" => {}
+            "h" | "l" if self.prefs.vim => {}
+            "y" => return (Refocus, self.handle(Cmd::ConfirmYes)),
+            "n" | "Esc" => return (Refocus, self.handle(Cmd::ConfirmNo)),
+            "Enter" | "Space" => return (Refocus, self.handle(if discard { Cmd::ConfirmYes } else { Cmd::ConfirmNo })),
+            _ => return (Handled, Vec::new()),
+        }
+        if let Some(c) = &mut self.confirm {
+            c.discard = !c.discard;
+        }
+        (Handled, Vec::new())
+    }
+
     /// 키 동작 → 마우스와 같은 Cmd.
     pub fn key_action(&mut self, a: KeyAction) -> (KeyOutcome, Vec<Event>) {
         use KeyOutcome::*;
-        // 도움말을 보는 동안에는 닫는 키만 듣는다.
+        let scroll = |a: KeyAction| match a {
+            KeyAction::CursorDown => Some(1),
+            KeyAction::CursorUp => Some(-1),
+            KeyAction::CursorFirst => Some(-10_000),
+            KeyAction::CursorLast => Some(10_000),
+            _ => None,
+        };
+        // 도움말을 보는 동안에는 위아래로 넘기는 키와 닫는 키만 듣는다.
         if self.help {
             if matches!(a, KeyAction::Help | KeyAction::Escape | KeyAction::Select) {
                 self.help = false;
             }
-            return (Handled, Vec::new());
+            return (scroll(a).map_or(Handled, Scroll), Vec::new());
         }
         // 팔레트가 열려 있는데 입력 칸 밖에서 온 키(보통은 입력 칸이 받는다): 닫는 키만.
         if self.palette.is_some() {
@@ -1169,94 +1534,36 @@ impl<C: Clock + Clone> Controller<C> {
             }
             return (FocusPalette, Vec::new());
         }
-        let on_tasks = self.page == Page::Tasks;
-        let cursor = self.cursor();
+        if self.assign.is_some() {
+            return self.assign_key(a);
+        }
         let run = |c: &mut Self, cmd: Cmd, out: KeyOutcome| (out, c.handle(cmd));
+        // 어느 화면에서나 같은 키
         match a {
-            KeyAction::Toggle => run(self, Cmd::Press(ClickKey::Start), Handled),
-            KeyAction::Reset => run(self, Cmd::Press(ClickKey::Reset), Handled),
-            KeyAction::PrevMode | KeyAction::NextMode => {
-                let i = match self.svc.snapshot().mode {
-                    Mode::Focus => 0,
-                    Mode::ShortBreak => 1,
-                    Mode::LongBreak => 2,
-                };
-                let j = if a == KeyAction::PrevMode { (i - 1).max(0) } else { (i + 1).min(2) };
-                if i == j {
-                    return (Handled, Vec::new());
-                }
-                let m = [Mode::Focus, Mode::ShortBreak, Mode::LongBreak][j as usize];
-                run(self, Cmd::SwitchMode(m), Handled)
-            }
-            KeyAction::LengthDown => run(self, Cmd::AdjustLength(-1), Handled),
-            KeyAction::LengthUp => run(self, Cmd::AdjustLength(1), Handled),
-            KeyAction::CursorUp | KeyAction::CursorDown | KeyAction::CursorFirst | KeyAction::CursorLast => {
-                if !on_tasks {
-                    return (Ignored, Vec::new());
-                }
-                self.move_cursor(|cur, n| match (a, cur) {
-                    (KeyAction::CursorFirst, _) => 0,
-                    (KeyAction::CursorLast, _) => n - 1,
-                    (_, None) => 0,
-                    (KeyAction::CursorDown, Some(i)) => (i + 1).min(n - 1),
-                    (_, Some(i)) => i.saturating_sub(1),
-                });
-                (Refocus, Vec::new())
-            }
-            KeyAction::Select => match (on_tasks, cursor) {
-                (true, Some(id)) => run(self, Cmd::ClickTask(id), Refocus),
-                _ => (Ignored, Vec::new()),
-            },
             KeyAction::AddTask => {
-                if !on_tasks {
+                if self.page != Page::Tasks {
                     self.handle(Cmd::Page(Page::Tasks));
                 }
                 self.edit = None;
-                (FocusAdd, Vec::new())
+                return (FocusAdd, Vec::new());
             }
-            KeyAction::EditTask => match (on_tasks, cursor) {
-                (true, Some(id)) => {
-                    let ev = self.handle(Cmd::BeginEdit(id));
-                    (if self.last_ok { FocusEdit } else { Handled }, ev)
+            KeyAction::Undo => return run(self, Cmd::Undo, Handled),
+            KeyAction::Records => {
+                if self.page == Page::Records {
+                    return run(self, Cmd::Page(Page::Tasks), Refocus);
                 }
-                _ => (Ignored, Vec::new()),
-            },
-            KeyAction::DeleteTask => match (on_tasks, cursor) {
-                (true, Some(id)) => {
-                    let before = self.cursor_rows();
-                    let ev = self.handle(Cmd::DeleteTask(id));
-                    self.cursor_after_leave(id, &before);
-                    (Refocus, ev)
-                }
-                _ => (Ignored, Vec::new()),
-            },
-            KeyAction::ToggleDone => match (on_tasks, cursor) {
-                (true, Some(id)) => {
-                    let done = self.find_task(id).map(|t| t.done).unwrap_or(false);
-                    let before = self.cursor_rows();
-                    let ev = self.handle(Cmd::SetDone(id, !done));
-                    if !self.show_done {
-                        self.cursor_after_leave(id, &before);
-                    }
-                    (Refocus, ev)
-                }
-                _ => (Ignored, Vec::new()),
-            },
-            KeyAction::MoveUp | KeyAction::MoveDown => match (on_tasks, cursor) {
-                (true, Some(id)) => run(self, Cmd::MoveTask { id, up: a == KeyAction::MoveUp }, Refocus),
-                _ => (Ignored, Vec::new()),
-            },
-            KeyAction::Undo => run(self, Cmd::Undo, Handled),
-            KeyAction::Records | KeyAction::Settings => {
-                let target = if a == KeyAction::Records { Page::Records } else { Page::Settings };
-                let p = if self.page == target { Page::Tasks } else { target };
-                run(self, Cmd::Page(p), Refocus)
+                let area = if self.unassigned_only { 1 } else { 2 };
+                return (Refocus, self.go_area(area));
             }
-            KeyAction::Float => run(self, Cmd::ToggleFloat, Handled),
-            KeyAction::Palette => run(self, Cmd::Palette(true), FocusPalette),
+            KeyAction::Settings => {
+                let p = if self.page == Page::Settings { Page::Tasks } else { Page::Settings };
+                return run(self, Cmd::Page(p), Refocus);
+            }
+            KeyAction::Float => return run(self, Cmd::ToggleFloat, Handled),
+            KeyAction::Palette => return run(self, Cmd::Palette(true), FocusPalette),
             KeyAction::Help => {
                 self.help = true;
-                (Handled, Vec::new())
+                return (Handled, Vec::new());
             }
             KeyAction::Escape => {
                 // 닫기 → 할 일 화면 → 선택 풀기 → 커서 숨기기(01 문서 3.3절)
@@ -1272,9 +1579,276 @@ impl<C: Clock + Clone> Controller<C> {
                 if self.cursor.take().is_some() {
                     return (Refocus, Vec::new());
                 }
-                (Ignored, Vec::new())
+                return (Ignored, Vec::new());
             }
+            _ => {}
         }
+        match self.page {
+            Page::Settings => return self.setting_key(a),
+            // 정보 화면: 위아래로 넘기기만. 단추는 Tab으로 가서 누른다.
+            Page::About => return (scroll(a).map_or(Ignored, Scroll), Vec::new()),
+            Page::Tasks | Page::Records => {}
+        }
+        // 타이머가 보이는 화면(할 일, 기록)
+        match a {
+            KeyAction::Toggle => return run(self, Cmd::Press(ClickKey::Start), Handled),
+            KeyAction::Reset => return run(self, Cmd::Press(ClickKey::Reset), Handled),
+            KeyAction::ModeFocus | KeyAction::ModeShort | KeyAction::ModeLong => {
+                let m = match a {
+                    KeyAction::ModeFocus => Mode::Focus,
+                    KeyAction::ModeShort => Mode::ShortBreak,
+                    _ => Mode::LongBreak,
+                };
+                if self.svc.snapshot().mode == m {
+                    return (Handled, Vec::new());
+                }
+                return run(self, Cmd::SwitchMode(m), Handled);
+            }
+            KeyAction::LengthDown => return run(self, Cmd::AdjustLength(-1), Handled),
+            KeyAction::LengthUp => return run(self, Cmd::AdjustLength(1), Handled),
+            KeyAction::AreaPrev | KeyAction::AreaNext => {
+                let now = self.area().unwrap_or(0);
+                let to = if a == KeyAction::AreaPrev { now.saturating_sub(1) } else { (now + 1).min(2) };
+                if to == now {
+                    return (Handled, Vec::new());
+                }
+                return (Refocus, self.go_area(to));
+            }
+            _ => {}
+        }
+        if self.page == Page::Records {
+            return self.record_key(a);
+        }
+        let cursor = self.cursor();
+        // 할 일 줄에 있는 커서("완료한 할 일 보기" 단추 자리는 뺀다)
+        let task = cursor.filter(|id| *id != DONE_TOGGLE);
+        match a {
+            KeyAction::CursorUp | KeyAction::CursorDown | KeyAction::CursorFirst | KeyAction::CursorLast => {
+                let rows = self.cursor_rows();
+                // End는 마지막 할 일로 간다(단추 자리가 맨 끝이어도).
+                let last = rows.iter().rposition(|(id, _)| *id != DONE_TOGGLE).unwrap_or(rows.len().saturating_sub(1));
+                self.move_cursor(|cur, n| match (a, cur) {
+                    (KeyAction::CursorFirst, _) => 0,
+                    (KeyAction::CursorLast, _) => last,
+                    (_, None) => 0,
+                    (KeyAction::CursorDown, Some(i)) => (i + 1).min(n - 1),
+                    (_, Some(i)) => i.saturating_sub(1),
+                });
+                (Refocus, Vec::new())
+            }
+            KeyAction::Select => match cursor {
+                Some(DONE_TOGGLE) => run(self, Cmd::ShowDone(!self.show_done), Refocus),
+                Some(id) => run(self, Cmd::ClickTask(id), Refocus),
+                None => (Ignored, Vec::new()),
+            },
+            KeyAction::EditTask => match task {
+                Some(id) => {
+                    let ev = self.handle(Cmd::BeginEdit(id));
+                    (if self.last_ok { FocusEdit } else { Handled }, ev)
+                }
+                None => (Ignored, Vec::new()),
+            },
+            KeyAction::DeleteTask => match task {
+                Some(id) => {
+                    let before = self.cursor_rows();
+                    let ev = self.handle(Cmd::DeleteTask(id));
+                    self.cursor_after_leave(id, &before);
+                    (Refocus, ev)
+                }
+                None => (Ignored, Vec::new()),
+            },
+            KeyAction::ToggleDone => match task {
+                Some(id) => {
+                    let done = self.find_task(id).map(|t| t.done).unwrap_or(false);
+                    let before = self.cursor_rows();
+                    let ev = self.handle(Cmd::SetDone(id, !done));
+                    if !self.show_done {
+                        self.cursor_after_leave(id, &before);
+                    }
+                    (Refocus, ev)
+                }
+                None => (Ignored, Vec::new()),
+            },
+            KeyAction::MoveUp | KeyAction::MoveDown => match task {
+                Some(id) => run(self, Cmd::MoveTask { id, up: a == KeyAction::MoveUp }, Refocus),
+                None => (Ignored, Vec::new()),
+            },
+            _ => (Ignored, Vec::new()),
+        }
+    }
+
+    /// 기록 화면의 키: 위아래로 기록을 옮겨 다니고, Enter로 붙일 할 일을 고르고, Delete로 지운다.
+    fn record_key(&mut self, a: KeyAction) -> (KeyOutcome, Vec<Event>) {
+        use KeyOutcome::*;
+        let cursor = self.record_cursor();
+        match a {
+            KeyAction::CursorUp | KeyAction::CursorDown | KeyAction::CursorFirst | KeyAction::CursorLast => {
+                let rows = self.record_rows();
+                if rows.is_empty() {
+                    self.record_cursor = None;
+                    return (Handled, Vec::new());
+                }
+                let n = rows.len();
+                let i = match (a, cursor.and_then(|id| rows.iter().position(|r| *r == id))) {
+                    (KeyAction::CursorFirst, _) => 0,
+                    (KeyAction::CursorLast, _) => n - 1,
+                    (_, None) => 0,
+                    (KeyAction::CursorDown, Some(i)) => (i + 1).min(n - 1),
+                    (_, Some(i)) => i.saturating_sub(1),
+                };
+                self.record_cursor = Some(rows[i]);
+                (Refocus, Vec::new())
+            }
+            KeyAction::Select => match cursor {
+                Some(id) => (Refocus, self.handle(Cmd::AssignOpen(id))),
+                None => (Ignored, Vec::new()),
+            },
+            KeyAction::DeleteTask => match cursor {
+                Some(id) => (Refocus, self.handle(Cmd::DeleteRecord(id))),
+                None => (Ignored, Vec::new()),
+            },
+            _ => (Ignored, Vec::new()),
+        }
+    }
+
+    /// 할 일 고르기 목록이 열려 있을 때: 위아래로 고르고 Enter로 붙이고 Esc로 닫는다. 그 밖의 키는 듣지 않는다.
+    fn assign_key(&mut self, a: KeyAction) -> (KeyOutcome, Vec<Event>) {
+        use KeyOutcome::*;
+        let Some(now) = self.assign.clone() else { return (Ignored, Vec::new()) };
+        let last = self.assign_choices(now.record).len().saturating_sub(1);
+        let to = match a {
+            KeyAction::CursorDown => (now.pick + 1).min(last),
+            KeyAction::CursorUp => now.pick.saturating_sub(1),
+            KeyAction::CursorFirst => 0,
+            KeyAction::CursorLast => last,
+            KeyAction::Select => return (Refocus, self.handle(Cmd::AssignChoose(now.pick))),
+            KeyAction::Escape => return (Refocus, self.handle(Cmd::AssignClose)),
+            _ => return (Handled, Vec::new()),
+        };
+        self.assign = Some(Assign { pick: to, ..now });
+        (Handled, Vec::new())
+    }
+
+    /// 설정 화면의 키: 위아래로 줄을 옮기고, 좌우(와 −, +)로 값을 바꾸고, Enter·Space로 켜고 끄거나 단추를 누른다.
+    /// 타이머 키(초기화, 모드)는 듣지 않는다: 가려진 타이머가 모르는 사이에 바뀌지 않게.
+    fn setting_key(&mut self, a: KeyAction) -> (KeyOutcome, Vec<Event>) {
+        use KeyOutcome::*;
+        match a {
+            KeyAction::CursorUp | KeyAction::CursorDown | KeyAction::CursorFirst | KeyAction::CursorLast => {
+                let rows = self.setting_rows();
+                let n = rows.len();
+                let i = match (a, rows.iter().position(|r| *r == self.setting().row)) {
+                    (KeyAction::CursorFirst, _) => 0,
+                    (KeyAction::CursorLast, _) => n - 1,
+                    (_, None) => 0,
+                    (KeyAction::CursorDown, Some(i)) => (i + 1).min(n - 1),
+                    (_, Some(i)) => i.saturating_sub(1),
+                };
+                if self.setting.row != rows[i] {
+                    self.setting.row = rows[i];
+                    self.setting.button = 0;
+                }
+                (Refocus, Vec::new())
+            }
+            KeyAction::AreaPrev | KeyAction::LengthDown => self.setting_adjust(-1),
+            KeyAction::AreaNext | KeyAction::LengthUp => self.setting_adjust(1),
+            KeyAction::Select | KeyAction::Toggle => self.setting_activate(),
+            _ => (Ignored, Vec::new()),
+        }
+    }
+
+    /// 커서 줄의 값을 한 칸 줄이거나(-1) 늘린다(+1). 켜고 끄는 줄은 끄기·켜기, 단추가 여럿인 줄은 단추 옮기기.
+    fn setting_adjust(&mut self, d: i64) -> (KeyOutcome, Vec<Event>) {
+        use KeyOutcome::*;
+        let now = self.setting();
+        self.setting = now;
+        let on = d > 0;
+        let step = |i: usize, n: usize| (i as i64 + d).clamp(0, n as i64 - 1) as usize;
+        let cmd = match now.row {
+            SettingRow::FocusLen => Cmd::SettingLength { mode: Mode::Focus, delta_min: d },
+            SettingRow::ShortLen => Cmd::SettingLength { mode: Mode::ShortBreak, delta_min: d },
+            SettingRow::LongLen => Cmd::SettingLength { mode: Mode::LongBreak, delta_min: d },
+            SettingRow::Interval => Cmd::SettingInterval(d),
+            SettingRow::AutoBreaks => Cmd::SettingAutoBreaks(on),
+            SettingRow::AutoFocus => Cmd::SettingAutoFocus(on),
+            SettingRow::Theme => {
+                let all = [ThemePref::System, ThemePref::Light, ThemePref::Dark];
+                let i = all.iter().position(|t| *t == self.prefs.theme).unwrap_or(0);
+                Cmd::SetTheme(all[step(i, all.len())])
+            }
+            SettingRow::Lang => Cmd::LangBy(d as i32),
+            SettingRow::Vim => Cmd::SetVim(on),
+            SettingRow::CloseQuits => Cmd::SetCloseAction(if on { CloseAction::Quit } else { CloseAction::Tray }),
+            SettingRow::Float if self.float_visible() == on => return (Handled, Vec::new()),
+            SettingRow::Float => Cmd::ToggleFloat,
+            SettingRow::FloatAuto => Cmd::SetFloatAuto(on),
+            SettingRow::Autostart => Cmd::SetAutostart(on),
+            SettingRow::Discord => Cmd::SetDiscord(on),
+            SettingRow::SoundOn => Cmd::SetSoundOn(on),
+            SettingRow::Volume => Cmd::Volume(d),
+            SettingRow::FocusVoice => Cmd::VoiceBy { cue: SoundCue::FocusDone, delta: d as i32 },
+            SettingRow::BreakVoice => Cmd::VoiceBy { cue: SoundCue::BreakDone, delta: d as i32 },
+            SettingRow::Click => Cmd::SetClickOn(on),
+            SettingRow::UpdateCheck => Cmd::SetUpdateCheck(on),
+            SettingRow::ColorTarget => {
+                let i = Target::ALL.iter().position(|t| *t == now.color_target).unwrap_or(0);
+                Cmd::ColorTarget(Target::ALL[step(i, Target::ALL.len())])
+            }
+            SettingRow::ColorPreset => {
+                self.setting.preset = step(now.preset.min(crate::colors::PRESETS.len() - 1), crate::colors::PRESETS.len());
+                return (Handled, Vec::new());
+            }
+            SettingRow::UpdateFound | SettingRow::ColorValue => {
+                self.setting.button = step(now.button, now.row.buttons());
+                return (Handled, Vec::new());
+            }
+            SettingRow::ColorReset | SettingRow::UpdateNow | SettingRow::About => return (Handled, Vec::new()),
+        };
+        (Handled, self.handle(cmd))
+    }
+
+    /// 커서 줄을 누른다: 켜고 끄기, 들어 보기, 견본 색 쓰기, 단추.
+    fn setting_activate(&mut self) -> (KeyOutcome, Vec<Event>) {
+        use KeyOutcome::*;
+        let now = self.setting();
+        self.setting = now;
+        let s = self.svc.settings().clone();
+        let cmd = match now.row {
+            SettingRow::AutoBreaks => Cmd::SettingAutoBreaks(!s.auto_start_breaks),
+            SettingRow::AutoFocus => Cmd::SettingAutoFocus(!s.auto_start_focus),
+            SettingRow::Vim => Cmd::SetVim(!self.prefs.vim),
+            SettingRow::CloseQuits => Cmd::SetCloseAction(if self.prefs.close == CloseAction::Quit { CloseAction::Tray } else { CloseAction::Quit }),
+            SettingRow::Float => Cmd::ToggleFloat,
+            SettingRow::FloatAuto => Cmd::SetFloatAuto(!self.prefs.float_auto),
+            SettingRow::Autostart => Cmd::SetAutostart(!self.autostart.as_ref().is_some_and(|a| a.is_enabled())),
+            SettingRow::Discord => Cmd::SetDiscord(!self.prefs.discord_on),
+            SettingRow::SoundOn => Cmd::SetSoundOn(!self.prefs.sound_on),
+            SettingRow::Click => Cmd::SetClickOn(!self.prefs.click_on),
+            SettingRow::UpdateCheck => Cmd::SetUpdateCheck(!self.prefs.update_on),
+            SettingRow::FocusVoice => Cmd::PreviewSound(SoundCue::FocusDone),
+            SettingRow::BreakVoice => Cmd::PreviewSound(SoundCue::BreakDone),
+            SettingRow::ColorPreset => match crate::colors::PRESETS.get(now.preset) {
+                Some((_, c)) => Cmd::SetColor { target: now.color_target, color: Some(*c) },
+                None => return (Handled, Vec::new()),
+            },
+            SettingRow::ColorValue if now.button == 0 => return (FocusColor, Vec::new()),
+            SettingRow::ColorValue => Cmd::SetColor { target: now.color_target, color: None },
+            SettingRow::ColorReset => Cmd::ResetColors,
+            SettingRow::UpdateFound if now.button == 0 => return (OpenRelease, Vec::new()),
+            SettingRow::UpdateFound => Cmd::SkipUpdate,
+            SettingRow::UpdateNow => Cmd::CheckUpdate,
+            SettingRow::About => return (Refocus, self.handle(Cmd::Page(Page::About))),
+            // 숫자·목록 줄은 좌우로 바꾼다
+            SettingRow::FocusLen
+            | SettingRow::ShortLen
+            | SettingRow::LongLen
+            | SettingRow::Interval
+            | SettingRow::Theme
+            | SettingRow::Lang
+            | SettingRow::Volume
+            | SettingRow::ColorTarget => return (Handled, Vec::new()),
+        };
+        (Handled, self.handle(cmd))
     }
 
     fn update_settings(&mut self, s: Settings, events: &mut Vec<Event>) -> Result<(), String> {
@@ -1422,6 +1996,7 @@ impl<C: Clock + Clone> Controller<C> {
                         .and_then(|id| all.iter().find(|t| t.id == id))
                         .map(|t| t.title.clone())
                         .unwrap_or_else(|| text::unassigned().to_string()),
+                    cursor: self.record_cursor == Some(r.id),
                 })
                 .collect()
         } else {
@@ -1430,6 +2005,28 @@ impl<C: Clock + Clone> Controller<C> {
         // 할당할 수 있는 할 일: 완료 안 한 것 먼저, 완료한 것은 뒤에(지난 작업을 사후 할당할 수 있게).
         let mut choices: Vec<Choice> = open.iter().map(|t| Choice { task_id: t.id, title: t.title.clone() }).collect();
         choices.extend(all.iter().filter(|t| t.done).map(|t| Choice { task_id: t.id, title: text::done_choice(&t.title) }));
+
+        // 고르던 기록이 목록에서 빠졌으면(다른 곳에서 지움 등) 고르기도 거둔다.
+        if self.assign.as_ref().is_some_and(|a| !records.iter().any(|r| r.id == a.record)) {
+            self.assign = None;
+        }
+        let assign = self.assign.as_ref().and_then(|a| {
+            let r = records.iter().find(|r| r.id == a.record)?;
+            let rows = self
+                .assign_choices(a.record)
+                .iter()
+                .enumerate()
+                .map(|(i, c)| AssignRow {
+                    title: match c {
+                        Some(id) => choices.iter().find(|x| x.task_id == *id).map(|x| x.title.clone()).unwrap_or_default(),
+                        None => text::unassign().to_string(),
+                    },
+                    picked: i == a.pick,
+                    unassign: c.is_none(),
+                })
+                .collect();
+            Some(AssignView { record: a.record, title: format!("{} · {}", r.when, r.length), rows })
+        });
 
         let editing = self.edit.as_ref().and_then(|e| all.iter().find(|t| t.id == e.id).map(|t| (e.id, t.title.clone(), e.estimate)));
         let default_len = settings.length(snap.mode);
@@ -1458,7 +2055,11 @@ impl<C: Clock + Clone> Controller<C> {
             unassigned_only: self.unassigned_only,
             unassigned_count,
             choices,
+            assign,
+            done_toggle_cursor: cursor == Some(DONE_TOGGLE),
+            setting: (self.page == Page::Settings).then(|| self.setting()),
             confirm: self.confirm.as_ref().map(|_| text::confirm_discard_focus().to_string()),
+            confirm_discard: self.confirm.as_ref().is_some_and(|c| c.discard),
             undo: self.undo.as_ref().map(|u| match &u.kind {
                 UndoKind::Task { title, .. } => text::undo_task(title),
                 UndoKind::Record { .. } => text::undo_record().into(),

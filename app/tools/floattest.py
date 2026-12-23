@@ -193,9 +193,9 @@ def main():
         # 모드 색
         page = s["colors"]["page"]
         s = r.key("Space", wait=0.2)
-        s = r.key("l", wait=0.2)  # 진행 중 집중이라 묻는다
+        s = r.key("2", wait=0.2)  # 진행 중 집중이라 묻는다
         for _ in range(30):
-            if s["focus"] == "버리기":
+            if s["focus"].startswith("버리기"):
                 break
             s = r.key("Tab", wait=0.05)
         s = r.key("Enter", wait=0.6)
@@ -381,8 +381,8 @@ def main():
             left = winreg.QueryInfoKey(k)[1]
         check("끄면 지워짐", s["autostart"] is False and left == 0, left)
         page0 = s["colors"]["page"]
-        tab_to("색 견본: 파랑")
-        s = r.key("Enter")
+        tab_to("색 견본")          # 견본 줄: 좌우로 고르고 Enter(파랑은 셋째)
+        s = r.key("→", "→", "Enter")
         check("색 견본 → 집중 배경이 바로 바뀜", s["colors"]["page"] == "#2f5f96" and s["colors"]["custom"][0] == "#2f5f96", s["colors"])
         tab_to("입력 칸: 집중 색 값")
         for _ in range(7):

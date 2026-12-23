@@ -26,7 +26,7 @@ SHOTS = {
     "tasks": (DEMO, (), None),
     "running": (DEMO, ("j", "Enter", "Space"), None),
     "confirm": (DEMO, ("Space", "r"), None),
-    "short": (DEMO, ("l",), None),
+    "short": (DEMO, ("2",), None),
     "discard-dark": (["--demo", "--theme", "dark"], ("Space", "r"), None),
     "undo": (DEMO, ("j", "d", "d"), None),
     "edit": (DEMO, ("j", "i"), None),

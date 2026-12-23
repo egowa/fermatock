@@ -109,15 +109,15 @@ def main():
         sx = W / 400  # 화면 배율(그림 px / 논리 px)
         px = (int(6 * sx), int(H * 0.995) - int(4 * sx))  # 창 바탕(아래 왼쪽 구석)
 
-        # 1) 모드 바꾸기(l): 바탕색이 0.2초 동안 섞이며 바뀐다
-        fr = burst(r, ["l"], secs=0.5, step=0.02)
+        # 1) 모드 바꾸기(2: 짧은 휴식): 바탕색이 0.2초 동안 섞이며 바뀐다
+        fr = burst(r, ["2"], secs=0.5, step=0.02)
         cols = [im.getpixel(px) for _, im in fr]
         a, b = cols[0], cols[-1]
         mid = [c for c in cols if c != a and c != b]
         strip(fr, out / "motion-mode.png", pick=6)
         check("모드 바꾸기: 바탕색이 중간색을 거쳐 바뀜(0.2초)", a != b and len(mid) >= 2, f"{a} → {b}, 중간 {len(mid)}장 / {len(fr)}장")
         time.sleep(0.3)
-        kt.post_key(r.hwnd, "h")
+        kt.post_key(r.hwnd, "1")
         time.sleep(0.6)
 
         # 2) Space: 시작 단추가 잠깐 눌린 모양(0.11초) 뒤 돌아옴

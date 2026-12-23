@@ -207,11 +207,11 @@ def main():
     shot(a, "update-dot")
     a.settings()
     shot(a, "update-found")
-    a.press("릴리스 페이지 열기")
+    a.press("새 버전")              # 알림 줄: 단추 둘(릴리스 페이지 열기, 이 버전 건너뛰기). Enter는 고른 단추
     url = a.opened.read_text() if a.opened.exists() else ""
     check("여는 주소는 정한 저장소의 그 버전", url == f"https://github.com/{REPO}/releases/tag/v{NEW}", url)
-    s = a.press("이 버전 건너뛰기")
-    check("건너뛰면 사라지고 포커스도 남지 않음", s["update"]["found"] == "" and not s["focus"].startswith("이 버전"), [s["update"], s["focus"]])
+    s = a.key("→", "Enter", wait=0.3)   # → : 건너뛰기 단추로
+    check("건너뛰면 사라지고 포커스도 남지 않음", s["update"]["found"] == "" and not s["focus"].startswith("새 버전"), [s["update"], s["focus"]])
     a.quit()
     a.setting("update.checked_at", "0")  # 하루가 지난 것처럼
     a = App(exe, f.url, a.data, extra=("--theme", "light"))

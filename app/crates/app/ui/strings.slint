@@ -147,6 +147,15 @@ export global Str {
     out property <string> discard: t("버리기", "Discard");
     out property <string> keep-going: t("계속하기", "Keep going");
     out property <string> selected: t(", 선택됨", ", selected");
+    // 키보드만으로 쓰기: 기록을 붙일 할 일 고르기, 화면마다 한 줄 키 안내, 설정 줄의 값(화면 낭독기가 읽는다)
+    out property <string> assign-pick: t("붙일 할 일 고르기", "Choose a task");
+    out property <string> assign-note: t("↑↓ 고르기 · Enter 붙이기 · Esc 닫기", "↑↓ select · Enter assign · Esc close");
+    out property <string> records-keys: t("↑↓ 고르기 · Enter 붙이기", "↑↓ select · Enter assign");
+    out property <string> settings-keys: t("↑↓ 항목 · ←→ 값 바꾸기 · Enter 누르기 · Esc 돌아가기", "↑↓ move · ←→ change · Enter press · Esc back");
+    out property <string> on: t("켜짐", "On");
+    out property <string> off: t("꺼짐", "Off");
+    out property <string> color-which: t("색을 바꿀 곳", "Color to change");
+    out property <string> color-presets: t("색 견본", "Color swatches");
 
     public pure function time-left(time: string) -> string { return f("남은 시간 {0}", "Time left {0}", time, ""); }
     public pure function cycle(count: int, interval: int) -> string { return f("순환 {0} / {1}", "Cycle {0} / {1}", count, interval) + ", " + cycle-hint; }

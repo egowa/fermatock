@@ -15,12 +15,13 @@ os.environ.pop("TAKT_LANG", None)  # 실제처럼 시스템 언어로 시작한�
 
 
 # 집중, 다음 언어 단추
+# 언어마다: 화면에 나오는 말, 설정의 언어 줄 이름(키보드 포커스가 서는 자리)
 WORDS = {
-    "ko": ("집중", "언어: 다음 언어"),
-    "en": ("ocus", "Language: next language"),
-    "ja": ("集中", "言語: 次の言語"),
-    "zh-CN": ("专注", "语言: 下一种语言"),
-    "zh-TW": ("專注", "語言: 下一個語言"),
+    "ko": ("집중", "언어, "),
+    "en": ("ocus", "Language, "),
+    "ja": ("集中", "言語, "),
+    "zh-CN": ("专注", "语言, "),
+    "zh-TW": ("專注", "語言, "),
 }
 
 
@@ -68,7 +69,7 @@ def main():
             r.key(",", wait=0.6)
             tab_to(r, WORDS[now][1])
             now = sys_lang if to == "system" else to
-            s = r.key("Enter", wait=0.5)
+            s = r.key("→", wait=0.5)   # 언어 줄에서 → : 다음 언어
             check(f"{to}: 트레이·안내·제목", all(WORDS[now][0] in s[k] for k in ("tray_tip", "notice", "title")), s["notice"])
             grab(r.hwnd).save(Path(out) / f"switched-{to}.png")
             s = r.key("Esc", wait=0.6)

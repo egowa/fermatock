@@ -228,6 +228,11 @@ pub fn unassigned() -> &'static str {
     pick("미할당", "Unassigned")
 }
 
+/// 기록을 붙일 할 일 목록의 맨 끝 줄(이미 붙어 있는 기록).
+pub fn unassign() -> &'static str {
+    pick("할당 해제", "Unassign")
+}
+
 /// 기록을 붙일 할 일 목록에서 완료한 할 일.
 pub fn done_choice(title: &str) -> String {
     tr!("{} (완료)", "{} (done)", title)

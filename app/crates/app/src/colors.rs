@@ -23,8 +23,9 @@ const ON_ACCENT_DARK: Rgb = Rgb(0x15, 0x18, 0x1b);
 pub const MIN_CONTRAST: f64 = 4.5;
 
 /// 고를 수 있는 색 하나.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Target {
+    #[default]
     Focus,
     ShortBreak,
     LongBreak,

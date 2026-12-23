@@ -48,10 +48,16 @@ Get-FileHash "$HOME\Downloads\Fermatock-Setup-*.exe"
 |---|---|---|
 | 開始・一時停止・再開 | <kbd>Space</kbd> | <kbd>Space</kbd> |
 | リセット | <kbd>Ctrl</kbd>+<kbd>R</kbd> | <kbd>r</kbd> |
+| モード: 集中 / 短い休憩 / 長い休憩 | <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> | <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> |
+| エリアの移動: タスク・未割り当て・すべての記録 | <kbd>←</kbd> / <kbd>→</kbd> | <kbd>h</kbd> / <kbd>l</kbd> |
+| 項目の移動 | <kbd>↑</kbd> / <kbd>↓</kbd> | <kbd>k</kbd> / <kbd>j</kbd> |
+| 選んだ項目を実行・開く | <kbd>Enter</kbd> | <kbd>Enter</kbd> |
 | タスクを追加 | <kbd>Ctrl</kbd>+<kbd>N</kbd> | <kbd>o</kbd> |
 | フローティングタイマーの切り替え | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | <kbd>f</kbd> |
 | コマンド入力（`:timer 5` など） | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> | <kbd>:</kbd> |
 | すべてのキーを見る | <kbd>F1</kbd> | <kbd>?</kbd> |
+
+すべての画面をマウスなしで使えます。左右キーでエリアを、上下キーで項目を移動します。記録画面で <kbd>Enter</kbd> を押すと、その記録を割り当てるタスクを選べます。設定では上下キーで項目を移動し、左右キーで値を変えます。確認の質問には、左右キーか <kbd>Tab</kbd> でボタンを選んで <kbd>Enter</kbd> を押すか、<kbd>Y</kbd>（破棄する）、<kbd>N</kbd>・<kbd>Esc</kbd>（続ける）で答えます。
 
 Vimキーは既定でオフです。設定でオンにできます。標準キーはいつでも使えます。
 

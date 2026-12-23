@@ -48,10 +48,16 @@ Get-FileHash "$HOME\Downloads\Fermatock-Setup-*.exe"
 |---|---|---|
 | Start, pause, resume | <kbd>Space</kbd> | <kbd>Space</kbd> |
 | Reset | <kbd>Ctrl</kbd>+<kbd>R</kbd> | <kbd>r</kbd> |
+| Mode: focus / short break / long break | <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> | <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> |
+| Switch area: tasks, unassigned, all history | <kbd>←</kbd> / <kbd>→</kbd> | <kbd>h</kbd> / <kbd>l</kbd> |
+| Move between items | <kbd>↑</kbd> / <kbd>↓</kbd> | <kbd>k</kbd> / <kbd>j</kbd> |
+| Use or open the item | <kbd>Enter</kbd> | <kbd>Enter</kbd> |
 | Add a task | <kbd>Ctrl</kbd>+<kbd>N</kbd> | <kbd>o</kbd> |
 | Floating timer on or off | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | <kbd>f</kbd> |
 | Commands, such as `:timer 5` | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> | <kbd>:</kbd> |
 | Show all shortcuts | <kbd>F1</kbd> | <kbd>?</kbd> |
+
+Every screen works without a mouse. Left and right switch areas, and up and down move between items. In History, <kbd>Enter</kbd> lets you choose a task for the record. In Settings, up and down move between settings, and left and right change the value. To answer a confirmation, pick a button with left, right, or <kbd>Tab</kbd> and press <kbd>Enter</kbd>, or press <kbd>Y</kbd> to discard and <kbd>N</kbd> or <kbd>Esc</kbd> to keep going.
 
 The Vim keys are off by default. You can turn them on in Settings. The standard keys always work.
 
