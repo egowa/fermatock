@@ -1,0 +1,6 @@
+# Everyone, including CI, builds with the same Rust version, so that a new compiler or a new clippy lint cannot break a
+# build whose code did not change. To upgrade, change the version here.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy"]

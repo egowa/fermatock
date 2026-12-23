@@ -1,63 +1,67 @@
 name: Windows
 
-# 비공개 저장소의 무료 실행 시간을 아끼려고 문서만 바뀐 때는 돌지 않는다.
+# Builds and tests every push and pull request that changes more than documents.
 on:
   push:
+    branches: [main]
     paths-ignore:
       - "**/*.md"
       - "docs/**"
       - "LICENSE"
+      - ".github/ISSUE_TEMPLATE/**"
+  pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "LICENSE"
+      - ".github/ISSUE_TEMPLATE/**"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# 같은 가지에 새로 올리면 앞선 실행은 볼 필요가 없다.
+# A newer run on the same branch or pull request replaces the one in progress.
 concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: true
 
 env:
-  # 새 clippy 규칙 때문에 코드가 그대로인데 실패하는 일을 막는다. 올릴 때는 여기만 고친다.
-  RUST_VERSION: "1.100.1"
   CARGO_TERM_COLOR: always
-  # 캐시를 작게 한다. CI에서는 증분 빌드와 디버그 정보를 쓰지 않는다.
+  # Keep the cache small: no incremental builds and no debug info in CI.
   CARGO_INCREMENTAL: "0"
   CARGO_PROFILE_DEV_DEBUG: "0"
 
 jobs:
   build:
-    name: 빌드와 테스트
+    name: Build and test
     runs-on: windows-2025
-    # 캐시가 없는 첫 실행이 약 24분 걸린다. 멈춘 실행이 무료 시간을 다 쓰지 않게 끊는다.
+    # A first run without a cache takes about 24 minutes. The limit stops a hung run.
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Rust 준비
-        run: |
-          rustup toolchain install $env:RUST_VERSION --profile minimal --component clippy
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          rustup default $env:RUST_VERSION
+      # The version and components come from rust-toolchain.toml.
+      - name: Install Rust
+        run: rustup show active-toolchain || rustup toolchain install
 
-      - name: 캐시
+      - name: Cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             target
-          key: windows-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml') }}
+          key: windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', '.cargo/config.toml') }}
 
-      - name: clippy
+      - name: Clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
-      - name: 테스트
+      - name: Test
         run: cargo test --locked --workspace
 
-      - name: 배포용 빌드와 경로 검사
+      - name: Release build and path check
         env:
-          PYTHONUTF8: "1" # 한글 출력
+          PYTHONUTF8: "1"
         run: python tools/release.py
