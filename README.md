@@ -16,7 +16,8 @@ The tasks in these pictures are made up.
 - **Tasks are optional.** Click a task to record a session under it, or start without one and assign it later in History.
 - **Only finished sessions count.** A session you reset isn't recorded.
 - **Sleep doesn't count.** If your PC sleeps or shuts down, the session is paused where it was.
-- **Stays out of the way.** The timer keeps running in the tray after you close the window. A small floating timer can stay on top of other windows.
+- **Stays out of the way.** The timer keeps running in the tray after you close the window. A small floating timer can stay on top of other windows. Right-click it to start or pause.
+- **Quiet while you focus, if you want it.** The app can turn on Windows do not disturb while a focus session runs and turn it off again when the session stops. This is experimental and off by default.
 - **Works from the keyboard,** with standard keys. You can also turn on Vim-style keys.
 - **Light and dark themes,** and your own color for each mode.
 - **Discord status, if you want it.** Turn it on in Settings to show people on Discord that you're focusing or on a break, and the time left. It's off by default.
@@ -60,6 +61,8 @@ Get-FileHash "$HOME\Downloads\Fermatock-Setup-*.exe"
 Every screen works without a mouse. Left and right switch areas, and up and down move between items. In History, <kbd>Enter</kbd> lets you choose a task for the record. In Settings, up and down move between settings, and left and right change the value. To answer a confirmation, pick a button with left, right, or <kbd>Tab</kbd> and press <kbd>Enter</kbd>, or press <kbd>Y</kbd> to discard and <kbd>N</kbd> or <kbd>Esc</kbd> to keep going.
 
 The Vim keys are off by default. You can turn them on in Settings. The standard keys always work.
+
+You can also turn on one shortcut that starts and pauses the timer from any program. It is off by default. The first choice is <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd>, and you can change it in Settings.
 
 ## Your data
 

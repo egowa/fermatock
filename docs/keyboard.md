@@ -132,13 +132,15 @@ What left, right and `Enter` do on each setting:
 | **Color to change** | Focus, Short break, Long break, Accent | |
 | **Color swatches** | Move between swatches | Use that color |
 | **Color code** | The color code field, the **Default** button | Enter the color code field / reset this color only |
+| **Shortcut** (shown while **Start or pause from any program** is on) | | Choose a new combination |
 | **Reset all colors**, **Check now**, **About Fermatock** | | Press |
 | Update notice (shown when there is a new version) | **Open release page**, **Skip this version** | Press the highlighted button |
 
 - Each setting is one `Tab` stop (P-101). A number setting does not have separate stops for its − and + buttons, which keeps the way through Settings with `Tab` short.
 - A changed value is saved at once. There is no Save button.
 - In the color code field, `Enter` applies the color and `Esc` leaves the field. After leaving, the cursor is on that setting.
-- Settings that the running app cannot act on (**Start when I sign in to Windows**, **Show timer status on Discord**, the update check; for example when the app is started with `--data` for a test) are not shown, and the cursor does not stop there.
+- While a new combination is being chosen, every other key is ignored and `Esc` stops choosing. Moving to another setting or another window stops it as well.
+- Settings that the running app cannot act on (**Do not disturb while focusing**, **Start when I sign in to Windows**, **Show timer status on Discord**, the update check; for example when the app is started with `--data` for a test) are not shown, and the cursor does not stop there.
 - When Settings is opened again, the cursor is on the setting it was on before.
 
 ### Keyboard shortcuts and About
@@ -157,7 +159,15 @@ The Keyboard shortcuts list is longer than one screen, so it scrolls (P-103). It
 
 ### Floating timer
 
-The floating timer is a window that never takes keyboard focus. It is turned on and off from the main window with `Ctrl+Shift+F` (`f`), with **Show the floating timer** in Settings, or from the tray menu.
+The floating timer is a window that never takes keyboard focus. It is turned on and off from the main window with `Ctrl+Shift+F` (`f`), with **Show the floating timer** in Settings, or from the tray menu. A right-click on it opens a menu with **Start** / **Pause** / **Resume**, **Open window** and **Hide floating timer**. While that menu is open the arrow keys, `Enter` and `Esc` work in it; when it closes, the keyboard returns to the program that had it.
+
+### In every program
+
+| Action | Keys |
+|---|---|
+| Start, pause, resume | `Ctrl+Alt+Shift+Space`, or the combination chosen in Settings |
+
+This key is off until **Start or pause from any program** is turned on in Settings (D-30). A combination has at least two of `Ctrl`, `Alt` and `Shift` and one letter, digit, `F1` to `F11` or `Space` (P-108). It is taken away from every other program while Fermatock runs. On keyboard layouts with an `AltGr` key, `Ctrl+Alt` is the same as `AltGr`, so a combination of `Ctrl+Alt` and a letter can block a character there.
 
 ### Places the arrow keys do not reach
 
@@ -185,6 +195,7 @@ These are reached with `Tab` and pressed with `Space` or `Enter`. Most of them a
 | `crates/app/tests/keyboard_only.rs` | Without a window: the area keys and mode keys, assigning unassigned records (standard keys, Vim keys, empty lists), the confirmation prompt, every setting, that only the settings the running app can act on are shown, the **Show completed tasks** button, scrolling the long screens |
 | `crates/app/tests/keyboard.rs` | That the key table has no conflicts, the rows of the Keyboard shortcuts screen, and complete flows with the standard keys and with the Vim keys, including keys with `Ctrl`, `Alt` and `Shift` |
 | `tools/test_keyboard.py` | Sends only key messages to the real app and finishes a job on every screen. It checks that keyboard focus really moves to the cursor row, that numbers and letters typed in a text field are entered as text, and that `Tab` does not leave a confirmation prompt. Key messages posted to a window cannot carry `Ctrl`, `Alt` or `Shift`, so key combinations are left to `keyboard.rs` |
+| `crates/platform/tests/hotkey.rs`, `tools/test_dnd_key_menu.py` | The key for every program: registering, changing, removing it, a combination that another program has, starting and pausing with the window hidden, choosing a combination. The message Windows sends is posted to the app; no key is pressed |
 | `tools/shots_keys.py` | Takes pictures showing that the cursor and keyboard focus are visible in the light and dark themes and on the three mode colors |
 
 Run a tool through `tools/hidden.py` to keep the app window off your screen.
@@ -192,6 +203,7 @@ Run a tool through `tools/hidden.py` to keep the app window off your screen.
 ## Not verified
 
 - Pressing a real keyboard by hand. The tests send key messages to the app window.
+- The key for every program, pressed on a real keyboard while another program, a full-screen game or a program run as administrator is in front.
 - That a screen reader reads the names of the cursor rows (records, settings, entries in the task list for a record) aloud. Names and roles were checked only with `tools/test_accessibility.py`.
 - `Y` and `N` while a Korean input method is on. The table that maps Hangul letters (jamo) to key positions (P-48) is covered by the test that runs without a window.
 - `1` `2` `3` on the numeric keypad.

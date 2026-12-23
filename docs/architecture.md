@@ -37,7 +37,7 @@ All crates are named `takt-*`. Takt was the app's earlier name, and it remains i
 |---|---|
 | `crates/core` | The pure rules: timer state machine, cycle counter, completion. Also the interface languages (`lang.rs`, translation tables in `lang/`) and the app name. No dependencies, and no access to files, clocks or windows. |
 | `crates/store` | SQLite storage: schema and migrations, the completion transaction, checkpoints, daily backups, quarantine of a damaged file. |
-| `crates/platform` | Windows integration, calling Win32 directly: system language, clock, sleep and shutdown notifications, dates and local time, data folder, single instance, sound synthesis and playback, system theme and title bar color, floating window (`floating.rs`), autostart (`autostart.rs`), Discord status (`discord.rs`), the HTTPS request for the update check (`https.rs`). |
+| `crates/platform` | Windows integration, calling Win32 directly: system language, clock, sleep and shutdown notifications, dates and local time, data folder, single instance, sound synthesis and playback, system theme and title bar color, floating window (`floating.rs`), its menu (`menu.rs`), Do not disturb (`dnd.rs`), the key for every program (`hotkey.rs`), autostart (`autostart.rs`), Discord status (`discord.rs`), the HTTPS request for the update check (`https.rs`). |
 | `crates/service` | The timer service: core rules plus the store. The only entry point the interface uses. |
 | `crates/app` | The executable `fermatock.exe`: the Slint interface (`ui/`; colors and animation lengths in `ui/theme.slint`) and the tray. Behavior that does not depend on the interface is in `src/controller.rs`, and is tested without Slint. Other modules: key table `keymap.rs`, interface settings `prefs.rs`, floating timer position `float.rs`, commands `command.rs`, colors `colors.rs`, painting the mode color on the window and the title bar together `fade.rs` and `paint.rs`, Discord content `presence.rs`, update notice `update.rs`, carrying over data from the old name `import.rs`. |
 | `crates/cli` | `takt-cli`, a command-line runner for development. It drives the timer without the interface, checks the rules end to end with real processes (`takt-cli check`), and writes the sounds as WAV files (`takt-cli sounds --out <folder>`). |
@@ -138,6 +138,7 @@ Environment variables for tests:
 | `TAKT_LANG` | The same as `--lang`. The test tools start the app in Korean. |
 | `TAKT_AUTOSTART_KEY=<path under HKCU>` | Write the autostart entry to this registry key and not to the real `Run` key. |
 | `TAKT_DISCORD_PIPE`, `TAKT_DISCORD_APP_ID` | Talk to a fake Discord ([discord-presence.md](discord-presence.md)). |
+| `TAKT_DND=<file>` | This text file stands in for Windows' Do not disturb. `TAKT_DND=windows` changes the real one. Without it, a run with `--data` does not have the setting ([do-not-disturb.md](do-not-disturb.md)). |
 | `TAKT_UPDATE_URL` and other `TAKT_UPDATE_*` | Ask a fake server for the latest version. Only in builds with the `update-test` feature, which must never be released ([update-notice.md](update-notice.md)). |
 
 ## Build configuration

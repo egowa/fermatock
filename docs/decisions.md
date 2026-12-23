@@ -2,7 +2,7 @@
 
 This is the list of what was decided for Fermatock and why. `D-xx` decisions are about the product's direction and its major behavior; `P-xx` decisions are implementation details. Code comments and the other documents cite these numbers, so the numbers do not change. A decision that was later replaced stays in the list and names the decision that replaced it.
 
-The rules and the details behind the decisions are in [behavior.md](behavior.md) (behavior rules), [design.md](design.md) (visual design), [keyboard.md](keyboard.md) (using the app with the keyboard only), [translating.md](translating.md) (interface languages and the app name), [discord-presence.md](discord-presence.md) (Discord status), [update-notice.md](update-notice.md) (update notice), [rename.md](rename.md) (the rename and carrying over data) and [architecture.md](architecture.md) (code structure and measurements).
+The rules and the details behind the decisions are in [behavior.md](behavior.md) (behavior rules), [design.md](design.md) (visual design), [keyboard.md](keyboard.md) (using the app with the keyboard only), [translating.md](translating.md) (interface languages and the app name), [do-not-disturb.md](do-not-disturb.md) (Do not disturb during a focus session), [discord-presence.md](discord-presence.md) (Discord status), [update-notice.md](update-notice.md) (update notice), [rename.md](rename.md) (the rename and carrying over data) and [architecture.md](architecture.md) (code structure and measurements).
 
 ## Product and behavior
 
@@ -74,6 +74,15 @@ Details: [update-notice.md](update-notice.md). The rename (D-27) is described in
 | D-26 | Update notice | **Once a day the app asks GitHub for the version number only, and it only notifies. The user downloads and installs. On by default**; when it is off there is no connection at all. This is the only place where the app uses the network | Once the app is public, there has to be a way to learn that a fixed version is out. Asking for the number alone sends nothing, and because the app never replaces its own files, there is no risk that an unsigned app runs the wrong file | Automatic update (needs signing and rollback; could be widened later into an update that the user starts with a click) / No notice |
 | D-27 | App name | **Fermatock**. It is written this way in every language, and the data folder and the repository are renamed with it. Existing records are copied on the first start and carried over | Takt is already the name of an app that does the same job and of a registered software trademark. Before the public release is the easiest time to change it | Keep Takt / Keep Takt only as the folder name |
 | D-28 | License | **MIT**, with the copyright notice `Copyright (c) 2026 egowa` | It is short and widely used, and it does not conflict with Slint's royalty-free license | Apache-2.0 (a long text, and little difference for a personal app) / GPL-3.0 (Slint would have to be used under its GPL terms instead) |
+
+## Focusing without interruptions
+
+Details: [do-not-disturb.md](do-not-disturb.md) and [keyboard.md](keyboard.md).
+
+| No. | Topic | Decision | Reason | Rejected alternatives |
+|---|---|---|---|---|
+| D-29 | Do not disturb during a focus session | **Included as an experimental setting, off by default**. On only while a focus session runs, and put back afterwards. The app uses the undocumented Windows object that the notification settings use themselves | Turning it on by hand before every session is the kind of extra step this app tries to remove, and Windows has no public way to do it for the user. It is off by default because it changes something outside the app and may stop working after a Windows update | Only a button that opens the Windows settings (the step stays with the user) / Windows' own focus sessions (a second timer) / Writing the registry values (undocumented as well, and needs the notification service restarted) |
+| D-30 | A key that works in every program | **One combination, for start and pause only, off by default** | Starting and pausing are what is needed while another program is in front. Every further key is taken away from all other programs | On by default (it could take a key the user needs elsewhere) / Keys for reset and for switching modes (easy to press by accident, and both can discard a session) |
 
 ## Implementation details
 
@@ -183,6 +192,13 @@ Details: [update-notice.md](update-notice.md). The rename (D-27) is described in
 | P-102 | While Settings, the About screen or the keyboard shortcuts screen covers the timer, the Reset key and the mode keys are not handled | [keyboard.md](keyboard.md) |  |
 | P-103 | The "Show completed tasks" button is one cursor position in the task list. The keyboard shortcuts screen and the About screen are scrolled with the up/down keys | [keyboard.md](keyboard.md) |  |
 | P-104 | The test probe has `keys` (the History cursor, the list for choosing a task, the Settings cursor, the button selected in the prompt). For every screen, "it can be finished without the mouse" is recorded in `keyboard_only.rs` and `tools/test_keyboard.py` | [keyboard.md](keyboard.md) |  |
+| P-105 | Before turning Do not disturb on, the app writes a marker file with the profile to go back to, and deletes it afterwards. A marker found at startup means the last run died, and the profile is put back. It is a file and not a database value, so restoring a backup cannot bring back an old marker | [do-not-disturb.md](do-not-disturb.md) |  |
+| P-106 | If Do not disturb was already on, the app changes nothing. If the user changes it during a session, it stays that way and the app leaves it alone for the rest of that session | [do-not-disturb.md](do-not-disturb.md) |  |
+| P-107 | The key for every program is `Ctrl+Alt+Shift+Space` at first. Space is the start key in the window too, and Windows and common programs leave the combination of all three modifiers with Space free. `Ctrl+Alt+Space` is used by several launchers and assistants, `Ctrl+Shift+Space` by code editors and Excel, `Alt+Space` by the window menu | [keyboard.md](keyboard.md) |  |
+| P-108 | A combination needs at least two of Ctrl, Alt and Shift, so that common keys such as Ctrl+C cannot be taken away. No Windows key (Windows keeps those) and no F12 (reserved for debuggers). It is chosen by pressing it, and the letter is the one of the current keyboard layout | [keyboard.md](keyboard.md) |  |
+| P-109 | The floating timer opens a menu on a right-click: start or pause, open window, hide. A single left click stays without effect. It is a normal Windows menu on a thread of its own, because the menu blocks its thread until it closes and the timer must go on | [behavior.md](behavior.md) |  |
+| P-110 | Place in Settings: Do not disturb is at the end of **Timer**, because it follows focus sessions like the automatic start above it. The key for every program is in **Window and keys** right below the Vim keys, and its combination is shown only while the key is on. No new section, since each would hold one row |  |  |
+| P-111 | A run with `--data` has no Do not disturb setting unless `TAKT_DND` names a stand-in file, so that tests do not change the user's Windows | [do-not-disturb.md](do-not-disturb.md) |  |
 
 ## Open items
 

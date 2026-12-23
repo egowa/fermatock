@@ -161,6 +161,7 @@ When the app opens, keyboard focus is on the **Start** button. One press of `Spa
 ## Tray
 
 - A left click on the tray icon opens the main window. A right click opens the menu (P-11).
+- The floating timer has a smaller menu, opened with a right-click: **Start** / **Pause** / **Resume**, **Open window** and **Hide floating timer** (P-109). A single left click on it does nothing, so moving it or touching it by accident cannot stop a session; dragging moves it and a double-click opens the window.
 - The menu has a status line that cannot be clicked (for example "Focus · Running · about 12 min left"), then **Start** / **Pause** / **Resume**, **Open window**, **Show floating timer** / **Hide floating timer**, **About Fermatock** and **Quit**. Start and pause are in the menu because they only had to be connected to the action the main window already has.
 - The tooltip is updated by the minute, as in "Fermatock · Focus · about 12 min left", and so is the status line of the menu while a session is running (P-35). Reason: an app hidden in the tray should not wake up every second.
 - When a session ends, the only signals besides the sound are the **shape of the tray icon and its tooltip** (D-08). If the session ends while the window is hidden, the dot in the middle of the icon becomes a check mark, and it changes back when the window is opened or a session is started (P-36). The difference is one of shape, not of color. The app does not open its window by itself, does not flash the taskbar button and does not use Windows notifications. If the main window is visible, the status line on the screen changes.
@@ -188,6 +189,19 @@ When the app opens, keyboard focus is on the **Start** button. One press of `Spa
 - The target is Windows 11 on x64. The installer does not install on anything else. ARM64 is out of scope.
 - The app is installed per user and needs no administrator rights.
 - No code signing certificate is bought. On another PC the installer can therefore trigger a SmartScreen warning. The README explains how to get past the warning and how to compare the SHA-256 of the download. Someone who builds the app from source is hardly affected.
+
+## Do not disturb during a focus session (D-29)
+
+- The setting **Do not disturb while focusing** is off by default and marked experimental. When it is on, Windows' Do not disturb is on only while a focus session is really running. It goes back on pause, reset, the end of the session, sleep, shutdown and quit.
+- If Do not disturb was already on, or the user changes it during the session, the user's choice stays.
+- The timer never depends on it. If Windows refuses, Settings says so and nothing else changes.
+- Details, including what it cannot do, are in [do-not-disturb.md](do-not-disturb.md).
+
+## The key for every program (D-30)
+
+- The setting **Start or pause from any program** is off by default. When it is on, one key combination starts, pauses and resumes the timer whichever program is in front. It does nothing else, and no window opens. Pressing it plays the click sound, the same as `Space` in the window, because nothing else tells that it worked.
+- The combination is `Ctrl+Alt+Shift+Space` until the user chooses another (P-107). If another program already has the combination, Settings says so.
+- The app does not watch the keyboard. Windows is told the one combination and reports only that one.
 
 ## Network use (D-26)
 
