@@ -4,7 +4,7 @@ All notable changes to Fermatock are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
-## [0.3.0] -
+## [0.3.0] - 2026-12-24
 
 ### Added
 
