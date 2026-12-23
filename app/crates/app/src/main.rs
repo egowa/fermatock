@@ -562,7 +562,9 @@ impl App {
         let palette_before = self.ctl.palette_open();
         let page_before = self.ctl.page();
         // 기록 화면에서 마우스로 한 일(할 일 고르기 열고 닫기, 할당, 삭제)은 줄을 없애거나 키를 받을 자리를 바꾼다.
-        let on_records = matches!(cmd, Cmd::AssignOpen(_) | Cmd::AssignChoose(_) | Cmd::AssignClose | Cmd::DeleteRecord(_) | Cmd::RecordFilter { .. });
+        // 설정의 새 버전 줄도 건너뛰면 사라진다.
+        let row_moved =
+            matches!(cmd, Cmd::AssignOpen(_) | Cmd::AssignChoose(_) | Cmd::AssignClose | Cmd::DeleteRecord(_) | Cmd::RecordFilter { .. } | Cmd::SkipUpdate);
         let is_begin_edit = if let Cmd::BeginEdit(id) = cmd { Some(id) } else { None };
         let is_update = matches!(cmd, Cmd::SetUpdateCheck(_) | Cmd::CheckUpdate | Cmd::RestoreBackup);
         let is_toggle = cmd == Cmd::Toggle || cmd == Cmd::Press(ClickKey::Start);
@@ -589,7 +591,7 @@ impl App {
             self.apply_theme();
         }
         // 화면이 바뀌면 포커스도 그 화면으로: 가려진 단추에 남으면 다음 키(Esc 등)가 사라진다(마우스로 설정을 연 경우 등, 7단계에서 고침).
-        if (palette_before && !self.ctl.palette_open()) || self.ctl.page() != page_before || on_records {
+        if (palette_before && !self.ctl.palette_open()) || self.ctl.page() != page_before || row_moved {
             self.main.invoke_focus_normal();
         }
         if self.ctl.take_quit() {

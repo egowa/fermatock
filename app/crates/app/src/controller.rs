@@ -1848,7 +1848,9 @@ impl<C: Clock + Clone> Controller<C> {
             | SettingRow::Volume
             | SettingRow::ColorTarget => return (Handled, Vec::new()),
         };
-        (Handled, self.handle(cmd))
+        let events = self.handle(cmd);
+        // 누른 줄이 사라졌으면(새 버전 건너뛰기) 커서가 옮겨 간 줄로 포커스도 옮긴다.
+        (if self.setting().row == now.row { Handled } else { Refocus }, events)
     }
 
     fn update_settings(&mut self, s: Settings, events: &mut Vec<Event>) -> Result<(), String> {

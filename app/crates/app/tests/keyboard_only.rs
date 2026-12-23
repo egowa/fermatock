@@ -552,7 +552,7 @@ fn settings_rows_follow_what_this_run_can_change() {
     assert_eq!(t.key("Enter"), KeyOutcome::OpenRelease);
     t.key("→");
     assert_eq!(t.c.view().setting.unwrap().button, 1);
-    t.key("Enter");
+    assert_eq!(t.key("Enter"), KeyOutcome::Refocus, "줄이 사라지므로 포커스를 옮긴다");
     assert!(t.c.view().update.unwrap().found.is_none(), "건너뛰었다");
     assert_eq!(t.row(), FocusLen, "그 줄이 사라지면 커서는 다음 줄로");
 }
