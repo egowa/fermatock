@@ -20,6 +20,8 @@ use std::path::{Path, PathBuf};
 use takt_core::{Action, Lang, Mode, Settings, SoundCue, Status};
 use takt_platform::autostart::Autostart;
 use takt_platform::discord::Activity;
+use takt_platform::dnd::Want;
+use takt_platform::hotkey::Combo;
 use takt_platform::sound::{ClickKey, Voice};
 use takt_service::{Clock, Event, OpenInfo, Service, ServiceError};
 use takt_store::{RecordRow, StoreError, Task};
@@ -140,6 +142,13 @@ pub enum Cmd {
     SetAutostart(bool),
     /// Show the timer status on Discord.
     SetDiscord(bool),
+    /// Do not disturb while a focus session runs.
+    SetDnd(bool),
+    /// The key that starts and pauses from any program.
+    SetHotkeyOn(bool),
+    /// Starts or stops waiting for a new combination for it.
+    ChooseHotkey(bool),
+    SetHotkey(Combo),
     // Update notice
     SetUpdateCheck(bool),
     /// Check now. Does nothing when the update check is turned off.
@@ -183,9 +192,13 @@ pub enum SettingRow {
     Interval,
     AutoBreaks,
     AutoFocus,
+    Dnd,
     Theme,
     Lang,
     Vim,
+    Hotkey,
+    /// The combination (only while the key is on).
+    HotkeyKeys,
     CloseQuits,
     Float,
     FloatAuto,
@@ -207,7 +220,7 @@ pub enum SettingRow {
 }
 
 impl SettingRow {
-    pub const ALL: [SettingRow; 27] = [
+    pub const ALL: [SettingRow; 30] = [
         SettingRow::UpdateFound,
         SettingRow::FocusLen,
         SettingRow::ShortLen,
@@ -215,9 +228,12 @@ impl SettingRow {
         SettingRow::Interval,
         SettingRow::AutoBreaks,
         SettingRow::AutoFocus,
+        SettingRow::Dnd,
         SettingRow::Theme,
         SettingRow::Lang,
         SettingRow::Vim,
+        SettingRow::Hotkey,
+        SettingRow::HotkeyKeys,
         SettingRow::CloseQuits,
         SettingRow::Float,
         SettingRow::FloatAuto,
@@ -454,6 +470,11 @@ pub struct View {
     pub float_visible: bool,
     /// Whether start with Windows is on. `None` outside the Settings screen or when this run cannot manage it.
     pub autostart: Option<bool>,
+    /// Do not disturb is turned on in Settings, but Windows did not let the app change it.
+    pub dnd_failed: bool,
+    /// The key that works everywhere: another program has the combination, or a new one is being chosen.
+    pub hotkey_failed: bool,
+    pub hotkey_choosing: bool,
     /// Update notice. `None` when this run cannot manage it.
     pub update: Option<UpdateView>,
 }
@@ -519,6 +540,11 @@ pub struct Controller<C: Clock + Clone> {
     setting: SettingView,
     /// Whether this run can manage the Discord setting (the UI reports it).
     discord_known: bool,
+    /// The same for Do not disturb, and whether the last attempt to change it failed.
+    dnd_known: bool,
+    dnd_failed: bool,
+    hotkey_failed: bool,
+    hotkey_choosing: bool,
 }
 
 impl<C: Clock + Clone> Controller<C> {
@@ -559,6 +585,10 @@ impl<C: Clock + Clone> Controller<C> {
             last_assigned: None,
             setting: SettingView::default(),
             discord_known: false,
+            dnd_known: false,
+            dnd_failed: false,
+            hotkey_failed: false,
+            hotkey_choosing: false,
         };
         c.prefs = Prefs::load(c.svc.store());
         c.apply_lang();
@@ -672,6 +702,48 @@ impl<C: Clock + Clone> Controller<C> {
     /// stop on that Settings row.
     pub fn set_discord_known(&mut self, known: bool) {
         self.discord_known = known;
+    }
+
+    /// The same for the Do not disturb setting.
+    pub fn set_dnd_known(&mut self, known: bool) {
+        self.dnd_known = known;
+    }
+
+    /// Whether Windows refused the last change of Do not disturb (the UI reports it). The timer does not depend on it.
+    pub fn set_dnd_failed(&mut self, failed: bool) {
+        self.dnd_failed = failed;
+    }
+
+    /// What Do not disturb should be now: on only while a focus session is really running.
+    pub fn dnd_want(&mut self) -> Want {
+        if !self.prefs.dnd_on {
+            return Want::Off;
+        }
+        let snap = self.svc.snapshot();
+        match snap.session_id {
+            Some(id) if snap.mode == Mode::Focus && snap.status == Status::Running => Want::Focus(id),
+            _ => Want::Rest,
+        }
+    }
+
+    /// The combination that should be registered with Windows now. None while a new one is being chosen: pressing the current one
+    /// then has to reach the Settings screen.
+    pub fn hotkey_want(&self) -> Option<Combo> {
+        (self.prefs.hotkey_on && !self.hotkey_choosing).then_some(self.prefs.hotkey)
+    }
+
+    pub fn hotkey_failed(&self) -> bool {
+        self.hotkey_failed
+    }
+
+    pub fn timer_state(&mut self) -> (Mode, Status) {
+        let s = self.svc.snapshot();
+        (s.mode, s.status)
+    }
+
+    /// Whether the combination could not be registered because another program has it (the UI reports it).
+    pub fn set_hotkey_failed(&mut self, failed: bool) {
+        self.hotkey_failed = failed;
     }
 
     /// Makes update checks possible (once, when the executable starts). If this is not called, the setting is not shown and no check
@@ -985,6 +1057,7 @@ impl<C: Clock + Clone> Controller<C> {
             }
             Cmd::Page(p) => {
                 self.page = p;
+                self.hotkey_choosing = false;
                 self.edit = None;
                 self.assign = None;
                 self.updates.forget_answer();
@@ -1095,6 +1168,7 @@ impl<C: Clock + Clone> Controller<C> {
                 Ok(())
             }
             Cmd::Help(on) => {
+                self.hotkey_choosing = false;
                 self.help = on;
                 Ok(())
             }
@@ -1231,10 +1305,28 @@ impl<C: Clock + Clone> Controller<C> {
                 if self.setting.row != row {
                     self.setting.row = row;
                     self.setting.button = 0;
+                    self.hotkey_choosing = false;
                 }
                 Ok(())
             }
             Cmd::SetDiscord(on) => self.set_prefs(|p| p.discord_on = on),
+            Cmd::SetDnd(on) => self.set_prefs(|p| p.dnd_on = on),
+            Cmd::SetHotkeyOn(on) => {
+                self.hotkey_choosing = false;
+                self.set_prefs(|p| p.hotkey_on = on)
+            }
+            Cmd::ChooseHotkey(on) => {
+                self.hotkey_choosing = on && self.prefs.hotkey_on;
+                if self.hotkey_choosing {
+                    self.setting.row = SettingRow::HotkeyKeys;
+                    self.setting.button = 0;
+                }
+                Ok(())
+            }
+            Cmd::SetHotkey(combo) => {
+                self.hotkey_choosing = false;
+                self.set_prefs(|p| p.hotkey = combo)
+            }
             Cmd::SetUpdateCheck(on) => {
                 self.set_prefs(|p| p.update_on = on)?;
                 if !on {
@@ -1468,6 +1560,8 @@ impl<C: Clock + Clone> Controller<C> {
                 SettingRow::UpdateFound => self.updates.shown().is_some(),
                 SettingRow::Autostart => self.autostart.is_some(),
                 SettingRow::Discord => self.discord_known,
+                SettingRow::Dnd => self.dnd_known,
+                SettingRow::HotkeyKeys => self.prefs.hotkey_on,
                 SettingRow::UpdateCheck | SettingRow::UpdateNow => self.updates.known(),
                 _ => true,
             })
@@ -1489,6 +1583,13 @@ impl<C: Clock + Clone> Controller<C> {
     /// One key in Normal state (outside text fields). The UI moves keyboard focus according to `outcome`.
     pub fn key(&mut self, input: &KeyInput) -> (KeyOutcome, Vec<Event>) {
         let Some(chord) = keymap::chord(input) else { return (KeyOutcome::Ignored, Vec::new()) };
+        // A new combination is being chosen: the window takes the usable ones before they get here ([`Cmd::SetHotkey`]).
+        if self.hotkey_choosing {
+            if chord == "Esc" {
+                self.hotkey_choosing = false;
+            }
+            return (KeyOutcome::Handled, Vec::new());
+        }
         // While the confirmation prompt is shown, only the keys of its buttons are heard (the keys of the help if the help covers it).
         if self.confirm.is_some() && !self.help && self.palette.is_none() {
             self.keys.clear();
@@ -1796,6 +1897,8 @@ impl<C: Clock + Clone> Controller<C> {
             SettingRow::FloatAuto => Cmd::SetFloatAuto(on),
             SettingRow::Autostart => Cmd::SetAutostart(on),
             SettingRow::Discord => Cmd::SetDiscord(on),
+            SettingRow::Dnd => Cmd::SetDnd(on),
+            SettingRow::Hotkey => Cmd::SetHotkeyOn(on),
             SettingRow::SoundOn => Cmd::SetSoundOn(on),
             SettingRow::Volume => Cmd::Volume(d),
             SettingRow::FocusVoice => Cmd::VoiceBy { cue: SoundCue::FocusDone, delta: d as i32 },
@@ -1814,7 +1917,7 @@ impl<C: Clock + Clone> Controller<C> {
                 self.setting.button = step(now.button, now.row.buttons());
                 return (Handled, Vec::new());
             }
-            SettingRow::ColorReset | SettingRow::UpdateNow | SettingRow::About => return (Handled, Vec::new()),
+            SettingRow::HotkeyKeys | SettingRow::ColorReset | SettingRow::UpdateNow | SettingRow::About => return (Handled, Vec::new()),
         };
         (Handled, self.handle(cmd))
     }
@@ -1834,6 +1937,9 @@ impl<C: Clock + Clone> Controller<C> {
             SettingRow::FloatAuto => Cmd::SetFloatAuto(!self.prefs.float_auto),
             SettingRow::Autostart => Cmd::SetAutostart(!self.autostart.as_ref().is_some_and(|a| a.is_enabled())),
             SettingRow::Discord => Cmd::SetDiscord(!self.prefs.discord_on),
+            SettingRow::Dnd => Cmd::SetDnd(!self.prefs.dnd_on),
+            SettingRow::Hotkey => Cmd::SetHotkeyOn(!self.prefs.hotkey_on),
+            SettingRow::HotkeyKeys => Cmd::ChooseHotkey(true),
             SettingRow::SoundOn => Cmd::SetSoundOn(!self.prefs.sound_on),
             SettingRow::Click => Cmd::SetClickOn(!self.prefs.click_on),
             SettingRow::UpdateCheck => Cmd::SetUpdateCheck(!self.prefs.update_on),
@@ -2089,7 +2195,7 @@ impl<C: Clock + Clone> Controller<C> {
             tray_tip: text::tray_tip(snap.mode, snap.status, snap.remaining_ms, snap.last_completed),
             tray_status: text::tray_status(snap.mode, snap.status, snap.remaining_ms),
             prefs: self.prefs.clone(),
-            help: self.help.then(keymap::help_rows),
+            help: self.help.then(|| keymap::help_rows(self.prefs.hotkey_on.then_some(self.prefs.hotkey))),
             palette: self.palette.as_ref().map(|p| PaletteView {
                 input: p.input.clone(),
                 rows: command::suggestions(&p.input)
@@ -2101,6 +2207,9 @@ impl<C: Clock + Clone> Controller<C> {
             }),
             float_visible: self.float_visible(),
             autostart: self.autostart.as_ref().filter(|_| self.page == Page::Settings).map(|a| a.is_enabled()),
+            dnd_failed: self.prefs.dnd_on && self.dnd_failed,
+            hotkey_failed: self.prefs.hotkey_on && self.hotkey_failed,
+            hotkey_choosing: self.hotkey_choosing,
             // A paused focus session has not ended either.
             update: self.updates.view(self.prefs.update_on, snap.mode == Mode::Focus && snap.status != Status::Ready),
         }

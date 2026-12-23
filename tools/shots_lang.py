@@ -11,7 +11,7 @@ opened are closed.
 Files are named <language>-<screen>.png (with @scale at the end when a scale is given). narrow- is the window at its narrowest,
 tall- is a scrolling screen stretched until all of it shows.
 """
-import ctypes, os, sqlite3, sys, time
+import ctypes, os, sqlite3, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -144,6 +144,10 @@ def main():
         os.environ["SLINT_SCALE_FACTOR"] = scale
     tag = f"@{scale}" if scale else ""
     Path(out).mkdir(parents=True, exist_ok=True)
+    # So that Settings has every row a user sees. A file stands in for the real Do not disturb.
+    quiet = Path(tempfile.mkdtemp(prefix="takt-shots-")) / "dnd.txt"
+    quiet.write_text("Microsoft.QuietHoursProfile.Unrestricted")
+    os.environ["TAKT_DND"] = str(quiet)
     with ThreadPoolExecutor(4) as pool:
         for done in pool.map(lambda a: shot(exe, out, *a, tag, int(width) if width else None, at), [(l, n) for l in langs or sl.LANGS for n in (only.split(",") if only else SHOTS)]):
             print(done)

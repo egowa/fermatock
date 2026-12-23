@@ -34,6 +34,8 @@
 //! run with `--data` does not show the start-with-Windows setting, so that tests do not touch the user's autostart).
 //! The update check is not done in a run with `--data`. Tests against a fake server use only an executable built with
 //! `update-test` enabled (docs/update-notice.md).
+//! With `TAKT_DND=<file>`, that text file stands in for Windows' Do not disturb; `TAKT_DND=windows` changes the real one. Without it,
+//! a run with `--data` does not show the setting.
 //! `TAKT_LANG` is the same as `--lang` (the test tools compare interface text in Korean, so it is set when testing).
 //! `TAKT_VIM=1` turns Vim keys on in a run with `--data` (off by default; tools that test with letter keys turn it on).
 //! With `TAKT_SILENT=1`, notification sounds are only counted and not played.
@@ -65,8 +67,11 @@ use takt_core::lang::{self, pick, Lang};
 use takt_core::{Mode, SoundCue, Status, APP_NAME};
 use takt_platform::autostart::Autostart;
 use takt_platform::discord::Presence;
+use takt_platform::dnd::Dnd;
+use takt_platform::hotkey::{self, Combo, Hotkey};
 use takt_platform::floating;
 use takt_platform::https::Site;
+use takt_platform::menu;
 use takt_platform::sound::ClickKey;
 use takt_platform::SystemClock;
 use takt_service::{Event, Options};
@@ -112,6 +117,11 @@ struct App {
     closed_to_tray: bool,
     /// Discord Rich Presence. `None` if this run cannot use it (the setting is not shown either).
     discord: Option<Presence>,
+    /// Do not disturb during a focus session. `None` if this run cannot use it (the setting is not shown either).
+    dnd: Option<Dnd>,
+    /// The key that works in every program (created the first time it is turned on), and the combination asked for last.
+    hotkey: Option<Hotkey>,
+    hotkey_asked: Option<Combo>,
     /// The server to ask about new versions. `None` if this run does not ask (the setting is not shown either).
     update_site: Option<Site>,
     update_timer: Timer,
@@ -125,6 +135,8 @@ thread_local! {
     static PHYS: Cell<Option<char>> = const { Cell::new(None) };
     /// Whether the title bar theme has been set (if not, try again on the next window event).
     static THEME_DONE: Cell<bool> = const { Cell::new(false) };
+    /// A new combination for the key that works everywhere is being chosen.
+    static CHOOSING: Cell<bool> = const { Cell::new(false) };
 }
 
 /// winit physical key → lowercase Latin letter (A to Z positions only).
@@ -251,6 +263,9 @@ fn srow(r: SettingRow) -> SRow {
         SettingRow::FloatAuto => SRow::FloatingAuto,
         SettingRow::Autostart => SRow::Autostart,
         SettingRow::Discord => SRow::Discord,
+        SettingRow::Dnd => SRow::Dnd,
+        SettingRow::Hotkey => SRow::Hotkey,
+        SettingRow::HotkeyKeys => SRow::HotkeyKeys,
         SettingRow::SoundOn => SRow::SoundOn,
         SettingRow::Volume => SRow::Volume,
         SettingRow::FocusVoice => SRow::FocusVoice,
@@ -489,6 +504,31 @@ fn drop_float() {
     });
 }
 
+/// The menu of the floating timer, opened with a right-click at this point of the window (logical px).
+fn float_menu(x: f32, y: f32) {
+    let Some(Some((h, scale, view))) = with_app(|a| {
+        let scale = a.float.as_ref()?.window().scale_factor();
+        Some((a.float_hwnd?, scale, a.ctl.view()))
+    }) else {
+        return;
+    };
+    let Some(r) = floating::window_rect(h) else { return };
+    let at = (r.left + (x * scale).round() as i32, r.top + (y * scale).round() as i32);
+    let was = (view.mode, view.status);
+    menu::popup(at, text::float_menu(&view.primary), move |i| {
+        let _ = slint::invoke_from_event_loop(move || {
+            later(move |a| match i {
+                // If the session ended while the menu was open, the item no longer says what it would do.
+                0 if a.ctl.timer_state() == was => a.cmd(Cmd::Toggle),
+                0 => {}
+                1 => a.show_main(true),
+                _ if a.ctl.float_visible() => a.cmd(Cmd::ToggleFloat),
+                _ => {}
+            });
+        });
+    });
+}
+
 /// A monitor was plugged in or unplugged, or the resolution or display scaling changed: places the window again from the saved
 /// position (back to its spot when that monitor returns).
 fn replace_float() {
@@ -506,6 +546,7 @@ impl App {
         w.on_open_main(|| window_cmd("show"));
         w.on_drag(drag_float);
         w.on_dropped(drop_float);
+        w.on_menu(float_menu);
         w.set_time(s(&self.ctl.timer_view().time));
         set_strings(w.global::<Str>(), lang::current());
         {
@@ -583,6 +624,7 @@ impl App {
         let row_moved =
             matches!(cmd, Cmd::AssignOpen(_) | Cmd::AssignChoose(_) | Cmd::AssignClose | Cmd::DeleteRecord(_) | Cmd::RecordFilter { .. } | Cmd::SkipUpdate);
         let is_begin_edit = if let Cmd::BeginEdit(id) = cmd { Some(id) } else { None };
+        let is_choose = matches!(cmd, Cmd::ChooseHotkey(_));
         let is_update = matches!(cmd, Cmd::SetUpdateCheck(_) | Cmd::CheckUpdate | Cmd::RestoreBackup);
         let is_toggle = cmd == Cmd::Toggle || cmd == Cmd::Press(ClickKey::Start);
         let events = self.ctl.handle(cmd);
@@ -609,7 +651,7 @@ impl App {
         }
         // When the screen changes, keyboard focus goes to that screen too: if it stays on a covered button, the next key (Esc and
         // so on) is lost (for example when Settings is opened with the mouse).
-        if (palette_before && !self.ctl.palette_open()) || self.ctl.page() != page_before || row_moved {
+        if (palette_before && !self.ctl.palette_open()) || self.ctl.page() != page_before || row_moved || is_choose {
             self.main.invoke_focus_normal();
         }
         if self.ctl.take_quit() {
@@ -801,6 +843,7 @@ impl App {
             self.apply_theme(); // if the window (winit) is created late, the title bar is set here
         }
         if full || self.last.is_none() {
+            self.sync_hotkey();
             let v = self.ctl.view();
             self.apply_view(&v);
             // If a notice-row button that had keyboard focus from a key press has disappeared, focus goes to the default place
@@ -836,7 +879,31 @@ impl App {
             // Does nothing if nothing changed. Another thread does the sending.
             d.set(self.ctl.prefs().discord_on, self.ctl.activity());
         }
+        if !self.quitting {
+            let want = self.ctl.dnd_want();
+            if let Some(d) = &mut self.dnd {
+                d.set(want);
+            }
+        }
         self.write_probe();
+    }
+
+    /// Registers the key that works everywhere, or removes it, when what the controller wants has changed. A combination that another
+    /// program had is tried again when Settings is opened.
+    fn sync_hotkey(&mut self) {
+        let want = self.ctl.hotkey_want();
+        let retry = self.ctl.hotkey_failed() && self.ctl.page() == Page::Settings && self.last.as_ref().is_some_and(|v| v.page != Page::Settings);
+        if want == self.hotkey_asked && !retry {
+            return;
+        }
+        self.hotkey_asked = want;
+        if want.is_some() && self.hotkey.is_none() {
+            self.hotkey = Hotkey::start(Box::new(|| {
+                let _ = slint::invoke_from_event_loop(|| later(|a| a.cmd(Cmd::Press(ClickKey::Start))));
+            }));
+        }
+        let done = self.hotkey.as_ref().is_some_and(|h| h.set(want));
+        self.ctl.set_hotkey_failed(want.is_some() && !done);
     }
 
     fn apply_view(&self, v: &View) {
@@ -933,6 +1000,13 @@ impl App {
         ui.set_float_auto(p.float_auto);
         self.tray.set_floating(v.float_visible);
         ui.set_discord_on(p.discord_on);
+        ui.set_dnd_on(p.dnd_on);
+        ui.set_dnd_failed(v.dnd_failed);
+        ui.set_hotkey_on(p.hotkey_on);
+        ui.set_hotkey_keys(s(&p.hotkey.to_string()));
+        ui.set_hotkey_failed(v.hotkey_failed);
+        ui.set_hotkey_choosing(v.hotkey_choosing);
+        CHOOSING.with(|c| c.set(v.hotkey_choosing));
         ui.set_update_on(p.update_on);
         let u = v.update.unwrap_or_default();
         ui.set_update_found(u.found.map(|r| text::update_found(&r.number())).unwrap_or_default().into());
@@ -1037,6 +1111,9 @@ impl App {
         self.tick.stop();
         self.ctl.shutdown(); // saved as paused
         self.close_discord();
+        if let Some(d) = &mut self.dnd {
+            d.close(Duration::from_secs(1));
+        }
         self.write_probe();
         let _ = slint::quit_event_loop();
     }
@@ -1055,8 +1132,16 @@ impl App {
             None => return,
         };
         let t = self.last_timer.as_ref();
+        let dnd = format!("{{\"known\":{},\"on\":{},\"failed\":{}}}", self.dnd.is_some(), v.prefs.dnd_on, v.dnd_failed);
+        let hotkey = format!(
+            "{{\"on\":{},\"keys\":{},\"failed\":{},\"choosing\":{}}}",
+            v.prefs.hotkey_on,
+            json_str(&v.prefs.hotkey.to_string()),
+            v.hotkey_failed,
+            v.hotkey_choosing
+        );
         let json = format!(
-            "{{\"pid\":{},\"startup_ms\":{:.1},\"mode\":\"{}\",\"status\":\"{}\",\"remaining_ms\":{},\"time\":{},\"page\":{},\"visible\":{},\"tasks\":{},\"done_tasks\":{},\"show_done\":{},\"records\":{},\"unassigned\":{},\"confirm\":{},\"undo\":{},\"notice\":{},\"title\":{},\"tray_tip\":{},\"tray_done\":{},\"editing\":{},\"session_target\":{},\"cycle\":{},\"quitting\":{},\"cursor\":{},\"help\":{},\"dark\":{},\"theme\":\"{}\",\"vim\":{},\"close\":\"{}\",\"sound_on\":{},\"volume\":{},\"focus_voice\":\"{}\",\"break_voice\":\"{}\",\"sounds_played\":{},\"last_sound\":{},\"clicks_played\":{},\"last_click\":{},\"click_on\":{},\"focus\":{},\"typing\":{},\"float\":{},\"palette\":{},\"colors\":{},\"autostart\":{},\"note\":{},\"discord\":{},\"update\":{},\"add_text\":{},\"edit_text\":{},\"preedit\":{},\"keys\":{}}}",
+            "{{\"pid\":{},\"startup_ms\":{:.1},\"mode\":\"{}\",\"status\":\"{}\",\"remaining_ms\":{},\"time\":{},\"page\":{},\"visible\":{},\"tasks\":{},\"done_tasks\":{},\"show_done\":{},\"records\":{},\"unassigned\":{},\"confirm\":{},\"undo\":{},\"notice\":{},\"title\":{},\"tray_tip\":{},\"tray_done\":{},\"editing\":{},\"session_target\":{},\"cycle\":{},\"quitting\":{},\"cursor\":{},\"help\":{},\"dark\":{},\"theme\":\"{}\",\"vim\":{},\"close\":\"{}\",\"sound_on\":{},\"volume\":{},\"focus_voice\":\"{}\",\"break_voice\":\"{}\",\"sounds_played\":{},\"last_sound\":{},\"clicks_played\":{},\"last_click\":{},\"click_on\":{},\"focus\":{},\"typing\":{},\"float\":{},\"palette\":{},\"colors\":{},\"autostart\":{},\"note\":{},\"discord\":{},\"update\":{},\"dnd\":{},\"hotkey\":{},\"add_text\":{},\"edit_text\":{},\"preedit\":{},\"keys\":{}}}",
             std::process::id(),
             self.startup_ms,
             v.mode.as_str(),
@@ -1135,6 +1220,8 @@ impl App {
                 ),
                 None => "null".into(),
             },
+            dnd,
+            hotkey,
             // For input method tests: the text of the text fields and the text being composed
             json_str(&self.main.get_add_text()),
             json_str(&self.main.get_edit_text()),
@@ -1531,6 +1618,22 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_discord_known(discord.is_some());
     ctl.set_discord_known(discord.is_some());
     ui.on_set_discord(|on| do_cmd(Cmd::SetDiscord(on)));
+    let dnd = presence::dnd_source(arg(&args, "--data").is_some(), |k| std::env::var(k).ok()).map(|source| {
+        let report = |ok: bool| {
+            let _ = slint::invoke_from_event_loop(move || {
+                later(move |a| {
+                    a.ctl.set_dnd_failed(!ok);
+                    a.refresh(true);
+                })
+            });
+        };
+        Dnd::new(source, &data_dir, Arc::new(report))
+    });
+    ui.set_dnd_known(dnd.is_some());
+    ctl.set_dnd_known(dnd.is_some());
+    ui.on_set_dnd(|on| do_cmd(Cmd::SetDnd(on)));
+    ui.on_set_hotkey_on(|on| do_cmd(Cmd::SetHotkeyOn(on)));
+    ui.on_choose_hotkey(|on| do_cmd(Cmd::ChooseHotkey(on)));
     let update_site = update::site(arg(&args, "--data").is_some());
     ui.set_update_known(update_site.is_some());
     if update_site.is_some() {
@@ -1592,6 +1695,14 @@ fn main() -> Result<(), slint::PlatformError> {
                 WindowEvent::KeyboardInput { event: k, .. } => {
                     if k.state.is_pressed() {
                         PHYS.with(|p| p.set(physical_letter(&k.physical_key)));
+                        // Choosing a combination: read here because Slint passes on the character, which depends on the modifiers.
+                        if CHOOSING.with(|c| c.get()) {
+                            use slint::winit_030::winit::platform::scancode::PhysicalKeyExtScancode;
+                            if let Some(c) = k.physical_key.to_scancode().and_then(hotkey::pressed) {
+                                later(move |a| a.cmd(Cmd::SetHotkey(c)));
+                                return EventResult::PreventDefault;
+                            }
+                        }
                     }
                 }
                 WindowEvent::Resized(_) | WindowEvent::Focused(true) => {
@@ -1611,6 +1722,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
                 WindowEvent::Focused(false) => {
                     later(|a| a.check_minimized());
+                    if CHOOSING.with(|c| c.get()) {
+                        later(|a| a.cmd(Cmd::ChooseHotkey(false)));
+                    }
                     if let Some(m) = weak.upgrade() {
                         let target = m.get_ime_target();
                         let pre = m.get_preedit().to_string();
@@ -1704,6 +1818,9 @@ fn main() -> Result<(), slint::PlatformError> {
             minimized: false,
             closed_to_tray: false,
             discord,
+            dnd,
+            hotkey: None,
+            hotkey_asked: None,
             update_site,
             update_timer: Timer::default(),
             update_stop: Arc::default(),
@@ -1737,14 +1854,19 @@ fn main() -> Result<(), slint::PlatformError> {
                 if shutdown {
                     a.close_discord();
                 }
-                a.discord.as_ref().and_then(|d| d.flush())
+                (a.discord.as_ref().and_then(|d| d.flush()), a.dnd.as_ref().and_then(|d| d.flush()))
             });
-            let _ = tx.send(flush.flatten());
+            let _ = tx.send(flush);
         });
         // Makes sure "paused" reaches Discord before the PC goes to sleep (so that no counting-down time is left showing).
-        // The UI thread does not wait.
-        if let Ok(Some(flush)) = rx.recv_timeout(Duration::from_millis(1500)) {
-            flush.wait(Duration::from_millis(300));
+        // Do not disturb is put back before sleep and shutdown in the same way. The UI thread does not wait.
+        if let Ok(Some((discord, dnd))) = rx.recv_timeout(Duration::from_millis(1500)) {
+            if let Some(f) = dnd {
+                f.wait(Duration::from_secs(1));
+            }
+            if let Some(f) = discord {
+                f.wait(Duration::from_millis(300));
+            }
         }
     }));
     if let Err(e) = watcher {

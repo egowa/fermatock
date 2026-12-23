@@ -78,9 +78,12 @@ export enum SRow {
     interval,
     auto-breaks,
     auto-focus,
+    dnd,
     theme,
     lang,
     vim,
+    hotkey,
+    hotkey-keys,
     close-quits,
     floating,
     floating-auto,
@@ -191,6 +194,13 @@ export global Ui {
     in property <bool> autostart-on;
     in property <bool> discord-known;      // the Discord status setting can be used (there is an app ID)
     in property <bool> discord-on;
+    in property <bool> dnd-known;          // the Do not disturb setting can be used (not a test or demo run)
+    in property <bool> dnd-on;
+    in property <bool> dnd-failed;         // Windows did not let the app change it
+    in property <bool> hotkey-on;          // the key that works in every program
+    in property <string> hotkey-keys;
+    in property <bool> hotkey-failed;      // another program has the combination
+    in property <bool> hotkey-choosing;    // waiting for a new combination
     in property <bool> update-known;       // the update check can run (not a test or demo run)
     in property <bool> update-on;
     in property <string> update-found;     // update notice; empty when there is none
@@ -255,6 +265,9 @@ export global Ui {
     callback set-float-auto(bool);
     callback set-autostart(bool);
     callback set-discord(bool);
+    callback set-dnd(bool);
+    callback set-hotkey-on(bool);
+    callback choose-hotkey(bool);
     callback set-update-check(bool);
     callback check-update();
     callback open-release();
@@ -1380,6 +1393,9 @@ component SettingsPage inherits Rectangle {
                 CheckRow { which: SRow.auto-breaks; label: Str.s-auto-breaks; checked: Ui.s-auto-breaks; toggled => { Ui.setting-auto-breaks(!Ui.s-auto-breaks); } }
                 CheckRow { which: SRow.auto-focus; label: Str.s-auto-focus; checked: Ui.s-auto-focus; toggled => { Ui.setting-auto-focus(!Ui.s-auto-focus); } }
                 Text { text: Str.s-note; wrap: word-wrap; font-size: Theme.fs-small; color: Theme.faint; }
+                if Ui.dnd-known: CheckRow { which: SRow.dnd; label: Str.s-dnd; checked: Ui.dnd-on; toggled => { Ui.set-dnd(!Ui.dnd-on); } }
+                if Ui.dnd-known && Ui.dnd-failed: Text { text: Str.s-dnd-failed; wrap: word-wrap; font-size: Theme.fs-small; font-weight: 700; color: Theme.text; accessible-role: text; }
+                if Ui.dnd-known && !Ui.dnd-failed: Text { text: Str.s-dnd-note; wrap: word-wrap; font-size: Theme.fs-small; color: Theme.faint; }
 
                 Rectangle { height: 6px; }
                 SectionTitle { text: Str.sec-screen; }
@@ -1414,6 +1430,16 @@ component SettingsPage inherits Rectangle {
                     }
                 }
                 CheckRow { which: SRow.vim; label: Str.s-vim; checked: Ui.vim; toggled => { Ui.set-vim(!Ui.vim); } }
+                CheckRow { which: SRow.hotkey; label: Str.s-hotkey; checked: Ui.hotkey-on; toggled => { Ui.set-hotkey-on(!Ui.hotkey-on); } }
+                if Ui.hotkey-on: SettingRow {
+                    which: SRow.hotkey-keys;
+                    label: Ui.hotkey-choosing ? Str.hotkey-press : Str.s-hotkey-keys;
+                    value: Ui.hotkey-choosing ? "" : Ui.hotkey-keys;
+                    if !Ui.hotkey-choosing: Text { text: Ui.hotkey-keys; font-size: Theme.fs; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                    VerticalLayout { alignment: center; Btn { focusable: false; text: Ui.hotkey-choosing ? Str.cancel : Str.hotkey-change; tip: self.text + ": " + Str.s-hotkey-keys; clicked => { Ui.choose-hotkey(!Ui.hotkey-choosing); } } }
+                }
+                if Ui.hotkey-on && Ui.hotkey-choosing: Text { text: Str.hotkey-rule; wrap: word-wrap; font-size: Theme.fs-small; color: Theme.muted; accessible-role: text; }
+                if Ui.hotkey-on && Ui.hotkey-failed && !Ui.hotkey-choosing: Text { text: Str.hotkey-taken; wrap: word-wrap; font-size: Theme.fs-small; font-weight: 700; color: Theme.text; accessible-role: text; }
                 CheckRow { which: SRow.close-quits; label: Str.s-close-quits; checked: Ui.close-quits; toggled => { Ui.set-close-quits(!Ui.close-quits); } }
                 CheckRow { which: SRow.floating; label: Str.s-float; checked: Ui.float-on; toggled => { Ui.toggle-float(); } }
                 CheckRow { which: SRow.floating-auto; label: Str.s-float-auto; checked: Ui.float-auto; toggled => { Ui.set-float-auto(!Ui.float-auto); } }
@@ -1580,8 +1606,9 @@ component HelpPage inherits Rectangle {
                         accessible-role: text;
                         accessible-label: r.label + ": " + r.standard + (r.vim != "" ? ", Vim " + r.vim : "");
                         Text { text: r.label; font-size: Theme.fs-small; color: Theme.text; horizontal-stretch: 1; vertical-alignment: center; wrap: word-wrap; }
-                        Text { text: r.standard; font-size: Theme.fs-small; font-family: Theme.digits; color: Theme.text; width: 92px; vertical-alignment: center; }
-                        Text {
+                        // The key for every program is the same in both columns, and long: it takes the space of both.
+                        Text { text: r.standard; font-size: Theme.fs-small; font-family: Theme.digits; color: Theme.text; width: r.vim != "" ? 92px : 190px; vertical-alignment: center; }
+                        if r.vim != "": Text {
                             text: r.vim;
                             font-size: Theme.fs-small;
                             font-family: Theme.digits;
@@ -1899,7 +1926,7 @@ export component MainWindow inherits Window {
 // ---------------- Floating timer ----------------
 
 // A small window that shows only the time left. No frame, always on top, the background is the current mode color. Drag it to
-// move it; a double-click opens the app window. Rust (takt-platform floating) keeps it from taking focus and off the taskbar.
+// move it; a double-click opens the app window; a right-click opens a menu. Rust (takt-platform floating) keeps it from taking focus and off the taskbar.
 // The size must equal WIDTH and HEIGHT in src/float.rs. The title does not contain the app name, so that the test tools can
 // tell it from the main window. (The global Theme is separate for each window, so Rust sets the colors on this window too.)
 export component FloatWindow inherits Window {
@@ -1907,6 +1934,7 @@ export component FloatWindow inherits Window {
     callback open-main();
     callback drag(length, length);
     callback dropped();
+    callback menu(length, length);
 
     title: Str.float;
     no-frame: true;
@@ -1937,6 +1965,9 @@ export component FloatWindow inherits Window {
         pointer-event(e) => {
             if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left) {
                 root.dropped();
+            }
+            if (e.kind == PointerEventKind.up && e.button == PointerEventButton.right) {
+                root.menu(self.mouse-x, self.mouse-y);
             }
         }
     }

@@ -117,7 +117,7 @@ fn tables_and_notices_are_in_english() {
     for c in COMMANDS {
         english(c.name, &format!("{} {}", c.usage(), c.help.get()));
     }
-    for r in keymap::help_rows() {
+    for r in keymap::help_rows(None) {
         english("key help", &format!("{} {} {}", r.group, r.label, r.standard));
     }
     for (name, _) in colors::PRESETS {

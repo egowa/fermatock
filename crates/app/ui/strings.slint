@@ -56,6 +56,17 @@ export global Str {
     out property <string> s-auto-focus: t("휴식이 끝나면 집중을 자동으로 시작", "Start the next focus automatically");
     out property <string> s-note: t("바꾼 값은 준비 상태의 세션과 다음 세션부터 적용됩니다. 진행 중인 세션은 그대로입니다.", "Changes apply to sessions that haven't started yet. A session in progress stays as it is.");
     out property <string> minutes: t("분", " min");
+    // Do not disturb during a focus session
+    out property <string> s-dnd: t("집중하는 동안 방해 금지 켜기 (실험 기능)", "Do not disturb while focusing (experimental)");
+    out property <string> s-dnd-note: t("집중이 가는 동안만 Windows 방해 금지를 켜고, 멈추거나 끝나면 되돌립니다. 이미 켜져 있으면 그대로 둡니다. 앱이 갑자기 꺼지면 앱을 다시 켤 때까지 방해 금지가 켜진 채 남습니다. 도중에 직접 껐다가 다시 켠 방해 금지는 끝날 때 꺼질 수 있습니다.", "Turns on Windows do not disturb only while a focus session runs, and turns it off again when the session stops. If it is already on, it is left alone. If the app stops unexpectedly, it stays on until you open the app again. If you turn it off and on again yourself during a session, it may be turned off at the end.");
+    out property <string> s-dnd-failed: t("이 Windows에서는 쓸 수 없습니다. 타이머는 그대로 동작합니다.", "This doesn't work on this version of Windows. The timer works as usual.");
+    // The key that starts and pauses from any program
+    out property <string> s-hotkey: t("어느 프로그램에서나 되는 시작·일시정지 키", "Start or pause from any program");
+    out property <string> s-hotkey-keys: t("키 조합", "Shortcut");
+    out property <string> hotkey-change: t("바꾸기", "Change");
+    out property <string> hotkey-press: t("새 키 조합을 누르세요", "Press the new shortcut");
+    out property <string> hotkey-rule: t("Ctrl, Alt, Shift 중 둘 이상과 글자, 숫자, Space, F1~F11 중 하나를 함께 누르세요. Esc를 누르면 그만둡니다.", "Hold at least two of Ctrl, Alt and Shift and press a letter, a digit, Space or F1 to F11. Esc cancels.");
+    out property <string> hotkey-taken: t("다른 프로그램이 이미 쓰는 조합이라 지금은 동작하지 않습니다. 다른 조합으로 바꿔 보세요.", "Another program already uses this shortcut, so it doesn't work now. Try a different one.");
     out property <string> ok: t("확인", "OK");
     out property <string> tray-open: t("창 열기", "Open window");
     out property <string> tray-quit: t("종료", "Quit");

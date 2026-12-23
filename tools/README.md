@@ -28,6 +28,7 @@ To build the installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php
 | `test_accessibility.py <exe> <results.json>` | Names and roles that screen readers get through UI Automation. |
 | `test_language.py <exe> <results.json> <screenshot folder>` | Changing the language while the app is running, and after a restart. |
 | `test_floating.py <exe> <results.json>` | Floating timer, command palette, custom colors, start with Windows (written to a test registry key), second instance. |
+| `test_dnd_key_menu.py <exe> <results.json> [screenshot folder]` | Do not disturb (against a stand-in file, not the real setting), the key for every program, the menu of the floating timer. Run it through `hidden.py`. |
 | `test_about_recovery.py <exe> <results.json>` | About screen, the arguments the installer uses, restore after the process is killed. |
 | `test_motion.py <exe> <screenshot folder> [results.json]` | Animations run and end, by capturing the window in quick succession. |
 | `test_color_sync.py <exe> <results.json>` | The window and the title bar show the same color in every frame while the mode changes. |

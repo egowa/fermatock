@@ -4,9 +4,11 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use takt_app::controller::{CloseOutcome, UNDO_MS};
+use takt_app::presence::{dnd_source, ENV_DND};
 use takt_app::text::Notice;
 use takt_app::{text, Cmd, Controller, Page};
 use takt_core::{Action, Mode, Now, Status, APP_NAME};
+use takt_platform::dnd::{Source, Want};
 use takt_platform::LocalTime;
 use takt_service::{Event, ManualClock, Options};
 
@@ -1028,4 +1030,44 @@ fn about_page_keeps_the_timer_running() {
     assert_eq!((v.page, v.status, v.autostart), (Page::About, Status::Running, None));
     t.cmd(Cmd::Page(Page::Tasks));
     assert_eq!(t.c.view().status, Status::Running);
+}
+
+/// Do not disturb is wanted only while a focus session is really running (docs/do-not-disturb.md).
+#[test]
+fn do_not_disturb_follows_the_running_focus_session() {
+    let mut t = T::new();
+    t.cmd(Cmd::Toggle);
+    assert_eq!(t.c.dnd_want(), Want::Off, "off by default");
+    t.cmd(Cmd::SetDnd(true));
+    let Want::Focus(first) = t.c.dnd_want() else { panic!("turned on during a session") };
+    t.cmd(Cmd::Toggle);
+    assert_eq!(t.c.dnd_want(), Want::Rest, "paused");
+    t.cmd(Cmd::Toggle);
+    assert_eq!(t.c.dnd_want(), Want::Focus(first.clone()), "the same session after a pause");
+    t.c.system(Action::SystemSuspend);
+    assert_eq!(t.c.dnd_want(), Want::Rest, "sleep");
+    t.cmd(Cmd::Toggle);
+    t.pass(25 * MIN);
+    assert_eq!((t.c.view().mode, t.c.dnd_want()), (Mode::ShortBreak, Want::Rest));
+    t.cmd(Cmd::Toggle);
+    assert_eq!((t.c.view().status, t.c.dnd_want()), (Status::Running, Want::Rest), "a running break");
+    t.cmd(Cmd::SwitchMode(Mode::Focus));
+    t.cmd(Cmd::ConfirmYes);
+    t.cmd(Cmd::Toggle);
+    let Want::Focus(second) = t.c.dnd_want() else { panic!() };
+    assert_ne!(first, second);
+    // A failure is shown only while the setting is on
+    t.c.set_dnd_failed(true);
+    assert!(t.c.view().dnd_failed);
+    t.cmd(Cmd::SetDnd(false));
+    assert_eq!((t.c.dnd_want(), t.c.view().dnd_failed), (Want::Off, false));
+}
+
+#[test]
+fn a_test_run_does_not_reach_the_real_do_not_disturb() {
+    let none = |_: &str| None;
+    assert_eq!(dnd_source(true, none), None);
+    assert_eq!(dnd_source(false, none), Some(Source::Windows));
+    assert_eq!(dnd_source(true, |k| (k == ENV_DND).then(|| "x.txt".into())), Some(Source::File("x.txt".into())));
+    assert_eq!(dnd_source(true, |k| (k == ENV_DND).then(|| "windows".into())), Some(Source::Windows));
 }

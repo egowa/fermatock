@@ -111,7 +111,7 @@ fn joined_text_reads_naturally() {
                 check_script(l, "tray", &format!("{} {} {}", text::tray_tip(m, s, 90_000, Some(m)), text::tray_status(m, s, 90_000), text::window_title(m, s, 90_000)));
             }
         }
-        for r in keymap::help_rows() {
+        for r in keymap::help_rows(None) {
             check_script(l, "key help", &format!("{} {} {}", r.group, r.label, r.standard));
         }
         // The unit can be typed just as the command list shows it, and full-width characters entered by an IME are read too.
@@ -148,7 +148,7 @@ fn installer_and_guides_cover_every_language() {
         if NEW.contains(l) {
             check_script(*l, &file, &guide);
             // The setting names the guide mentions must match the interface strings.
-            for (ko, en) in [("하루에 한 번 새 버전 확인", "Check for a new version once a day"), ("Discord에 타이머 상태 보이기", "Show timer status on Discord"), ("종료", "Quit"), ("기록", "History")] {
+            for (ko, en) in [("하루에 한 번 새 버전 확인", "Check for a new version once a day"), ("Discord에 타이머 상태 보이기", "Show timer status on Discord"), ("종료", "Quit"), ("기록", "History"), ("집중하는 동안 방해 금지 켜기 (실험 기능)", "Do not disturb while focusing (experimental)"), ("어느 프로그램에서나 되는 시작·일시정지 키", "Start or pause from any program")] {
                 assert!(guide.contains(lang::find(*l, ko, en)), "{}: the interface string '{}' is missing", file, lang::find(*l, ko, en));
             }
             assert!(guide.contains(l.font()), "{}: the font differs from the app's", file);

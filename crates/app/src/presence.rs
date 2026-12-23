@@ -6,6 +6,7 @@
 use takt_core::lang::{msg, Msg};
 use takt_core::{tr, Mode, Status};
 use takt_platform::discord::{Activity, Config, PIPE_PREFIX};
+use takt_platform::dnd::Source;
 use takt_service::Snapshot;
 
 /// The Application ID of the app registered on the Discord developer portal. To change it, edit only this line. If it is left empty,
@@ -29,6 +30,19 @@ pub fn config(other_data: bool, env: impl Fn(&str) -> Option<String>) -> Option<
     };
     let valid = !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit());
     valid.then(|| Config::new(&id, &pipe))
+}
+
+/// Where the Do not disturb setting acts (docs/do-not-disturb.md). For tests, this variable names a text file that stands in for
+/// Windows, or is `windows` for the real thing. A test or demo run with `--data` has no such setting without it, so that tests do not
+/// change the user's Windows.
+pub const ENV_DND: &str = "TAKT_DND";
+
+pub fn dnd_source(other_data: bool, env: impl Fn(&str) -> Option<String>) -> Option<Source> {
+    match env(ENV_DND).filter(|v| !v.is_empty()) {
+        Some(v) if v == "windows" => Some(Source::Windows),
+        Some(v) => Some(Source::File(v.into())),
+        None => (!other_data).then_some(Source::Windows),
+    }
 }
 
 /// The first line. The order is focus, short break, long break.

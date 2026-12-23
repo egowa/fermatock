@@ -4,6 +4,7 @@
 
 use crate::colors::{CustomColors, Rgb, Target};
 use takt_core::{Lang, SoundCue};
+use takt_platform::hotkey::Combo;
 use takt_platform::sound::Voice;
 use takt_store::Store;
 pub use takt_store::K_VIM;
@@ -24,6 +25,11 @@ pub const K_FLOAT: &str = "float.on";
 pub const K_FLOAT_AUTO: &str = "float.auto";
 /// Show the timer status on Discord. 1/0, default 0 (other people can see it, so it is on only when the user turns it on).
 pub const K_DISCORD: &str = "discord.on";
+/// Turn on Windows' Do not disturb while a focus session runs. 1/0, default 0 (it changes something outside the app, D-29).
+pub const K_DND: &str = "focus.dnd";
+/// The key that starts and pauses from any program: whether it is on (1/0, default 0), and the combination ([`Combo`]).
+pub const K_HOTKEY: &str = "hotkey.on";
+pub const K_HOTKEY_KEYS: &str = "hotkey.keys";
 /// Check for a new version once a day. 1/0, default 1. When 0, the app never connects to the network.
 pub const K_UPDATE: &str = "update.on";
 /// Custom colors: `#rrggbb`, or an empty string for the default color. The order is [`Target::ALL`].
@@ -94,6 +100,9 @@ pub struct Prefs {
     pub float_on: bool,
     pub float_auto: bool,
     pub discord_on: bool,
+    pub dnd_on: bool,
+    pub hotkey_on: bool,
+    pub hotkey: Combo,
     pub update_on: bool,
     pub colors: CustomColors,
 }
@@ -113,6 +122,9 @@ impl Default for Prefs {
             float_on: false,
             float_auto: false,
             discord_on: false,
+            dnd_on: false,
+            hotkey_on: false,
+            hotkey: Combo::default(),
             update_on: true,
             colors: CustomColors::default(),
         }
@@ -152,6 +164,9 @@ impl Prefs {
             float_on: flag(K_FLOAT, d.float_on),
             float_auto: flag(K_FLOAT_AUTO, d.float_auto),
             discord_on: flag(K_DISCORD, d.discord_on),
+            dnd_on: flag(K_DND, d.dnd_on),
+            hotkey_on: flag(K_HOTKEY, d.hotkey_on),
+            hotkey: get(K_HOTKEY_KEYS).and_then(|v| Combo::parse(&v)).unwrap_or(d.hotkey),
             update_on: flag(K_UPDATE, d.update_on),
             colors,
         }
@@ -180,6 +195,9 @@ impl Prefs {
             (K_FLOAT, b(self.float_on).to_string()),
             (K_FLOAT_AUTO, b(self.float_auto).to_string()),
             (K_DISCORD, b(self.discord_on).to_string()),
+            (K_DND, b(self.dnd_on).to_string()),
+            (K_HOTKEY, b(self.hotkey_on).to_string()),
+            (K_HOTKEY_KEYS, self.hotkey.to_string()),
             (K_UPDATE, b(self.update_on).to_string()),
         ];
         let colors = Target::ALL.into_iter().zip(K_COLORS).map(|(t, k)| (k, self.colors.get(t).map(Rgb::hex).unwrap_or_default()));

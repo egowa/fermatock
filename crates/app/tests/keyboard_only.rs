@@ -11,6 +11,7 @@ use takt_app::prefs::{CloseAction, ThemePref};
 use takt_app::update::{Manual, Release};
 use takt_app::{Cmd, Controller, KeyOutcome, Page};
 use takt_core::{Mode, Now, SoundCue, Status};
+use takt_platform::hotkey::Combo;
 use takt_platform::LocalTime;
 use takt_service::{ManualClock, Options};
 
@@ -393,7 +394,8 @@ fn settings_can_be_changed_with_keys_only() {
     let mut t = T::new();
     t.key("Ctrl+,");
     assert_eq!(t.row(), FocusLen);
-    // ↓ passes through every row in order (settings this run cannot manage are absent: start with Windows, Discord, update notice)
+    // ↓ passes through every row in order (settings this run cannot manage are absent: Do not disturb, start with Windows, Discord,
+    // update notice; and the combination of the key that works everywhere, because that key is off)
     let mut seen = vec![t.row()];
     loop {
         assert_eq!(t.key("↓"), KeyOutcome::Refocus);
@@ -405,8 +407,8 @@ fn settings_can_be_changed_with_keys_only() {
     assert_eq!(
         seen,
         vec![
-            FocusLen, ShortLen, LongLen, Interval, AutoBreaks, AutoFocus, Theme, Lang, Vim, CloseQuits, Float, FloatAuto, SoundOn, Volume, FocusVoice,
-            BreakVoice, Click, ColorTarget, ColorPreset, ColorValue, ColorReset, About
+            FocusLen, ShortLen, LongLen, Interval, AutoBreaks, AutoFocus, Theme, Lang, Vim, Hotkey, CloseQuits, Float, FloatAuto, SoundOn, Volume,
+            FocusVoice, BreakVoice, Click, ColorTarget, ColorPreset, ColorValue, ColorReset, About
         ]
     );
     t.key("Home");
@@ -451,12 +453,14 @@ fn settings_can_be_changed_with_keys_only() {
     t.key("Enter");
     assert!(t.c.prefs().vim);
     t.key("j");
+    assert_eq!(t.row(), Hotkey);
+    t.key("j");
     assert_eq!(t.row(), CloseQuits);
     t.key("l");
     assert_eq!(t.c.prefs().close, CloseAction::Quit);
     t.key("h");
     assert_eq!(t.c.prefs().close, CloseAction::Tray);
-    t.key("k");
+    t.keys(&["k", "k"]);
     t.key("h");
     assert!(!t.c.prefs().vim);
     assert_eq!(t.key("j"), KeyOutcome::Ignored);
@@ -522,6 +526,7 @@ fn settings_rows_follow_what_this_run_can_change() {
     use SettingRow::*;
     let mut t = T::new();
     t.c.set_discord_known(true);
+    t.c.set_dnd_known(true);
     t.c.enable_updates(0);
     t.key("Ctrl+,");
     let mut seen = vec![t.row()];
@@ -532,6 +537,12 @@ fn settings_rows_follow_what_this_run_can_change() {
         }
     }
     assert!(seen.windows(2).any(|w| w == [FloatAuto, Discord]), "{:?}", seen);
+    assert!(seen.windows(3).any(|w| w == [AutoFocus, Dnd, Theme]), "{:?}", seen);
+    t.goto(Dnd);
+    t.key("Enter");
+    assert!(t.c.prefs().dnd_on);
+    t.key("←");
+    assert!(!t.c.prefs().dnd_on);
     assert!(seen.ends_with(&[ColorReset, UpdateCheck, UpdateNow, About]), "{:?}", seen);
     assert!(!seen.contains(&Autostart) && !seen.contains(&UpdateFound));
     t.goto(Discord);
@@ -611,4 +622,55 @@ fn long_pages_scroll_with_keys() {
     assert_eq!(t.key("Enter"), KeyOutcome::Ignored, "buttons are reached with Tab and then pressed");
     t.key("Esc");
     assert_eq!(t.c.page(), Page::Tasks);
+}
+
+#[test]
+fn the_key_for_every_program_is_chosen_with_keys_only() {
+    use SettingRow::*;
+    let default = Combo::default();
+    let mut t = T::new();
+    assert_eq!(t.c.hotkey_want(), None, "off by default");
+    t.key("Ctrl+,");
+    t.goto(Hotkey);
+    t.key("Enter");
+    assert_eq!(t.c.hotkey_want(), Some(default));
+    t.key("↓");
+    assert_eq!(t.row(), HotkeyKeys, "the combination appears below");
+    // Choosing: the old one is let go so that it can be pressed too, and other keys do nothing
+    t.key("Enter");
+    assert!(t.c.view().hotkey_choosing);
+    assert_eq!(t.c.hotkey_want(), None);
+    t.keys(&["↓", "1", "Ctrl+R", "Space"]);
+    assert_eq!((t.row(), t.c.view().hotkey_choosing, t.c.view().status), (HotkeyKeys, true, Status::Ready));
+    t.key("Esc");
+    assert_eq!((t.c.page(), t.c.hotkey_want()), (Page::Settings, Some(default)), "Esc only stops choosing");
+    t.key("Enter");
+    let new = Combo::parse("Ctrl+Alt+P").unwrap();
+    t.c.handle(Cmd::SetHotkey(new)); // the window sends this when the keys are pressed
+    assert_eq!((t.c.hotkey_want(), t.c.view().hotkey_choosing), (Some(new), false));
+    // Leaving in any other way stops choosing as well
+    for leave in [Cmd::Page(Page::Tasks), Cmd::SettingCursor(Vim), Cmd::ChooseHotkey(false), Cmd::Help(true)] {
+        t.c.handle(Cmd::Page(Page::Settings));
+        t.c.handle(Cmd::ChooseHotkey(true));
+        assert!(t.c.view().hotkey_choosing);
+        t.c.handle(leave.clone());
+        assert!(!t.c.view().hotkey_choosing, "{:?}", leave);
+        t.c.handle(Cmd::Help(false));
+    }
+    // It is in the list of keys, and only while it is on
+    let listed = |t: &mut T| {
+        t.c.handle(Cmd::Help(true));
+        let rows = t.c.view().help.unwrap();
+        t.c.handle(Cmd::Help(false));
+        rows.iter().any(|r| r.standard == "Ctrl+Alt+P")
+    };
+    assert!(listed(&mut t));
+    t.c.set_hotkey_failed(true);
+    assert!(t.c.view().hotkey_failed);
+    t.c.handle(Cmd::Page(Page::Settings));
+    t.goto(Hotkey);
+    t.key("←");
+    assert_eq!((t.c.hotkey_want(), t.c.view().hotkey_failed), (None, false));
+    assert!(!listed(&mut t));
+    assert!(!t.c.prefs().hotkey_on && t.c.prefs().hotkey == new, "the combination is kept for next time");
 }

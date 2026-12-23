@@ -9,6 +9,7 @@
 //! - The decision and the reasons for the changes: P-10 in docs/decisions.md. The current key layout: docs/keyboard.md.
 
 use takt_core::lang::{msg, pick, Msg};
+use takt_platform::hotkey::Combo;
 
 /// An action done with a key. Turning it into a UI action (Cmd) is the controller's job.
 /// The same key does different things on different screens (up/down: the items of that screen, left/right: areas or a value);
@@ -359,8 +360,9 @@ pub struct HelpRow {
     pub vim: String,
 }
 
-/// Rows of the keyboard shortcuts screen (built from this module's table).
-pub fn help_rows() -> Vec<HelpRow> {
+/// Rows of the keyboard shortcuts screen (built from this module's table). `everywhere`: the key that also works in other programs,
+/// if it is on. It is not in the table because Windows, not this module, handles it.
+pub fn help_rows(everywhere: Option<Combo>) -> Vec<HelpRow> {
     let mut rows = Vec::new();
     let mut last: Option<Group> = None;
     let mut i = 0;
@@ -392,6 +394,11 @@ pub fn help_rows() -> Vec<HelpRow> {
                 i += 1;
             }
         }
+    }
+    if let Some(c) = everywhere {
+        // Below the first row, which is the same action.
+        let label = pick("어느 프로그램에서나 시작 · 일시정지", "Start or pause from any program").to_string();
+        rows.insert(1, HelpRow { group: String::new(), label, standard: c.to_string(), vim: String::new() });
     }
     rows
 }

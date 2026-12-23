@@ -108,6 +108,16 @@ pub fn autostart_failed(msg: &str) -> String {
     tr!("자동 실행 설정을 바꾸지 못했습니다. ({})", "Couldn't change the startup setting. ({})", msg)
 }
 
+/// The menu of the floating timer: start (or pause, resume), open the window, hide this timer.
+pub fn float_menu(primary: &str) -> Vec<Option<String>> {
+    vec![
+        Some(primary.into()),
+        Some(pick("창 열기", "Open window").into()),
+        None,
+        Some(pick("플로팅 타이머 끄기", "Hide floating timer").into()),
+    ]
+}
+
 /// The update notice at the top of Settings.
 pub fn update_found(number: &str) -> String {
     tr!("새 버전이 나왔습니다: {}", "Version {} is available", number)

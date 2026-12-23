@@ -173,7 +173,7 @@ fn p10_keymap_has_no_conflicts_and_every_action_has_both_keys() {
 
 #[test]
 fn p10_help_screen_rows_come_from_the_same_table() {
-    let rows = keymap::help_rows();
+    let rows = keymap::help_rows(None);
     let text: String = rows.iter().map(|r| format!("{} {} {}\n", r.label, r.standard, r.vim)).collect();
     for b in BINDINGS {
         for k in b.standard.iter().chain(b.vim.iter()) {
